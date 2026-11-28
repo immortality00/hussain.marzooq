@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { LocationOption } from "@/components/testimonials/review-form/types";
 import type { CloudinaryUploadedFile } from "@/components/shared/upload/CloudinaryMultiUploadButton";
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
+import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
 import { useMediaAppearancesState } from "../../lib/useMediaAppearancesState";
 import type { MediaCategory } from "../../lib/types";
 import { PUBLISH_NOW, type PublishSchedule } from "@/lib/media-schedule";
@@ -69,6 +70,8 @@ export function useBatchMediaState() {
 
   const appearanceState = useMediaAppearancesState(null);
   const [items, setItems] = useState<BatchItem[]>([]);
+  // Uploaded files and pasted links stay listed until they are saved: a pull to refresh asks before dropping them.
+  useUnsavedEdits(items.length > 0);
 
   const primaryCategory = categories[0] ?? null;
   const tags = useMemo(() => selectedTagSlugs.slice(0, 60), [selectedTagSlugs]);

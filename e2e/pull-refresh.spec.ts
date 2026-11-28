@@ -1,8 +1,9 @@
-import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mediaIdByTitle, otherDevice, renameMedia, signIn } from "./admin-helpers";
 
-// Pull to refresh (MO5) at phone width: the same in a browser tab and in the Home Screen apps. The finger is
-// synthetic touch events, which run the gesture but never scroll the page; the Chrome-only test uses real touches.
+// Pull to refresh (MO5) at phone width, the same in a browser tab and in the Home Screen apps: a real reload, and in
+// the admin a question first when something typed isn't saved. The finger is synthetic touch events, which run the
+// gesture but never scroll the page; the Chrome-only test uses real touches.
 test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
 
 const renamed: { id: string; title: string }[] = [];
@@ -24,16 +25,6 @@ async function renameElsewhere(browser: import("@playwright/test").Browser, from
   expect(await renameMedia(other.page, id, to)).toBe(200);
   await other.context.close();
 }
-
-function requests(page: Page, matches: (request: Request) => boolean) {
-  const seen: string[] = [];
-  page.on("request", (request) => {
-    if (matches(request)) seen.push(request.url());
-  });
-  return seen;
-}
-
-const pathIs = (path: string) => (request: Request) => new URL(request.url()).pathname === path;
 
 /** One finger on `target`, `dy` px down (and `dx` sideways) in steps; held until `release()`. */
 async function touchDown(target: Locator, dy: number, dx = 0) {
@@ -63,9 +54,25 @@ const logo = (page: Page) => page.locator(".hm-pull-logo");
 const pageShift = (page: Page) =>
   page.locator("[data-pull-moves]").last().evaluate((element) => getComputedStyle(element).translate);
 
+// This page load carries a mark; a reload starts a new one without it.
+const markThisLoad = (page: Page) =>
+  page.evaluate(() => {
+    (window as unknown as { pullMark?: boolean }).pullMark = true;
+  });
+const sameLoad = (page: Page) => page.evaluate(() => Boolean((window as unknown as { pullMark?: boolean }).pullMark));
+
+async function expectReload(page: Page, act: () => Promise<unknown>) {
+  await markThisLoad(page);
+  const loaded = page.waitForEvent("load");
+  await act();
+  await loaded;
+  expect(await sameLoad(page)).toBe(false);
+}
+
 async function nothingHappened(page: Page) {
   await expect(logo(page)).not.toHaveAttribute("data-pull-state", /./);
   expect(await pageShift(page)).toBe("none");
+  expect(await sameLoad(page)).toBe(true);
 }
 
 const adminWordmark = (page: Page) => page.locator('[data-pull-moves] [aria-label="Hussain.Art"]');
@@ -75,48 +82,58 @@ test.describe("admin", () => {
     await signIn(page);
   });
 
-  test("a pull at the top refreshes a list kept outside the shared data, even when the check finds nothing new", async ({
-    page,
-    browser,
-  }) => {
-    await page.goto("/admin/media/list?q=Seed%20Photo%2065");
-    await expect(page.getByText("Seed Photo 65", { exact: true })).toBeVisible();
-    await renameElsewhere(browser, "Seed Photo 65", "Seed Photo 65 (pulled)");
-    const checks = requests(page, pathIs("/api/admin/snapshot"));
-    const lists = requests(page, pathIs("/api/media/admin-list"));
-
-    const finger = await touchDown(adminWordmark(page), 200);
-    await expect(logo(page)).toHaveAttribute("data-pull-state", "armed");
-    expect(await pageShift(page)).toBe("0px 70px");
-    await finger.release();
-    await expect(logo(page)).toHaveAttribute("data-pull-state", "refreshing");
-
-    await expect(page.getByText("Seed Photo 65 (pulled)", { exact: true })).toBeVisible();
-    await expect.poll(() => pageShift(page)).toBe("none");
-    await nothingHappened(page);
-    expect(checks.length).toBeGreaterThan(0);
-    expect(lists.length).toBeGreaterThan(0);
-  });
-
-  test("a pull short of the threshold goes back without refreshing", async ({ page }) => {
+  test("a pull past the threshold reloads the page", async ({ page }) => {
     await page.goto("/admin/dashboard");
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
-    await expect(page.getByText("Loading", { exact: true })).toHaveCount(0);
-    const checks = requests(page, pathIs("/api/admin/snapshot"));
+    await expectReload(page, async () => {
+      const finger = await touchDown(adminWordmark(page), 200);
+      await expect(logo(page)).toHaveAttribute("data-pull-state", "armed");
+      expect(await pageShift(page)).toBe("0px 70px");
+      await finger.release();
+    });
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  });
+
+  test("with unsaved edits it asks first: Keep editing keeps them, Discard reloads", async ({ page }) => {
+    await page.goto("/admin/blog/new");
+    const title = page.getByLabel("Title", { exact: true });
+    await title.fill("Unsaved before a pull");
+    await title.evaluate((field) => (field as HTMLInputElement).blur());
+    await markThisLoad(page);
+
+    await pull(adminWordmark(page), 200);
+    const question = page.getByRole("dialog", { name: "Discard your changes?" });
+    await expect(question).toBeVisible();
+    await expect(question).toContainText("The page reloads without them.");
+    await question.getByRole("button", { name: "Keep editing" }).click();
+    await expect.poll(() => pageShift(page)).toBe("none");
+    expect(await sameLoad(page)).toBe(true);
+    await expect(title).toHaveValue("Unsaved before a pull");
+
+    await expectReload(page, async () => {
+      await pull(adminWordmark(page), 200);
+      await question.getByRole("button", { name: "Discard", exact: true }).click();
+    });
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue("");
+  });
+
+  test("a pull short of the threshold goes back without reloading", async ({ page }) => {
+    await page.goto("/admin/dashboard");
+    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    await markThisLoad(page);
     const finger = await touchDown(adminWordmark(page), 100);
     await expect(logo(page)).toHaveAttribute("data-pull-state", "pulling");
     expect(await pageShift(page)).toBe("0px 35px");
     await finger.release();
     await expect.poll(() => pageShift(page)).toBe("none");
     await page.waitForTimeout(400);
-    expect(checks).toHaveLength(0);
+    await nothingHappened(page);
   });
 
   test("never a pull: sideways, from a field, scrolled down, on a drag handle, with a window open", async ({ page }) => {
-    const checks = requests(page, pathIs("/api/admin/snapshot"));
     await page.goto("/admin/media/list");
     await expect(page.getByText("Seed Photo 1", { exact: true })).toBeVisible();
-    checks.length = 0;
+    await markThisLoad(page);
 
     await pull(adminWordmark(page), 30, 180);
     await nothingHappened(page);
@@ -130,44 +147,40 @@ test.describe("admin", () => {
     await page.goto("/admin/tags");
     const handle = page.locator('[aria-roledescription="sortable"]').first();
     await expect(handle).toBeVisible();
-    checks.length = 0;
+    await markThisLoad(page);
     await pull(handle, 200);
     await nothingHappened(page);
 
     await page.goto("/admin/dashboard");
     await page.getByRole("button", { name: "Sign out everywhere" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
-    checks.length = 0;
+    await markThisLoad(page);
     await pull(adminWordmark(page), 200);
     await nothingHappened(page);
     await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-    expect(checks).toHaveLength(0);
-  });
-
-  test("Analytics loads its numbers again", async ({ page }) => {
-    await page.goto("/admin/analytics");
-    await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
-    const analytics = requests(page, pathIs("/api/admin/analytics"));
-    await pull(adminWordmark(page), 200);
-    await expect.poll(() => analytics.length).toBeGreaterThan(0);
-    await expect.poll(() => pageShift(page)).toBe("none");
   });
 });
 
 test.describe("site", () => {
-  test("a pull brings the page again from the server, without a reload", async ({ page, browser }) => {
+  test("a pull reloads the page, with what is new on the server", async ({ page, browser }) => {
     await page.goto("/videography");
     await expect(page.getByText("Seed Film 1", { exact: true }).first()).toBeVisible();
     await renameElsewhere(browser, "Seed Film 1", "Seed Film 1 (pulled)");
-    const loads = requests(page, (request) => request.isNavigationRequest());
-    const refreshes = requests(page, (request) => pathIs("/videography")(request) && request.headers().rsc === "1");
-
-    await pull(page.locator("main h1").first(), 200);
-    await expect(logo(page)).toHaveAttribute("data-pull-state", "refreshing");
+    await expectReload(page, () => pull(page.locator("main h1").first(), 200));
     await expect(page.getByText("Seed Film 1 (pulled)", { exact: true }).first()).toBeVisible();
-    await expect.poll(() => pageShift(page)).toBe("none");
-    expect(refreshes.length).toBeGreaterThan(0);
-    expect(loads).toHaveLength(0);
+  });
+
+  test("offline it says so and keeps the page", async ({ page, context }) => {
+    await page.goto("/people");
+    const heading = page.locator("main h1").first();
+    await expect(heading).toBeVisible();
+    await markThisLoad(page);
+    await context.setOffline(true);
+    await pull(heading, 200);
+    await expect(logo(page).getByRole("status")).toHaveText("No connection.");
+    await context.setOffline(false);
+    await expect.poll(() => pageShift(page), { timeout: 6000 }).toBe("none");
+    expect(await sameLoad(page)).toBe(true);
   });
 
   test("the navbar and the page come down together, with the signature above them", async ({ page }) => {
@@ -178,15 +191,17 @@ test.describe("site", () => {
       .evaluateAll((blocks) => blocks.map((block) => getComputedStyle(block).translate));
     expect(shifts).toEqual(["0px 42px", "0px 42px"]);
     await expect(logo(page)).toHaveCSS("opacity", "1");
+    await markThisLoad(page);
     await finger.release();
     await expect.poll(() => pageShift(page)).toBe("none");
+    expect(await sameLoad(page)).toBe(true);
   });
 });
 
 test.describe("real touches (Chrome)", () => {
   test.use({ isMobile: true });
 
-  test("a pull keeps the page still and its touch away from the page; a swipe up still scrolls", async ({
+  test("a pull keeps the page still and its touch away from the page, then reloads; a swipe up still scrolls", async ({
     page,
     browserName,
   }) => {
@@ -197,25 +212,26 @@ test.describe("real touches (Chrome)", () => {
     const cdp = await page.context().newCDPSession(page);
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) =>
       cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
-    const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    // Kept across the reload: what the page's own touch handling heard of the pulled finger.
     await page.evaluate(() => {
-      const record = window as unknown as { seen: string[] };
-      record.seen = [];
+      sessionStorage.setItem("pull-heard", "");
       for (const type of ["pointerup", "pointercancel", "click"]) {
-        document.addEventListener(type, () => record.seen.push(type), true);
+        document.addEventListener(type, () => sessionStorage.setItem("pull-heard", `${sessionStorage.getItem("pull-heard")} ${type}`.trim()), true);
       }
     });
 
     const box = (await heading.boundingBox())!;
     const x = box.x + 40;
-    await touch("touchStart", x, box.y + 10);
-    for (let step = 1; step <= 10; step += 1) await touch("touchMove", x, box.y + 10 + step * 22);
-    await expect(logo(page)).toHaveAttribute("data-pull-state", "armed");
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    await touch("touchEnd");
-    await expect.poll(() => pageShift(page)).toBe("none");
-    expect(await seen()).toEqual(["pointercancel"]);
+    await expectReload(page, async () => {
+      await touch("touchStart", x, box.y + 10);
+      for (let step = 1; step <= 10; step += 1) await touch("touchMove", x, box.y + 10 + step * 22);
+      await expect(logo(page)).toHaveAttribute("data-pull-state", "armed");
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await touch("touchEnd");
+    });
+    expect(await page.evaluate(() => sessionStorage.getItem("pull-heard"))).toBe("pointercancel");
 
+    await expect(page.locator("main h1").first()).toBeVisible();
     await touch("touchStart", x, 600);
     for (let step = 1; step <= 10; step += 1) await touch("touchMove", x, 600 - step * 35);
     await touch("touchEnd");
@@ -228,9 +244,9 @@ test("opened from the Home Screen, the pull is the same", async ({ page }) => {
   await page.goto("/videography");
   const heading = page.locator("main h1").first();
   await expect(heading).toBeVisible();
-  const finger = await touchDown(heading, 200);
-  await expect(logo(page)).toHaveAttribute("data-pull-state", "armed");
-  await finger.release();
-  await expect(logo(page)).toHaveAttribute("data-pull-state", "refreshing");
-  await expect.poll(() => pageShift(page)).toBe("none");
+  await expectReload(page, async () => {
+    const finger = await touchDown(heading, 200);
+    await expect(logo(page)).toHaveAttribute("data-pull-state", "armed");
+    await finger.release();
+  });
 });

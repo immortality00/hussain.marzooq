@@ -91,7 +91,9 @@ export function useRefreshingPages(source: PagesSource | null, onError: (message
     return () => window.clearTimeout(timer);
   }, [key, autoLoadAfterMs, latestLoad, latest]);
 
-  useOnAdminDataChange(() => (current ? load(startCursor(), refetchLimit(current.items.length), false) : undefined));
+  useOnAdminDataChange(() => {
+    if (current) void load(startCursor(), refetchLimit(current.items.length), false);
+  });
 
   return {
     items: current?.items ?? [],

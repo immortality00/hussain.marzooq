@@ -14,10 +14,36 @@ import { useRecordChangedDialog } from "@/components/admin/record-changed/Record
 import { deleteQuestion, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { countOf } from "@/lib/plural";
 import { saveGuarded } from "@/lib/record-changed";
+import { formChanged } from "@/lib/form-changed";
+import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
 import { deleteGallery, saveGalleryWithUsageCheck } from "./save-gallery";
 import type { GalleryItem, GalleryVisibility } from "./types";
 import { GALLERY_MAX_ITEMS } from "@/lib/admin-data";
 import { addUpTo, buildGalleryUrl, MIN_PRIVATE_GALLERY_PASSWORD_LENGTH } from "./helpers";
+
+// The form's fields as it opened, so a pull to refresh can tell whether anything is unsaved.
+type GalleryFields = {
+  title: string;
+  slug: string;
+  description: string;
+  password: string;
+  visibility: GalleryVisibility;
+  newLink: boolean;
+  isActive: boolean;
+  expiresAtLocal: string;
+  selectedMediaIds: string[];
+};
+const NO_GALLERY: GalleryFields = {
+  title: "",
+  slug: "",
+  description: "",
+  password: "",
+  visibility: "private",
+  newLink: false,
+  isActive: true,
+  expiresAtLocal: "",
+  selectedMediaIds: [],
+};
 
 export function usePrivateGalleriesAdmin() {
   const [view, setView] = useState<"list" | "form">("list");
@@ -45,6 +71,14 @@ export function usePrivateGalleriesAdmin() {
   const changed = useRecordChangedDialog(() => setBanner(null));
   const confirmation = useConfirmDialog(() => setBanner(null));
   const [editingVersion, setEditingVersion] = useState<string | null>(null);
+  const [openedWith, setOpenedWith] = useState<GalleryFields>(NO_GALLERY);
+  useUnsavedEdits(
+    view === "form" &&
+      formChanged(
+        { title, slug, description, password, visibility, newLink, isActive, expiresAtLocal, selectedMediaIds },
+        openedWith
+      )
+  );
 
   const actionBusy = saving || Boolean(deletingId);
 
@@ -61,6 +95,7 @@ export function usePrivateGalleriesAdmin() {
     setIsActive(true);
     setExpiresAtLocal("");
     setSelectedMediaIds([]);
+    setOpenedWith(NO_GALLERY);
   }
 
   // Opening a form keeps the list's place (lib/client/list-return.ts) and starts the form at the top.
@@ -90,6 +125,17 @@ export function usePrivateGalleriesAdmin() {
     setIsActive(item.isActive);
     setExpiresAtLocal(item.expiresAtLocal ?? "");
     setSelectedMediaIds(item.mediaIds ?? []);
+    setOpenedWith({
+      title: item.title,
+      slug: item.slug,
+      description: item.description ?? "",
+      password: "",
+      visibility: item.visibility,
+      newLink: false,
+      isActive: item.isActive,
+      expiresAtLocal: item.expiresAtLocal ?? "",
+      selectedMediaIds: item.mediaIds ?? [],
+    });
   }
 
   function openEdit(id: string, event: MouseEvent<HTMLElement>) {

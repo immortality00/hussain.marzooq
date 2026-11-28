@@ -2,10 +2,12 @@
 
 import { useEffect } from "react";
 import { useConfirmDiscard } from "@/components/admin/choice-dialog/useDiscardChanges";
+import { leavingWithoutAsking } from "@/lib/client/unsaved-edits";
 
 // While there are unsaved changes: a tap on a link to another page of the site asks "Discard your changes?"
 // first, and Discard follows that same link — its own click handler included. A reload or a closed tab gets the
-// browser's own prompt, the only one browsers allow there. Render the returned dialog with ConfirmDialog.
+// browser's own prompt, the only one browsers allow there — except a pull to refresh, which asks in the dialog
+// itself. Render the returned dialog with ConfirmDialog.
 export function useUnsavedChangesGuard(hasUnsavedChanges: boolean) {
   const { confirm: confirmLeave, dialog } = useConfirmDiscard(hasUnsavedChanges);
 
@@ -15,6 +17,8 @@ export function useUnsavedChangesGuard(hasUnsavedChanges: boolean) {
     let following: HTMLAnchorElement | null = null;
 
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      // A pull to refresh already asked "Discard your changes?" and was told yes.
+      if (leavingWithoutAsking()) return;
       e.preventDefault();
       e.returnValue = "";
     };

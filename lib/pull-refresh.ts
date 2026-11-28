@@ -13,11 +13,9 @@ export const PULL_LONG_PRESS_MS = 450;
 
 /** A release: the page goes back, or settles at the gap. */
 export const PULL_SETTLE_MS = 200;
-/** The page goes back once the refresh is done. */
+/** The page goes back when it stays (a reload answered "keep editing", offline, or a stalled reload). */
 export const PULL_RETURN_MS = 250;
-/** The logo stays at least one sweep of its light (app/styles/pull-refresh.css). */
-export const PULL_MIN_REFRESH_MS = 700;
-/** …and never longer than this, whatever the network does. */
+/** A reload that hasn't replaced the page by now gives the page back, whatever the network does. */
 export const PULL_MAX_REFRESH_MS = 10_000;
 /** A message in the gap stays this long before the page goes back. */
 export const PULL_MESSAGE_MS = 2500;

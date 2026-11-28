@@ -17,9 +17,15 @@ import { deleteQuestion, useConfirmDialog } from "@/components/admin/choice-dial
 import { countOf } from "@/lib/plural";
 import { errorMessage, useAdminAction } from "./useAdminAction";
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
+import { formChanged } from "@/lib/form-changed";
 import { useLatest } from "./useLatest";
+import { useUnsavedEdits } from "./useUnsavedEdits";
 
 export type PersonVisibility = "public" | "private" | "hidden";
+
+// The form's fields as it opened, so a pull to refresh can tell whether anything is unsaved.
+type PersonFields = { name: string; slug: string; bio: string; avatarUrl: string; visibility: PersonVisibility; password: string };
+const NO_PERSON: PersonFields = { name: "", slug: "", bio: "", avatarUrl: "", visibility: "public", password: "" };
 
 export type PersonItem = {
   id: string;
@@ -66,9 +72,11 @@ export function usePeopleAdmin() {
   const [editingHasPassword, setEditingHasPassword] = useState(false);
   const [editingRemovalApprovedAt, setEditingRemovalApprovedAt] = useState<string | null>(null);
   const [editingVersion, setEditingVersion] = useState<string | null>(null);
+  const [openedWith, setOpenedWith] = useState<PersonFields>({ ...NO_PERSON, name: createPrefill });
   const changed = useRecordChangedDialog(() => setBanner(null));
   const usage = useMediaUsageDialog(() => setBanner(null));
   const confirmation = useConfirmDialog(() => setBanner(null));
+  useUnsavedEdits(mode === "form" && formChanged({ name, slug, bio, avatarUrl, visibility, password }, openedWith));
 
   const latestAvatarUrl = useLatest(avatarUrl);
 
@@ -92,6 +100,7 @@ export function usePeopleAdmin() {
     setPassword("");
     setEditingHasPassword(false);
     setEditingRemovalApprovedAt(null);
+    setOpenedWith(NO_PERSON);
   }
 
   // Opening a form keeps the list's place (lib/client/list-return.ts) and starts the form at the top.
@@ -132,6 +141,14 @@ export function usePeopleAdmin() {
     setEditingHasPassword(item.hasPassword);
     setEditingRemovalApprovedAt(item.removalApprovedAt);
     setEditingVersion(item.updatedAt);
+    setOpenedWith({
+      name: item.name,
+      slug: item.slug,
+      bio: item.bio ?? "",
+      avatarUrl: item.avatarUrl ?? "",
+      visibility: toVisibility(item),
+      password: "",
+    });
   }
 
   function openEdit(item: PersonItem, event: MouseEvent<HTMLElement>) {

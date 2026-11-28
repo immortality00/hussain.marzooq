@@ -1,16 +1,16 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { usePullGesture, type PullRefresh } from "./usePullGesture";
+import { usePullGesture, type PullConfirm } from "./usePullGesture";
 
 /**
- * Pull to refresh (MO5), the same in every browser and in both Home Screen apps: it takes the place of
- * Safari's and Chrome's own pull (their spinner never shows here). Touch only — a mouse never pulls. The
- * blocks that come down are the ones marked data-pull-moves; `refresh` resolves with a message to show in
- * the gap, or null.
+ * Pull to refresh (MO5), the same in every browser and in both Home Screen apps: it takes the place of Safari's
+ * and Chrome's own pull (their spinner never shows here) and reloads the page for real. Touch only — a mouse
+ * never pulls. The blocks that come down are the ones marked data-pull-moves; `confirm`, if given, is asked
+ * before the reload.
  */
-export function PullToRefresh({ refresh }: { refresh: PullRefresh }) {
-  const { logoRef, message } = usePullGesture(refresh);
+export function PullToRefresh({ confirm }: { confirm?: PullConfirm }) {
+  const { logoRef, message } = usePullGesture(confirm);
 
   // Above the page's blocks, at the top of the document: it scrolls away with the gap.
   return (

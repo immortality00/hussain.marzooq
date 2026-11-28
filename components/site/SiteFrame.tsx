@@ -5,7 +5,7 @@ import { TransitionProvider } from "@/components/transitions/TransitionContext";
 import { Navbar } from "@/components/site/Navbar";
 import { ScrollMemory } from "@/components/site/ScrollMemory";
 import { BackToTop } from "@/components/site/BackToTop";
-import { SitePullToRefresh } from "@/components/site/SitePullToRefresh";
+import { PullToRefresh } from "@/components/shared/pull-refresh/PullToRefresh";
 import type { DisciplineSlug } from "@/lib/disciplines";
 
 export function SiteFrame({
@@ -27,7 +27,7 @@ export function SiteFrame({
 
   return (
     <TransitionProvider images={transitionImages} fullPageLoads={fullPageLoads}>
-      <SitePullToRefresh fullPageLoads={fullPageLoads} />
+      <PullToRefresh />
       <Navbar activeDisciplines={activeDisciplines} />
       <div data-pull-moves className="relative z-10">
         <div id="main-content" tabIndex={-1} className="relative">

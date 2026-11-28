@@ -1,27 +1,22 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import { PullToRefresh } from "@/components/shared/pull-refresh/PullToRefresh";
-import {
-  AdminActionFeedback,
-  type AdminActionFeedbackState,
-} from "@/components/admin/action-feedback/AdminActionFeedback";
-import { pullAdminData } from "@/lib/client/admin-store";
+import { ConfirmDialog, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { DISCARD } from "@/components/admin/choice-dialog/useDiscardChanges";
+import { hasUnsavedEdits } from "@/lib/client/unsaved-edits";
 
-/** The admin's pull to refresh, in every browser and its Home Screen app: every screen's data fresh; a failed check says why in the message bar. */
+const DISCARD_AND_RELOAD = { ...DISCARD, detail: "The page reloads without them." };
+
+/** The admin's pull to refresh: the page reloads, and asks first when something typed is not saved yet. */
 export function AdminPullToRefresh() {
-  const [failure, setFailure] = useState<AdminActionFeedbackState>(null);
-
-  const refresh = useCallback(async () => {
-    const reason = await pullAdminData();
-    setFailure(reason ? { type: "err", text: `Not refreshed: ${reason}` } : null);
-    return null;
-  }, []);
+  const { dialog, ask } = useConfirmDialog();
+  const confirm = useCallback(async () => !hasUnsavedEdits() || ask(DISCARD_AND_RELOAD), [ask]);
 
   return (
     <>
-      <PullToRefresh refresh={refresh} />
-      <AdminActionFeedback feedback={failure} />
+      <PullToRefresh confirm={confirm} />
+      <ConfirmDialog dialog={dialog} />
     </>
   );
 }

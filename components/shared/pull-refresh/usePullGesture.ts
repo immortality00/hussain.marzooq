@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useLatest } from "@/hooks/useLatest";
 import { jumpPageTo } from "@/lib/client/page-scroll";
+import { leaveWithoutAsking } from "@/lib/client/unsaved-edits";
 import {
   PULL_LONG_PRESS_MS,
   PULL_MAX_REFRESH_MS,
   PULL_MESSAGE_MS,
-  PULL_MIN_REFRESH_MS,
   PULL_REST_PX,
   PULL_RETURN_MS,
   PULL_SETTLE_MS,
@@ -19,7 +19,17 @@ import { createPullMotion } from "./pull-motion";
 import { canStartPull } from "./pull-start";
 import { takeTouch, watchTouchPointers } from "./take-touch";
 
-export type PullRefresh = () => Promise<string | null>;
+/** Asked before the reload (the admin: "Discard your changes?" when something is unsaved); false keeps the page. */
+export type PullConfirm = () => Promise<boolean>;
+
+// A real reload: the page starts again and every animation on it plays again. Offline it stays and says so —
+// a reload then would only show the browser's own offline page.
+function reloadPage(): Promise<string | null> {
+  if (!navigator.onLine) return Promise.resolve("No connection.");
+  leaveWithoutAsking();
+  location.reload();
+  return new Promise<null>(() => {});
+}
 
 type Touching = { id: number; x: number; y: number; at: number; claimed: boolean; offset: number; release: () => void };
 
@@ -31,15 +41,14 @@ function touchOf(list: TouchList, id: number) {
 
 /**
  * Pull to refresh (MO5). One finger at the very top of the page moving down brings the page's blocks down
- * 35% of the way and writes the signature in above them; let go far enough and `refresh` runs while its
- * light sweeps, then the page goes back. `refresh` resolves with a message for the gap, or null.
- * Only `touchmove` can stop the browser's own bounce, so it is listened to (not passively) only while the
- * page is at the top.
+ * 35% of the way and writes the signature in above them; let go far enough and, once `confirm` (if any) says
+ * yes, the page reloads while the light sweeps. Only `touchmove` can stop the browser's own bounce and pull, so
+ * it is listened to (not passively) only while the page is at the top.
  */
-export function usePullGesture(refresh: PullRefresh) {
+export function usePullGesture(confirm?: PullConfirm) {
   const logoRef = useRef<HTMLDivElement>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const latestRefresh = useLatest(refresh);
+  const latestConfirm = useLatest(confirm);
 
   useEffect(() => {
     const logo = logoRef.current;
@@ -57,14 +66,16 @@ export function usePullGesture(refresh: PullRefresh) {
     }
 
     async function refreshNow() {
-      motion.refreshing();
       void motion.glide(PULL_REST_PX, PULL_SETTLE_MS, false);
-      const started = performance.now();
-      const failure = await Promise.race([
-        latestRefresh.current().catch(() => null),
-        wait(PULL_MAX_REFRESH_MS).then(() => null),
-      ]);
-      await wait(PULL_MIN_REFRESH_MS - (performance.now() - started));
+      const ask = latestConfirm.current;
+      if (ask && !(await ask().catch(() => false))) {
+        if (!disposed) await motion.glide(0, PULL_SETTLE_MS, true);
+        return done();
+      }
+      if (disposed) return;
+      motion.refreshing();
+      // The light sweeps while the browser loads the page again; the page normally goes before the cap.
+      const failure = await Promise.race([reloadPage(), wait(PULL_MAX_REFRESH_MS).then(() => null)]);
       if (disposed) return;
       if (failure) {
         setMessage(failure);
@@ -167,7 +178,7 @@ export function usePullGesture(refresh: PullRefresh) {
       document.removeEventListener("touchmove", onMove);
       window.removeEventListener("scroll", sync);
     };
-  }, [latestRefresh]);
+  }, [latestConfirm]);
 
   return { logoRef, message };
 }

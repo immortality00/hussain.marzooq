@@ -14,6 +14,7 @@ import InquiriesToolbar from "./components/InquiriesToolbar";
 import { archiveInquiry, deleteInquiryForever, patchInquiry, restoreInquiry } from "./lib/api";
 import { useInquiryBulk } from "./lib/useInquiryBulk";
 import { useAdminSlice } from "@/hooks/useAdminData";
+import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
 import { refreshAdminData } from "@/lib/client/admin-store";
 
 export default function InquiriesAdminClient() {
@@ -28,6 +29,10 @@ export default function InquiriesAdminClient() {
   const [showArchivedSection, setShowArchivedSection] = useState(false);
   const [notesMap, setNotesMap] = useState<Record<string, string>>({});
   const [actionBusy, setActionBusy] = useState(false);
+  // A note typed and not saved yet: a pull to refresh asks before dropping it.
+  useUnsavedEdits(
+    Object.entries(notesMap).some(([id, note]) => note !== (allItems.find((it) => it.id === id)?.adminNotes ?? ""))
+  );
 
   const items = useMemo(
     () => (statusFilter ? allItems.filter((it) => it.status === statusFilter) : allItems),

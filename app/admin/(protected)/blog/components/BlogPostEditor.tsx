@@ -14,6 +14,8 @@ import { useBlogPostSave } from "../lib/useBlogPostSave";
 import { ImageField } from "@/components/admin/media-picker/ImageField";
 import { CLOUDINARY_BLOG_FOLDER } from "@/lib/cloudinary-folders";
 import { slugifyTag } from "@/lib/server/media-tags";
+import { formChanged } from "@/lib/form-changed";
+import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
 import { TagsInput } from "./TagsInput";
 import { BlogMarkdownField } from "./BlogMarkdownField";
 import { SendToSubscribers } from "./SendToSubscribers";
@@ -55,6 +57,8 @@ export function BlogPostEditor({
     back.goBack
   );
   const save = () => saveValues(values);
+  // `initial` is the saved post (the shared data), so this is false again once a save lands.
+  useUnsavedEdits(formChanged(values, initial ?? EMPTY));
 
   const isEdit = Boolean(id);
 

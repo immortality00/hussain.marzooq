@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback } from "react";
+import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
 import { useConfirmDialog, type ConfirmQuestion } from "./ConfirmDialog";
 
-const DISCARD: ConfirmQuestion = { heading: "Discard your changes?", action: "Discard", cancelLabel: "Keep editing" };
+export const DISCARD: ConfirmQuestion = { heading: "Discard your changes?", action: "Discard", cancelLabel: "Keep editing" };
 
 // Before leaving unsaved changes: true at once when nothing changed, otherwise the answer to
-// "Discard your changes?". Render `dialog` with ConfirmDialog.
+// "Discard your changes?". Render `dialog` with ConfirmDialog. While `dirty`, a pull to refresh asks too.
 export function useConfirmDiscard(dirty: boolean) {
+  useUnsavedEdits(dirty);
   const { dialog, ask, asking } = useConfirmDialog();
 
   const confirm = useCallback(async () => !dirty || ask(DISCARD), [dirty, ask]);
