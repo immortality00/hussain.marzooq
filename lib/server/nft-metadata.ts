@@ -11,6 +11,9 @@ import { editionFromInput, registrationFor } from "@/lib/nft/registration";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { buildTzip21, tzip21Problems } from "@/lib/nft/tzip21";
 import { SITE_EMAIL_DOMAIN } from "@/lib/site-emails";
+import { workPath } from "@/lib/media-address";
+import { workKindOf } from "@/lib/media-slug";
+import { reserveDraftName } from "./media-names";
 import { verifiedMintFiles } from "./nft-mint-files";
 import { readCollectionSettings } from "./nft-collection";
 import { moveDraft, type NftDraftDoc } from "./nft-drafts";
@@ -74,6 +77,10 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
   const files = await verifiedMintFiles(draftId, claims.value);
   if (typeof files === "string") return refuse(400, files);
 
+  // The artwork's own address, reserved now: the metadata links to it and the save gives it to the artwork.
+  const kind = workKindOf({ type: media.asset.type ?? media.type, categories: media.categories });
+  const name = await reserveDraftName(db, draft._id, media.title, kind);
+
   const licence = await pinText({
     name: LICENCE_FILE_NAME,
     text: LICENCE_TEXT,
@@ -97,7 +104,7 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
     files,
     licenceUri: ipfsUri(licence.cid),
     contracts: TEZOS_CONTRACTS,
-    siteUrl: PUBLIC_SITE,
+    artworkUrl: `${PUBLIC_SITE}${workPath("nft", name)}`,
     now,
   });
   const problems = tzip21Problems(metadata, TEZOS_CONTRACTS.payout);

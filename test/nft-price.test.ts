@@ -26,6 +26,7 @@ function nft(currency: Currency, price: number | null = 4): PublicNftItem {
     mediaUrl: null,
     mediaType: "image",
     token: null,
+    href: "/nft/seed-collectible",
     nft: {
       price,
       currency,

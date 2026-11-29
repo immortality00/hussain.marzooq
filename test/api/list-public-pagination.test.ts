@@ -20,6 +20,13 @@ vi.mock("@/lib/server/request-guards", () => ({
 import { encodeMediaCursor } from "@/lib/media-cursor";
 import { GET } from "@/app/api/media/list-public/route";
 
+// Every discipline page is on: works get their addresses (DL1).
+vi.mock("@/lib/server/page-settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/page-settings")>()),
+  getAllPageSettings: async () =>
+    ["photography", "videography", "nft"].map((slug) => ({ slug, isActive: true, updatedAt: null })),
+}));
+
 const BASE_TIME = Date.parse("2026-09-01T12:00:00.000Z");
 
 function doc(index: number) {

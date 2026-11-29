@@ -21,6 +21,7 @@ import { deletePosterUnlessShown, writeMediaChange } from "./_lib/media-write";
 import { retireWaitingDrafts } from "@/lib/server/waiting-drafts";
 import { scheduleOnUpdate } from "@/lib/media-schedule";
 import { deliveryFailureText, syncMediaDelivery } from "@/lib/server/media-delivery";
+import { syncWorkName } from "@/lib/server/media-names";
 import { queueImageWarm } from "@/lib/server/cloudinary-warm";
 
 export const dynamic = "force-dynamic";
@@ -78,6 +79,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   const notWritten = await writeMediaChange(db, oid, set, change, oldAsset, existingMedia.posterPublicId);
   if (notWritten) return notWritten;
+  // A new title moves the work's address; the old one forwards (DL1).
+  await syncWorkName(db, oid);
   if (hidden) await retireWaitingDrafts(db, [existingMedia]);
 
   const { pageEdit, pagesNotUpdated } = await finishFileChange(db, usage, input, set, oldAsset, change);

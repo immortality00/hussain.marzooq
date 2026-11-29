@@ -67,6 +67,7 @@ const E2E = {
   linkGallerySlug: "e2e-public-gallery",
   linkGalleryKey: "e2e-public-gallery-key-00000000000000000000",
   photographyCount: 65,
+  renamedPhotoName: "seed-photo-two",
   videographyCount: 4,
   personName: "Seed Person",
   reviewerName: "Seed Reviewer",
@@ -82,6 +83,9 @@ function assetUrl(publicId, resourceType = "image", ext = "jpg", delivery = "upl
 const BASE_TIME = Date.parse("2026-09-01T12:00:00.000Z");
 const MEDIA_FOLDERS = { nft: "nfts" };
 
+// A work's name in its address, as the site makes it from an ASCII title (lib/media-slug.ts).
+const workName = (title) => title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
 function mediaDoc({ index, category, type, title, tags = [], isPublic = true }) {
   const resourceType = type === "video" ? "video" : "image";
   const publicId = `hm_visuals/media/${MEDIA_FOLDERS[category] ?? category}/${category}-${index}`;
@@ -90,6 +94,7 @@ function mediaDoc({ index, category, type, title, tags = [], isPublic = true }) 
     _id: new ObjectId(),
     type,
     title,
+    slug: workName(title),
     description: `Seeded ${category} item ${index}.`,
     location: null,
     event: null,
@@ -165,6 +170,8 @@ async function main() {
   };
   photography[0].appearances = [exhibition];
   photography[1].appearances = [exhibition];
+  // A photo renamed once: its old address forwards to the new one.
+  photography[1].previousSlugs = [E2E.renamedPhotoName];
 
   const videography = Array.from({ length: E2E.videographyCount }, (_, offset) =>
     mediaDoc({

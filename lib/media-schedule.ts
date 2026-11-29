@@ -28,6 +28,11 @@ export function isScheduled(publishAt: unknown, now: Date = new Date()): boolean
   return date !== null && date.getTime() > now.getTime();
 }
 
+/** `publicMediaFilter`'s rule for a document already read: public, and released. */
+export function isPubliclyShown(doc: { isPublic?: unknown; publishAt?: unknown }, now: Date = new Date()): boolean {
+  return (doc.isPublic === true || doc.isPublic === undefined) && !isScheduled(doc.publishAt, now);
+}
+
 function sameMinute(a: Date, b: Date) {
   return Math.floor(a.getTime() / MINUTE_MS) === Math.floor(b.getTime() / MINUTE_MS);
 }

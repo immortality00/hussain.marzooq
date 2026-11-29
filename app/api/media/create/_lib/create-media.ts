@@ -1,10 +1,11 @@
-import type { Db, Document } from "mongodb";
+import type { Db, Document, ObjectId } from "mongodb";
 import { revalidateMediaSurfaces } from "@/app/api/_lib/revalidate";
 import { duplicateVideoMessage, findMediaWithVideo, resolvePeopleSelection } from "@/app/api/_lib/media";
 import { scheduleOnCreate } from "@/lib/media-schedule";
 import { queueImageWarm } from "@/lib/server/cloudinary-warm";
 import { deliveryFailureText, syncMediaDelivery } from "@/lib/server/media-delivery";
 import { draftAfterSave } from "@/lib/server/media-drafts";
+import { syncWorkName } from "@/lib/server/media-names";
 import { getPrivateGalleryTitlesForMedia } from "@/lib/server/private-gallery-admin";
 import { storeVideoPoster } from "@/lib/server/video-posters";
 import type { MediaCreateInput } from "./parse-create";
@@ -14,14 +15,15 @@ export type CreatedMedia =
   | { ok: false; status: number; error: string };
 
 /**
- * Writes a checked new item: people and gallery rules, its video thumbnail, delivery, its blog draft (U7).
- * `extra` sets fields the body never may: a minted NFT's chain data. A schedule that has passed meanwhile
- * (a mint finished later) publishes now.
+ * Writes a checked new item: people and gallery rules, its video thumbnail, its name in its address (DL1),
+ * delivery, its blog draft (U7). `extra` sets fields the body never may: a minted NFT's chain data, and
+ * the name its mint reserved (`name`, held by `draftId`). A schedule that has passed meanwhile (a mint
+ * finished later) publishes now.
  */
 export async function createMediaItem(
   db: Db,
   input: MediaCreateInput,
-  extra: { nft?: Record<string, unknown>; mint?: Record<string, unknown> } = {}
+  extra: { nft?: Record<string, unknown>; mint?: Record<string, unknown>; name?: string | null; draftId?: ObjectId } = {}
 ): Promise<CreatedMedia> {
   const now = new Date();
   const schedule = scheduleOnCreate(input.publishAt ?? null, now);
@@ -77,6 +79,7 @@ export async function createMediaItem(
 
   const inserted = await col.findOne(keyFilter);
   if (!inserted) return { ok: false, status: 500, error: "Save failed" };
+  await syncWorkName(db, inserted._id, { reserved: extra.name ?? null, draftId: extra.draftId ?? null });
 
   const delivery = await syncMediaDelivery(db, [String(inserted._id)]);
   const found = delivery.converted ? ((await col.findOne({ _id: inserted._id })) ?? inserted) : inserted;

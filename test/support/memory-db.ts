@@ -3,14 +3,32 @@ import { ObjectId } from "mongodb";
 type Doc = Record<string, unknown>;
 type Filter = Record<string, unknown>;
 
-export const memory: { collections: Record<string, Doc[]>; failWritesTo: Set<string> } = {
+export const memory: {
+  collections: Record<string, Doc[]>;
+  failWritesTo: Set<string>;
+  /** Top-level fields a unique index covers, per collection: a write that repeats a value throws E11000. */
+  unique: Record<string, string[]>;
+} = {
   collections: {},
   failWritesTo: new Set(),
+  unique: {},
 };
 
 export function resetMemoryDb(seed: Record<string, Doc[]> = {}) {
   memory.collections = seed;
   memory.failWritesTo = new Set();
+  memory.unique = {};
+}
+
+// MongoDB refuses a write that repeats a unique field's string value with code 11000.
+function assertUnique(name: string, docs: Doc[], target: Doc, next: Doc) {
+  for (const field of memory.unique[name] ?? []) {
+    const value = next[field];
+    if (typeof value !== "string") continue;
+    if (docs.some((doc) => doc !== target && doc[field] === value)) {
+      throw Object.assign(new Error(`E11000 duplicate key error: ${name}.${field} "${value}"`), { code: 11000 });
+    }
+  }
 }
 
 function read(doc: unknown, path: string): unknown {
@@ -149,7 +167,9 @@ function collection(name: string) {
     insertOne: async (doc: Doc) => {
       guardWrite();
       const insertedId = new ObjectId();
-      docs().push({ _id: insertedId, ...doc });
+      const inserted = { _id: insertedId, ...doc };
+      assertUnique(name, docs(), inserted, inserted);
+      docs().push(inserted);
       return { insertedId };
     },
     updateOne: async (filter: Filter, update: Update, options?: { upsert?: boolean }) => {
@@ -162,6 +182,8 @@ function collection(name: string) {
         docs().push(doc);
       }
       if (!doc) return { matchedCount: 0, modifiedCount: 0, upsertedId };
+      const topLevel = Object.entries(update.$set ?? {}).filter(([path]) => !path.includes("."));
+      assertUnique(name, docs(), doc, { ...doc, ...Object.fromEntries(topLevel) });
       apply(doc, update);
       return { matchedCount: upsertedId ? 0 : 1, modifiedCount: upsertedId ? 0 : 1, upsertedId };
     },

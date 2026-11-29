@@ -15,6 +15,8 @@ export const E2E = {
   linkGalleryKey: "e2e-public-gallery-key-00000000000000000000",
   serviceName: "Seed Editorial Session",
   photographyCount: 65,
+  /** Seed Photo 2's name before a rename: its address forwards to /photography/seed-photo-2. */
+  renamedPhotoName: "seed-photo-two",
   videographyCount: 4,
   /** Every seeded media item: the photos, the films, two NFTs and the private gallery's frame. */
   mediaCount: 72,

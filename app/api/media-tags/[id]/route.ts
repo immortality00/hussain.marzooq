@@ -7,6 +7,7 @@ import {
   isValidTagSlug,
   slugifyTag,
 } from "@/lib/server/media-tags";
+import { workNameTakenMessage, workUsingName } from "@/lib/server/media-names";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         .collection("media_tags")
         .findOne({ slug: nextSlug, _id: { $ne: oid } }, { projection: { _id: 1 } });
       if (conflict) return noStoreJson({ ok: false, error: "Slug already exists" }, { status: 409 });
+      const work = await workUsingName(db, nextSlug);
+      if (work) return noStoreJson({ ok: false, error: workNameTakenMessage(nextSlug, work) }, { status: 409 });
       patch.slug = nextSlug;
     }
   }

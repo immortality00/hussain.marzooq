@@ -128,7 +128,7 @@ const DEFAULTS: Record<string, SeoDefaults> = {
     headerTitle: "{name}",
     headerDescription: "",
   },
-  // Template for every /photography/[tag] and /videography/[tag] page — {tag}
+  // Template for every tag page at /photography/[slug] and /videography/[slug] — {tag}
   // is replaced with the tag's label at render time. The on-page heading is the
   // tag label; only the search & social fields are exposed for these slugs.
   "photography-tag": {

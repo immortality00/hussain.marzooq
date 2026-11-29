@@ -12,6 +12,7 @@ import type { MediaItem, TagLinks } from "@/components/media/types";
 import { useMediaSearch } from "@/components/media/useMediaSearch";
 import { useModalNavbarLock } from "@/components/media/useModalNavbarLock";
 import { usePopupSequence } from "@/components/shared/popup-sequence/usePopupSequence";
+import type { PopupPage } from "@/components/shared/popup-sequence/popup-address";
 import { preloadMediaPopup } from "@/lib/client/preload-popup-image";
 import { useListGeneration } from "@/hooks/useListGeneration";
 import ModeSwitcher, {
@@ -36,12 +37,17 @@ export default function PhotographyViewer({
   lockedTag,
   tagLinks,
   navChips,
+  openWork = null,
+  page = null,
 }: {
   items: MediaItem[];
   searchCategory?: string;
   lockedTag?: string;
   tagLinks?: TagLinks;
   navChips?: TagChip[];
+  /** A photo's own page: the photo open over the listing (`page`). */
+  openWork?: MediaItem | null;
+  page?: PopupPage | null;
 }) {
   const [mode, setMode] = usePersistedChoice<ViewerMode>(
     VIEWER_MODE_STORAGE_KEY,
@@ -62,6 +68,8 @@ export default function PhotographyViewer({
   const popup = usePopupSequence(displayedItems, {
     more: { canLoadMore, isLoadingMore, failed: Boolean(searchError), loadMore },
     preload: preloadMediaPopup,
+    openAt: openWork,
+    page,
   });
 
   useModalNavbarLock(Boolean(popup.active));
@@ -118,7 +126,13 @@ export default function PhotographyViewer({
       </div>
 
       {popup.active ? (
-        <MediaLightbox active={popup.active} nav={popup.nav} onClose={popup.close} tagLinks={tagLinks} />
+        <MediaLightbox
+          active={popup.active}
+          nav={popup.nav}
+          onClose={popup.close}
+          closeRequest={popup.closeRequest}
+          tagLinks={tagLinks}
+        />
       ) : null}
     </div>
   );

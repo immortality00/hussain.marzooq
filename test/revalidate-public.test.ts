@@ -51,7 +51,7 @@ describe("public page revalidation", () => {
       expect.arrayContaining(["/people", "/blog", "/services", "/photography", "/videography", "/about", "/privacy"])
     );
     expect(routePatterns).toEqual(
-      expect.arrayContaining(["/people/[slug]", "/services/[slug]", "/blog/[slug]", "/photography/[tag]", "/videography/[tag]"])
+      expect.arrayContaining(["/people/[slug]", "/services/[slug]", "/blog/[slug]", "/photography/[slug]", "/videography/[slug]"])
     );
   });
 

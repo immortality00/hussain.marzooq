@@ -74,7 +74,11 @@ test.describe("the way back", () => {
     await page.getByRole("dialog").getByRole("link", { name: "Exhibitions" }).click();
     await expect(page).toHaveURL(/\/photography\/exhibitions$/);
 
+    // Back returns to where the visitor was: the photo open over Photography (DL1); closing it, the page.
     await page.getByRole("link", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(/\/photography\/seed-photo-31$/);
+    await expect(page.getByRole("dialog", { name: "Seed Photo 31" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page).toHaveURL(/\/photography$/);
     await expect(cards).toHaveCount(loaded);
     await expect.poll(() => scrollY(page)).toBe(place);

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { currentHistoryEntry } from "@/lib/client/history-entry";
 import { persistScroll, saveScroll, savedScroll } from "@/lib/client/scroll-positions";
 import { restorePageScroll } from "@/lib/client/page-scroll";
+import { isPopupStep } from "@/components/shared/popup-sequence/popup-address";
 
 // Puts a page back where the visitor left it on a return — the browser's Back or Forward,
 // the site's Back button, a reload. The browser can't do it for this site: on Back it sets
@@ -37,8 +38,10 @@ export function ScrollMemory() {
       if (event.navigationType === "traverse") record();
     };
 
-    // An entry with no recorded position was never scrolled: its place is the top.
+    // An entry with no recorded position was never scrolled: its place is the top. Between a work's
+    // popup and the page under it (DL1) the page stays where it is.
     const onPopState = () => {
+      if (isPopupStep(shownPath.current, window.location.pathname)) return;
       const y = savedForCurrentEntry() ?? 0;
       if (window.location.pathname === shownPath.current) restorePageScroll(y);
       else pending.current = y;

@@ -22,8 +22,8 @@ const SLUG_TO_PATH: Record<string, string> = {
   "services-detail": "/services/[slug]",
   "blog-detail": "/blog/[slug]",
   privacy: "/privacy",
-  "photography-tag": "/photography/[tag]",
-  "videography-tag": "/videography/[tag]",
+  "photography-tag": "/photography/[slug]",
+  "videography-tag": "/videography/[slug]",
   blog: "/blog",
   testimonials: "/testimonials",
 };

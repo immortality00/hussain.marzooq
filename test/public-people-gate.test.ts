@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
+// Every discipline page is on: works get their addresses (DL1).
+vi.mock("@/lib/server/page-settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/page-settings")>()),
+  getAllPageSettings: async () =>
+    ["photography", "videography", "nft"].map((slug) => ({ slug, isActive: true, updatedAt: null })),
+}));
+
 const PERSON_ID = new ObjectId().toString();
 const OTHER_GATED_ID = new ObjectId().toString();
 const OTHER_PUBLIC_ID = new ObjectId().toString();

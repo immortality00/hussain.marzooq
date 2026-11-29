@@ -2,8 +2,10 @@ import { sanitizeAppearances } from "@/app/api/_lib/media";
 import type { MediaItem as PublicMediaItem } from "@/components/media/types";
 import { getDb } from "@/lib/server/db";
 import { buildFallback } from "@/lib/server/public-read";
-import { publicMediaFilter } from "@/lib/media-schedule";
+import { isPubliclyShown, publicMediaFilter } from "@/lib/media-schedule";
 import { personMediaAssetPath } from "@/lib/media-asset-path";
+import { workAddress } from "@/lib/media-address";
+import { activeWorkPages } from "@/lib/server/media-serializers";
 import { findUnlockedPersonMedia, hasPersonGateAccess, personMediaQuery } from "@/lib/server/person-gate-media";
 import { PUBLIC_PROFILE_FILTER, publicProfileSlugs } from "@/lib/server/public-profile-links";
 import { mediaPeopleOf } from "@/lib/linked-people";
@@ -42,7 +44,8 @@ function mediaUrl(doc: Record<string, unknown>, personSlug: string | null) {
 function toMediaItem(
   doc: Record<string, unknown>,
   profileSlugs: ReadonlyMap<string, string>,
-  personSlug: string | null
+  personSlug: string | null,
+  href: string | null
 ): PublicMediaItem {
   return {
     id: String(doc._id),
@@ -65,6 +68,7 @@ function toMediaItem(
         : typeof doc.createdAt === "string"
           ? doc.createdAt
           : null,
+    href,
   };
 }
 
@@ -95,8 +99,12 @@ async function buildPersonDetail(
   }
 
   const docs = Array.from(deduped.values());
-  const profileSlugs = await publicProfileSlugs(db, docs);
-  const mediaItems = docs.map((item) => toMediaItem(item, profileSlugs, includeHidden ? slug : null));
+  const [profileSlugs, active] = await Promise.all([publicProfileSlugs(db, docs), activeWorkPages()]);
+  const now = new Date();
+  // A work's own address only when it is public: an unlocked profile's hidden works have none.
+  const hrefOf = (item: Record<string, unknown>) =>
+    !includeHidden && isPubliclyShown(item, now) ? workAddress(item, active) : null;
+  const mediaItems = docs.map((item) => toMediaItem(item, profileSlugs, includeHidden ? slug : null, hrefOf(item)));
 
   return {
     id: personId,

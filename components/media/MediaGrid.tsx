@@ -8,6 +8,7 @@ import type { TagChip } from "./TagChipRow";
 import { useMediaSearch } from "./useMediaSearch";
 import { useModalNavbarLock } from "./useModalNavbarLock";
 import { usePopupSequence } from "@/components/shared/popup-sequence/usePopupSequence";
+import type { PopupPage } from "@/components/shared/popup-sequence/popup-address";
 import { preloadMediaPopup } from "@/lib/client/preload-popup-image";
 
 export function MediaGrid({
@@ -17,6 +18,8 @@ export function MediaGrid({
   lockedTag,
   tagLinks,
   navChips,
+  openWork = null,
+  page = null,
 }: {
   items: MediaItem[];
   mediaMode?: "image" | "video";
@@ -24,6 +27,9 @@ export function MediaGrid({
   lockedTag?: string;
   tagLinks?: TagLinks;
   navChips?: TagChip[];
+  /** A work's own page: the work open over its listing (`page`). */
+  openWork?: MediaItem | null;
+  page?: PopupPage | null;
 }) {
   const {
     q,
@@ -42,6 +48,8 @@ export function MediaGrid({
   const popup = usePopupSequence(displayedItems, {
     more: { canLoadMore, isLoadingMore, failed: Boolean(searchError), loadMore },
     preload: preloadMediaPopup,
+    openAt: openWork,
+    page,
   });
 
   useModalNavbarLock(Boolean(popup.active));
@@ -77,7 +85,13 @@ export function MediaGrid({
       />
 
       {popup.active ? (
-        <MediaLightbox active={popup.active} nav={popup.nav} onClose={popup.close} tagLinks={tagLinks} />
+        <MediaLightbox
+          active={popup.active}
+          nav={popup.nav}
+          onClose={popup.close}
+          closeRequest={popup.closeRequest}
+          tagLinks={tagLinks}
+        />
       ) : null}
     </div>
   );

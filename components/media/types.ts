@@ -24,4 +24,6 @@ export type MediaItem = {
   embedUrl: string | null;
   posterUrl: string | null;
   createdAt: string | null;
+  /** The work's own address (DL1), or null: hidden, or its page is switched off. */
+  href: string | null;
 };

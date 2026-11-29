@@ -7,6 +7,7 @@ let pathname = "/";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 const { AnalyticsPageviews, TITLE_WAIT_MS } = await import("@/components/site/AnalyticsPageviews");
+const { pushPopupAddress, leavePopupAddress } = await import("@/components/shared/popup-sequence/popup-address");
 
 const count = vi.fn();
 const view = () => createElement(AnalyticsPageviews);
@@ -24,6 +25,25 @@ afterEach(() => {
 });
 
 describe("AnalyticsPageviews", () => {
+  it("counts a work opened in a popup, and not its page again when the popup closes (DL1)", async () => {
+    window.history.replaceState(null, "", "/photography");
+    pathname = "/photography";
+    document.title = "Photography — Hussain.Art";
+    const page = render(view());
+
+    pushPopupAddress("/photography/dune", "Dune — Hussain.Art");
+    pathname = "/photography/dune";
+    page.rerender(view());
+    expect(count).toHaveBeenLastCalledWith({ path: "/photography/dune", referrer: "" });
+
+    const back = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    leavePopupAddress("/photography/dune");
+    await back;
+    pathname = "/photography";
+    page.rerender(view());
+    expect(count).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the first page to count.js and counts each later page once", () => {
     const page = render(view());
     expect(count).not.toHaveBeenCalled();

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { countedPath } from "@/lib/analytics-path";
+import { isReturnToPageUnderPopup } from "@/components/shared/popup-sequence/popup-address";
 
 type GoatCounter = {
   count?: (vars: { path: string; referrer: string }) => void;
@@ -33,7 +34,10 @@ export function AnalyticsPageviews() {
       return;
     }
     if (counted.current === pathname) return;
+    const previous = counted.current;
     counted.current = pathname;
+    // Closing a popup returns to what it opened over, which was counted already (DL1).
+    if (isReturnToPageUnderPopup(previous, pathname)) return;
 
     const previousTitle = countedTitle.current;
     const path = countedPath(pathname);

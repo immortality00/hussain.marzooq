@@ -22,6 +22,8 @@ export async function finishDraft(db: Db, draft: NftDraftDoc): Promise<FinishRes
   const created = await createMediaItem(db, draft.media, {
     nft: siteMintedNft(draft),
     mint: draft.mint as unknown as Record<string, unknown>,
+    name: draft.slug ?? null,
+    draftId: draft._id,
   });
   if (!created.ok) return { ok: false, status: created.status, error: created.error };
   const mediaId = String(created.found._id);

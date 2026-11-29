@@ -25,6 +25,7 @@ function item(index: number): MediaItem {
     embedUrl: null,
     posterUrl: null,
     createdAt: new Date(BASE_TIME - index * 1000).toISOString(),
+    href: null,
   } as MediaItem;
 }
 

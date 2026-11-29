@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePagePath } from "@/hooks/usePagePath";
 import type { Appearance, MediaPerson, TagLink } from "./types";
 import { appearanceLines, formatDates } from "./utils";
 
@@ -11,7 +11,8 @@ const LINK_CHIP = `${CHIP} transition-colors hover:bg-foreground hover:text-back
 
 /** The people on an item, each linked to their profile — except on that profile's own page. */
 export function PeopleChips({ people }: { people: MediaPerson[] }) {
-  const pathname = usePathname();
+  // The page under the popup: its address is the work's (DL1).
+  const pathname = usePagePath();
 
   return (
     <div className="flex flex-wrap gap-2">

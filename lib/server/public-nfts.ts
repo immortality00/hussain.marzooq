@@ -6,7 +6,8 @@ import { mediaPeopleOf, type MediaPerson } from "@/lib/linked-people";
 import { publicProfileSlugs } from "@/lib/server/public-profile-links";
 import { publicNftToken, type PublicNftToken } from "@/lib/server/public-nft-token";
 import { nftFieldsFromChain, storedChainState } from "@/lib/nft/token-state";
-import type { Document } from "mongodb";
+import { workNameOf, workPath } from "@/lib/media-address";
+import type { Db, Document } from "mongodb";
 
 export type PublicNftItem = {
   id: string;
@@ -33,6 +34,8 @@ export type PublicNftItem = {
   };
   /** Minted from this site: its token on the chain. Null for an NFT available elsewhere. */
   token: PublicNftToken | null;
+  /** The artwork's own address on the NFT page (DL1). */
+  href: string;
 };
 
 /**
@@ -52,20 +55,25 @@ function normalizeStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
 }
 
+/** The NFTs the NFT page lists (DL1 reads an artwork's own page by the same rule). */
+export function publicNftFilter() {
+  return {
+    categories: "nft",
+    ...publicMediaFilter(),
+    nft: { $type: "object" },
+    // A retired artwork can never be sold: the site stops showing it.
+    "nft.chain.retired": { $ne: true },
+  };
+}
+
 async function getPublicNftsImpl(): Promise<PublicNftItem[]> {
   const db = await getDb();
 
-  const docs = await db
-    .collection("media")
-    .find({
-      categories: "nft",
-      ...publicMediaFilter(),
-      nft: { $type: "object" },
-      // A retired artwork can never be sold: the site stops showing it.
-      "nft.chain.retired": { $ne: true },
-    })
-    .sort({ createdAt: -1 })
-    .toArray();
+  const docs = await db.collection("media").find(publicNftFilter()).sort({ createdAt: -1 }).toArray();
+  return toPublicNftItems(db, docs);
+}
+
+export async function toPublicNftItems(db: Db, docs: Document[]): Promise<PublicNftItem[]> {
   const profileSlugs = await publicProfileSlugs(db, docs);
   const now = new Date();
 
@@ -85,6 +93,7 @@ async function getPublicNftsImpl(): Promise<PublicNftItem[]> {
       mediaUrl: typeof d.secureUrl === "string" ? d.secureUrl : null,
       mediaType: d.type === "video" ? "video" : "image",
       token: publicNftToken(d, live?.state),
+      href: workPath("nft", workNameOf(d)),
       nft:
         d.nft &&
         typeof d.nft === "object" &&

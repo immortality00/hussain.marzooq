@@ -11,8 +11,8 @@ type IndexRule = {
   noDuplicatesIn?: string;
 };
 
-const uniqueString = (field: string): IndexRule => ({
-  collection: "media",
+const uniqueString = (field: string, collection = "media"): IndexRule => ({
+  collection,
   keys: { [field]: 1 },
   options: { unique: true, partialFilterExpression: { [field]: { $type: "string" } } },
   noDuplicatesIn: field,
@@ -29,6 +29,9 @@ export const DB_INDEXES: IndexRule[] = [
   uniqueString("publicId"),
   uniqueString("embedUrl"),
   { collection: "media", keys: { createdAt: -1 } },
+  // Each work's name in its address, and the names it had before a rename (they forward), DL1.
+  uniqueString("slug"),
+  { collection: "media", keys: { previousSlugs: 1 } },
 
   { collection: "people_profiles", keys: { slug: 1 }, options: { unique: true } },
   { collection: "people_profiles", keys: { name: 1 } },
@@ -81,6 +84,8 @@ export const DB_INDEXES: IndexRule[] = [
   { collection: "upload_ledger", keys: { expiresAt: 1 } },
   { collection: "nft_drafts", keys: { network: 1, state: 1, updatedAt: -1 } },
   { collection: "nft_drafts", keys: { "media.asset.publicId": 1 } },
+  // The name an artwork being minted reserved for its page (its metadata links to it).
+  uniqueString("slug", "nft_drafts"),
 
   { collection: "inquiries", keys: { status: 1, isArchived: 1, createdAt: -1 } },
   { collection: "inquiries", keys: { serviceId: 1, isArchived: 1, createdAt: -1 } },

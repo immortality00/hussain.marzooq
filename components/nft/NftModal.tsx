@@ -17,6 +17,8 @@ import { cardTriggerOf } from "@/lib/client/expand-origin";
 import { PopupStepButtons } from "@/components/shared/popup-sequence/PopupStepButtons";
 import { usePopupStepper } from "@/components/shared/popup-sequence/usePopupStepper";
 import type { PopupNav } from "@/components/shared/popup-sequence/usePopupSequence";
+import { useCloseRequest } from "@/components/shared/popup-sequence/useCloseRequest";
+import { WorkLinkButton } from "@/components/shared/popup-sequence/WorkLinkButton";
 
 function NftMedia({ item }: { item: PublicNftItem }) {
   if (!item.mediaUrl) {
@@ -53,16 +55,20 @@ export default function NftModal({
   onClose,
   tagLinks,
   nav = null,
+  closeRequest = 0,
 }: {
   item: PublicNftItem;
   onClose: () => void;
   tagLinks?: TagLinks;
   /** Previous / next through the collection as filtered. */
   nav?: PopupNav | null;
+  /** Counts up when Back left the artwork's address: close as Close does. */
+  closeRequest?: number;
 }) {
   const action = nftAction(item);
   const shownStatus = displayStatus(item);
   const { panelRef, requestClose, retarget } = useCardExpand<HTMLDivElement>(onClose);
+  useCloseRequest(closeRequest, requestClose);
   const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: item.id, nav, retarget });
   const frameRef = useRef<HTMLDivElement>(null);
   useArtworkCorner(frameRef);
@@ -85,9 +91,12 @@ export default function NftModal({
             <div className="mt-1 text-xs text-muted-foreground">{editionLabel(item)}</div>
           </div>
 
-          <Button data-autofocus onClick={requestClose}>
-            Close
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <WorkLinkButton href={item.href} title={item.title} />
+            <Button data-autofocus onClick={requestClose}>
+              Close
+            </Button>
+          </div>
         </div>
 
         <div className="grid h-[82vh] min-h-0 grid-rows-[45vh_minmax(0,1fr)] lg:grid-rows-none lg:grid-cols-[1.1fr_0.9fr]">

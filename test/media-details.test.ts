@@ -35,6 +35,7 @@ function item(overrides: Partial<MediaItem> = {}): MediaItem {
     embedUrl: null,
     posterUrl: null,
     createdAt: null,
+    href: null,
     ...overrides,
   };
 }

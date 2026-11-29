@@ -7,6 +7,13 @@ import { publicProfileSlugs } from "@/lib/server/public-profile-links";
 import { toPublicMediaItems } from "@/lib/server/media-serializers";
 import type { Db } from "mongodb";
 
+// Every discipline page is on: works get their addresses (DL1).
+vi.mock("@/lib/server/page-settings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/server/page-settings")>()),
+  getAllPageSettings: async () =>
+    ["photography", "videography", "nft"].map((slug) => ({ slug, isActive: true, updatedAt: null })),
+}));
+
 const db = memoryDb as unknown as Db;
 const PUBLIC = new ObjectId();
 const NO_FLAG = new ObjectId();

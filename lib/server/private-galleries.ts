@@ -62,6 +62,8 @@ function toMediaItem(doc: Record<string, unknown>, gallerySlug: string, linkKey:
         : typeof doc.createdAt === "string"
           ? doc.createdAt
           : null,
+    // A gallery's work is shown only to its visitors: it has no address of its own (DL1).
+    href: null,
   };
 }
 

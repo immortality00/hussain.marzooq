@@ -1,3 +1,5 @@
+import { RESERVED_NAMES } from "@/lib/media-slug";
+
 export const TAG_DISCIPLINES = [
   "photography",
   "videography",
@@ -8,7 +10,8 @@ export const TAG_DISCIPLINES = [
 
 export type TagDiscipline = (typeof TAG_DISCIPLINES)[number];
 
-export const RESERVED_TAG_SLUGS = ["videos"] as const;
+/** Taken by pages of their own; works can't have these names either (DL1). */
+export const RESERVED_TAG_SLUGS = RESERVED_NAMES;
 
 export function slugifyTag(input: string): string {
   return input

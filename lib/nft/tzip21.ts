@@ -39,7 +39,8 @@ export function buildTzip21(input: {
   files: MintFiles;
   licenceUri: string;
   contracts: TezosContracts;
-  siteUrl: string;
+  /** The artwork's own page on the site (DL1), which shows whether its commercial rights were bought. */
+  artworkUrl: string;
   now: Date;
 }): Tzip21 {
   const { artwork, fields, files, contracts } = input;
@@ -55,7 +56,7 @@ export function buildTzip21(input: {
   if (fields.commercialFloorMutez !== null) {
     attributes.push({
       name: "Commercial rights",
-      value: `When bought, they are recorded on-chain and travel with the token. Check ${input.siteUrl}/nft`,
+      value: `When bought, they are recorded on-chain and travel with the token. Check ${input.artworkUrl}`,
     });
   }
 

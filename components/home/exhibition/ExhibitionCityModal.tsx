@@ -5,20 +5,26 @@ import { ModalPortal } from "@/components/shared/ModalPortal";
 import { Button } from "@/components/shared/Button";
 import type { MediaItem } from "@/components/media/types";
 import type { ExhibitionCity } from "@/lib/server/public-media";
+import { useCloseRequest } from "@/components/shared/popup-sequence/useCloseRequest";
+import { placeOf } from "@/lib/exhibition-address";
 
 export function ExhibitionCityModal({
   city,
   onSelectItem,
   onClose,
   closeOnEscape = true,
+  closeRequest = 0,
 }: {
   city: ExhibitionCity;
   onSelectItem: (item: MediaItem) => void;
   onClose: () => void;
   /** Off while a work is open over it, so Escape closes only the work. */
   closeOnEscape?: boolean;
+  /** Counts up when Back left the city's address (DL1): close. */
+  closeRequest?: number;
 }) {
-  const place = [city.city, city.country].filter(Boolean).join(", ");
+  const place = placeOf(city);
+  useCloseRequest(closeRequest, onClose);
 
   return (
     <ModalPortal

@@ -13,6 +13,8 @@ import { cardTriggerOf } from "@/lib/client/expand-origin";
 import { PopupStepButtons } from "@/components/shared/popup-sequence/PopupStepButtons";
 import { usePopupStepper } from "@/components/shared/popup-sequence/usePopupStepper";
 import type { PopupNav } from "@/components/shared/popup-sequence/usePopupSequence";
+import { useCloseRequest } from "@/components/shared/popup-sequence/useCloseRequest";
+import { WorkLinkButton } from "@/components/shared/popup-sequence/WorkLinkButton";
 
 function MediaSurface({ active }: { active: MediaItem }) {
   if (active.type === "embed" && active.embedUrl) {
@@ -67,14 +69,18 @@ export default function MediaLightbox({
   onClose,
   tagLinks,
   nav = null,
+  closeRequest = 0,
 }: {
   active: MediaItem;
   onClose: () => void;
   tagLinks?: TagLinks;
   /** Previous / next through the list the popup was opened from. */
   nav?: PopupNav | null;
+  /** Counts up when Back left the work's address: close as Close does. */
+  closeRequest?: number;
 }) {
   const { panelRef, requestClose, retarget } = useCardExpand<HTMLDivElement>(onClose);
+  useCloseRequest(closeRequest, requestClose);
   const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: active.id, nav, retarget });
 
   return (
@@ -93,9 +99,12 @@ export default function MediaLightbox({
           <div className="min-w-0 text-lg font-semibold wrap-anywhere" aria-live="polite" aria-atomic="true">
             {active.title}
           </div>
-          <Button data-autofocus onClick={requestClose}>
-            Close
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {active.href ? <WorkLinkButton href={active.href} title={active.title} /> : null}
+            <Button data-autofocus onClick={requestClose}>
+              Close
+            </Button>
+          </div>
         </div>
 
         <div className="grid h-[82vh] min-h-0 grid-rows-[45vh_minmax(0,1fr)] lg:grid-rows-none lg:grid-cols-[1.25fr_0.75fr]">

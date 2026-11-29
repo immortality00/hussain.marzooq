@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import { exhibitionNames, exhibitionPath } from "@/lib/exhibition-address";
 import { getDb } from "@/lib/server/db";
 import cloudinaryImageLoader from "@/lib/cloudinary-image-loader";
 import { TRANSITION_IMAGE_WIDTH } from "@/lib/image-sizes";
@@ -6,6 +8,7 @@ import { TRANSITION_IMAGES_TAG, TRANSITION_POOL_SIZE } from "@/lib/transition-im
 import { PUBLIC_MEDIA_PAGE_SIZE } from "@/lib/media-cursor";
 import {
   buildPublicMediaQuery,
+  disciplineWorksFilter,
   toPublicMediaItem,
   toPublicMediaItems,
   type PublicMediaItem,
@@ -30,24 +33,19 @@ const PUBLIC_MEDIA_FIELDS = {
   posterUrl: 1,
   asset: 1,
   createdAt: 1,
+  slug: 1,
+  nft: 1,
 } as const;
 
-async function listPublicMedia({
-  type,
-  category,
-  limit,
-}: {
-  type: "all" | "image" | "video" | "embed";
-  category?: string;
-  limit: number;
-}) {
+/** The first page of a discipline's listing, newest first. */
+async function listDisciplineWorks(discipline: "photography" | "videography") {
   const db = await getDb();
 
   const docs = await db
     .collection("media")
-    .find(buildPublicMediaQuery({ type, category }))
+    .find(disciplineWorksFilter(discipline))
     .sort({ createdAt: -1, _id: -1 })
-    .limit(limit)
+    .limit(PUBLIC_MEDIA_PAGE_SIZE)
     .toArray();
 
   return toPublicMediaItems(db, docs as Record<string, unknown>[]);
@@ -88,11 +86,7 @@ export async function getTransitionImages(): Promise<string[]> {
 
 export async function getPhotographyItems(): Promise<PublicMediaItem[]> {
   try {
-    return await listPublicMedia({
-      type: "image",
-      category: "photography",
-      limit: PUBLIC_MEDIA_PAGE_SIZE,
-    });
+    return await listDisciplineWorks("photography");
   } catch (error) {
     return buildFallback(error, []);
   }
@@ -100,21 +94,7 @@ export async function getPhotographyItems(): Promise<PublicMediaItem[]> {
 
 export async function getVideographyItems(): Promise<PublicMediaItem[]> {
   try {
-    const db = await getDb();
-
-    const docs = await db
-      .collection("media")
-      .find({
-        $and: [
-          buildPublicMediaQuery({ type: "all", category: "videography" }),
-          { type: { $in: ["video", "embed"] } },
-        ],
-      })
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(PUBLIC_MEDIA_PAGE_SIZE)
-      .toArray();
-
-    return await toPublicMediaItems(db, docs as Record<string, unknown>[]);
+    return await listDisciplineWorks("videography");
   } catch (error) {
     return buildFallback(error, []);
   }
@@ -172,6 +152,8 @@ export type ExhibitionCity = {
   lat: number;
   lon: number;
   works: PublicMediaItem[];
+  /** Its window's own address (DL1): /exhibition/<city>. */
+  href: string;
 };
 
 async function getExhibitionCitiesImpl(): Promise<ExhibitionCity[]> {
@@ -214,22 +196,31 @@ async function getExhibitionCitiesImpl(): Promise<ExhibitionCity[]> {
           lat: appearance.lat,
           lon: appearance.lon,
           works: [item],
+          href: "",
         });
       }
     }
   }
 
-  return Array.from(byLocation.values()).sort(
-    (a, b) => b.works.length - a.works.length
-  );
+  const cities = Array.from(byLocation.values());
+  const names = exhibitionNames(cities);
+  return cities
+    .map((city) => ({ ...city, href: exhibitionPath(names.get(city.locationId) ?? city.locationId) }))
+    .sort((a, b) => b.works.length - a.works.length);
 }
 
-export async function getExhibitionCities(): Promise<ExhibitionCity[]> {
+/** One read per request: the homepage and an exhibition's own address share it. */
+export const getExhibitionCities = cache(async (): Promise<ExhibitionCity[]> => {
   try {
     return await getExhibitionCitiesImpl();
   } catch (error) {
     return buildFallback(error, []);
   }
+});
+
+/** The exhibition city whose window an address opens (DL1). */
+export async function getExhibitionCity(href: string): Promise<ExhibitionCity | null> {
+  return (await getExhibitionCities()).find((city) => city.href === href) ?? null;
 }
 
 export async function getShowreelItem(): Promise<PublicMediaItem | null> {

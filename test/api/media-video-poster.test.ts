@@ -10,6 +10,8 @@ const { storeVideoPoster, deleteVideoPoster, discardUnsavedPoster, writeLog } = 
 
 vi.mock("@/lib/auth/admin", () => ({ requireAdminOr401: async () => null }));
 vi.mock("@/app/api/_lib/revalidate", () => ({ revalidateMediaSurfaces: vi.fn() }));
+// The work's name is its own concern (test/media-names.test.ts); this file follows the poster.
+vi.mock("@/lib/server/media-names", () => ({ syncWorkName: vi.fn(async () => "a-work") }));
 vi.mock("@/lib/server/video-posters", () => ({ storeVideoPoster, deleteVideoPoster, discardUnsavedPoster }));
 vi.mock("@/lib/server/private-gallery-admin", () => ({
   getPrivateGalleryTitlesForMedia: async () => [],

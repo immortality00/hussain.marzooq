@@ -36,6 +36,8 @@ export type NftDraftDoc = {
   submittedAt?: Date | null;
   onchain?: OnchainRecord;
   mediaId?: string;
+  /** The name the artwork's page will have (DL1): reserved when the metadata is built, which links to it. */
+  slug?: string;
 };
 
 export const nftDrafts = (db: Db) => db.collection<NftDraftDoc>("nft_drafts");

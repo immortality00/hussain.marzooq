@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Lenis from "lenis";
 import gsap from "gsap";
@@ -9,12 +9,18 @@ import { Preloader } from "@/components/site/Preloader";
 import { CustomCursor } from "@/components/site/CustomCursor";
 import { SiteAnalytics } from "@/components/site/Analytics";
 import { PressFeedback } from "@/components/shared/PressFeedback";
+import { usePagePath } from "@/hooks/usePagePath";
 
 gsap.registerPlugin(ScrollTrigger);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname.startsWith("/admin");
+  // The preloader plays on every arrival at "/" itself — never for a popup over the homepage (DL1):
+  // opening or closing one, or coming Back to one from a page opened in it, is no arrival.
+  const pagePath = usePagePath();
+  const [preloader, setPreloader] = useState({ page: pagePath, on: pathname === "/" });
+  if (preloader.page !== pagePath) setPreloader({ page: pagePath, on: pagePath === "/" && pathname === "/" });
 
   useEffect(() => {
     if (isAdmin) return;
@@ -54,7 +60,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Skip to content
       </a>
-      {pathname === "/" && <Preloader />}
+      {preloader.on && <Preloader />}
       <div className="grain-overlay" />
       <CustomCursor />
       <PressFeedback />

@@ -37,7 +37,7 @@ const build = (over: { artwork?: Partial<ArtworkDetails>; fields?: Partial<MintF
     files,
     licenceUri: `ipfs://${CID.licence}`,
     contracts: TEZOS_CONTRACTS,
-    siteUrl: "https://hussain.art",
+    artworkUrl: "https://hussain.art/nft/blue-hour",
     now: new Date("2026-11-12T08:00:00.000Z"),
   });
 
@@ -90,7 +90,7 @@ describe("buildTzip21", () => {
   test("the commercial rights line appears only when they are offered", () => {
     expect(attribute(build(), "Commercial rights")).toBeUndefined();
     expect(attribute(build({ fields: { commercialFloorMutez: 2_000_000 } }), "Commercial rights")).toBe(
-      "When bought, they are recorded on-chain and travel with the token. Check https://hussain.art/nft"
+      "When bought, they are recorded on-chain and travel with the token. Check https://hussain.art/nft/blue-hour"
     );
   });
 

@@ -5,6 +5,7 @@ import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
 import { useModalNavbarLock } from "@/components/media/useModalNavbarLock";
 import { usePopupSequence } from "@/components/shared/popup-sequence/usePopupSequence";
+import type { PopupPage } from "@/components/shared/popup-sequence/popup-address";
 import { NFT_POPUP_IMAGE_SIZES, preloadPopupImage } from "@/lib/client/preload-popup-image";
 import NftCard from "./NftCard";
 import NftFilters, { type StatusFilter } from "./NftFilters";
@@ -20,7 +21,18 @@ function preloadNftPopup(item: PublicNftItem) {
   preloadPopupImage(item.mediaType === "video" ? null : item.mediaUrl, NFT_POPUP_IMAGE_SIZES);
 }
 
-export default function NftCollection({ items, tagLinks }: { items: PublicNftItem[]; tagLinks?: TagLinks }) {
+export default function NftCollection({
+  items,
+  tagLinks,
+  openWork = null,
+  page = null,
+}: {
+  items: PublicNftItem[];
+  tagLinks?: TagLinks;
+  /** An artwork's own page: the artwork open over the collection (`page`). */
+  openWork?: PublicNftItem | null;
+  page?: PopupPage | null;
+}) {
   const { restored, remember } = useEntryMemory<{ query: string; status: StatusFilter }>("nft-collection");
   const search = useDebouncedSearch(restored?.query);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(restored?.status ?? "");
@@ -47,7 +59,7 @@ export default function NftCollection({ items, tagLinks }: { items: PublicNftIte
       return matchesQuery && matchesStatus;
     });
   }, [items, query, statusFilter]);
-  const popup = usePopupSequence(filtered, { preload: preloadNftPopup });
+  const popup = usePopupSequence(filtered, { preload: preloadNftPopup, openAt: openWork, page });
 
   useModalNavbarLock(Boolean(popup.active));
 
@@ -77,7 +89,13 @@ export default function NftCollection({ items, tagLinks }: { items: PublicNftIte
       )}
 
       {popup.active ? (
-        <NftModal item={popup.active} nav={popup.nav} onClose={popup.close} tagLinks={tagLinks} />
+        <NftModal
+          item={popup.active}
+          nav={popup.nav}
+          onClose={popup.close}
+          closeRequest={popup.closeRequest}
+          tagLinks={tagLinks}
+        />
       ) : null}
     </div>
   );
