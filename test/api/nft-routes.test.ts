@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { memory, resetMemoryDb } from "@/test/support/memory-db";
+import { rawCidOf } from "@/lib/nft/ipfs-cid";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 const { pinata, limited, dbDown } = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const { pinata, limited, dbDown } = vi.hoisted(() => ({
     listed: [] as Record<string, unknown>[],
     links: [] as Record<string, unknown>[],
     fail: "",
+    wrongCid: false,
   },
 }));
 
@@ -30,12 +32,6 @@ vi.mock("@/lib/server/db", async () => {
 vi.mock("@/lib/server/request-guards", () => ({
   consumeFixedWindowRateLimit: async () => ({ limited: limited.on, count: 1, resetAt: "" }),
 }));
-vi.mock("@/lib/server/admin-media", () => ({
-  savedAdminMedia: async (_db: unknown, doc: { _id: unknown; mint?: unknown }) => ({
-    item: { id: String(doc._id), mint: doc.mint },
-    listItem: { id: String(doc._id) },
-  }),
-}));
 vi.mock("@/lib/server/pinata", () => ({
   pinataReady: () => pinata.ready,
   createUploadLink: async (input: Record<string, unknown>) => {
@@ -51,15 +47,8 @@ vi.mock("@/lib/server/pinata", () => ({
   pinText: async (input: { name: string; text: string; keyvalues: Record<string, string> }) => {
     if (pinata.fail) throw new Error(pinata.fail);
     pinata.pinned.push(input);
-    const licence = input.keyvalues.kind === "licence";
-    return {
-      id: licence ? "licence-id" : `metadata-${pinata.pinned.length}`,
-      cid: licence ? LICENCE_CID : METADATA_CID,
-      name: input.name,
-      size: input.text.length,
-      mimeType: "text/plain",
-      keyvalues: input.keyvalues,
-    };
+    const cid = pinata.wrongCid && input.keyvalues.kind === "metadata" ? "bafybeiaz5ge24qwbtl5c24l6sg2dw2uk32hyziwzrixqtg3vnk6fvyph7q" : await rawCidOf(input.text);
+    return { id: `pin-${pinata.pinned.length}`, cid, name: input.name, size: input.text.length, mimeType: "text/plain", keyvalues: input.keyvalues };
   },
   listPinataFilesFor: async () => pinata.listed,
   deletePinataFile: async (id: string) => {
@@ -67,246 +56,228 @@ vi.mock("@/lib/server/pinata", () => ({
   },
 }));
 
-const LICENCE_CID = "bafkreifjjcie6lypi6ny7amxnfftagclbuxndqonfipmb64f2km2devei4";
-const METADATA_CID = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+import { POST as newDraft } from "@/app/api/admin/nft/drafts/route";
+import { POST as buildMetadata } from "@/app/api/admin/nft/metadata/route";
+import { POST as uploadLink } from "@/app/api/admin/nft/upload-link/route";
+
 const FILE_CID = "bafybeiaz5ge24qwbtl5c24l6sg2dw2uk32hyziwzrixqtg3vnk6fvyph7q";
 const IDS = {
   artifact: "11111111-1111-4111-8111-111111111111",
   display: "22222222-2222-4222-8222-222222222222",
   thumbnail: "33333333-3333-4333-8333-333333333333",
 };
+const DRAFT = new ObjectId();
+const PUBLIC_PERSON = new ObjectId();
+const HIDDEN_PERSON = new ObjectId();
+const SETTINGS = { _id: "tezos:shadownet", royaltyPercent: 10, minimumPriceMutez: 5_000_000, absoluteMinimumMutez: 2_000_000, commercialMinimumMutez: 20_000_000, updatedAt: new Date() };
 
-import { POST as buildMetadata } from "@/app/api/admin/nft/metadata/route";
-import { POST as uploadLink } from "@/app/api/admin/nft/upload-link/route";
+const post = (handler: (req: Request) => Promise<Response>, body: unknown) =>
+  handler(new Request("http://localhost/api", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }));
 
-const sara = { _id: new ObjectId(), name: "Sara", isPublic: true, isPrivate: false };
-const omar = { _id: new ObjectId(), name: "Omar", isPublic: false };
-let mediaId: ObjectId;
-
-function seed(item: Record<string, unknown> = {}) {
-  mediaId = new ObjectId();
-  resetMemoryDb({
-    media: [
-      {
-        _id: mediaId,
-        type: "image",
-        title: "Dune",
-        description: "Sand at dusk.",
-        categories: ["nft"],
-        tags: ["fashion"],
-        year: 2026,
-        peopleIds: [String(sara._id), String(omar._id)],
-        people: ["Sara", "Omar"],
-        nft: { currency: "XTZ", editionType: "1/1", editionsTotal: 1, status: "available" },
-        updatedAt: new Date("2026-11-01T00:00:00Z"),
-        ...item,
-      },
-    ],
-    people_profiles: [sara, omar],
-  });
-  const media = String(mediaId);
-  pinata.files = new Map([
-    [IDS.artifact, { id: IDS.artifact, cid: FILE_CID, name: "dune final.png", size: 9_000_000, mimeType: "image/png", keyvalues: { media, kind: "artifact" } }],
-    [IDS.display, { id: IDS.display, cid: FILE_CID, name: "display.jpg", size: 700_000, mimeType: "image/jpeg", keyvalues: { media, kind: "display" } }],
-    [IDS.thumbnail, { id: IDS.thumbnail, cid: FILE_CID, name: "thumbnail.jpg", size: 30_000, mimeType: "image/jpeg", keyvalues: { media, kind: "thumbnail" } }],
-  ]);
-}
-
-const post = (handler: (req: Request) => Promise<Response>, path: string, body: unknown) =>
-  handler(new Request(`http://localhost${path}`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }));
-
-const goodBody = (over: Record<string, unknown> = {}) => ({
-  mediaId: String(mediaId),
-  fields: { floor: "1", royalty: "10", commercialFloor: "", showPeople: false },
-  files: {
-    artifact: { id: IDS.artifact, width: 4000, height: 6000 },
-    display: { id: IDS.display, width: 1365, height: 2048 },
-    thumbnail: { id: IDS.thumbnail, width: 233, height: 350 },
-  },
+const files = (over: Record<string, unknown> = {}) => ({
+  artifact: { id: IDS.artifact, width: 4000, height: 6000, size: 10_000 },
+  display: { id: IDS.display, width: 1365, height: 2048 },
+  thumbnail: { id: IDS.thumbnail, width: 233, height: 350 },
   ...over,
 });
 
-const build = (body: unknown) => post(buildMetadata, "/api/admin/nft/metadata", body);
-const link = (body: unknown) => post(uploadLink, "/api/admin/nft/upload-link", body);
-const stored = () => memory.collections.media![0] as Record<string, unknown>;
+const media = (over: Record<string, unknown> = {}) => ({
+  title: "Dune",
+  description: "Sand at dusk.",
+  categories: ["nft"],
+  tags: ["fashion"],
+  peopleIds: [String(PUBLIC_PERSON), String(HIDDEN_PERSON)],
+  isPublic: true,
+  type: "image",
+  secureUrl: "https://res.cloudinary.com/demo/image/upload/v1/hm_visuals/media/nfts/dune.jpg",
+  publicId: "hm_visuals/media/nfts/dune",
+  resourceType: "image",
+  ...over,
+});
+
+const body = (over: Record<string, unknown> = {}) => ({
+  draftId: String(DRAFT),
+  files: files(),
+  edition: { type: "1/1" },
+  choices: { royalty: "10", showPeople: false, free: false, commercial: false },
+  media: media(),
+  ...over,
+});
+
+function seedFile(kind: string, over: Record<string, unknown> = {}) {
+  const id = IDS[kind as keyof typeof IDS];
+  const type = kind === "artifact" ? "image/png" : "image/jpeg";
+  pinata.files.set(id, { id, cid: FILE_CID, name: `${kind}.jpg`, size: 10_100, mimeType: type, keyvalues: { draft: String(DRAFT), kind }, ...over });
+}
 
 beforeEach(() => {
-  seed();
-  Object.assign(pinata, { ready: true, pinned: [], deleted: [], listed: [], links: [], fail: "" });
+  process.env.NFT_TEST_MINTING = "1";
+  vi.stubEnv("CLOUDINARY_CLOUD_NAME", "demo");
+  resetMemoryDb({
+    nft_collections: [{ ...SETTINGS }],
+    nft_drafts: [{ _id: DRAFT, state: "open", network: "shadownet", createdAt: new Date(), updatedAt: new Date() }],
+    people_profiles: [
+      { _id: PUBLIC_PERSON, name: "Sara", isPublic: true },
+      { _id: HIDDEN_PERSON, name: "Hidden Person", isPublic: false },
+    ],
+  });
+  Object.assign(pinata, { ready: true, pinned: [], deleted: [], listed: [], links: [], fail: "", wrongCid: false });
+  pinata.files.clear();
+  for (const kind of ["artifact", "display", "thumbnail"]) seedFile(kind);
   limited.on = false;
   dbDown.on = false;
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  delete process.env.NFT_TEST_MINTING;
+  vi.unstubAllEnvs();
+});
 
-describe("POST /api/admin/nft/upload-link", () => {
-  test("gives a link for one kind of file, with a clean name", async () => {
-    const res = await link({ mediaId: String(mediaId), kind: "artifact", fileName: "../../dune final (1).png" });
+const draft = () => memory.collections.nft_drafts![0] as Record<string, unknown>;
+
+describe("POST /api/admin/nft/drafts", () => {
+  test("gives a new draft id once the collection's prices are set", async () => {
+    const res = await newDraft();
+    const json = await res.json();
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, url: "https://uploads.pinata.cloud/v3/files/signed", maxBytes: 100 * 1024 * 1024 });
-    expect(pinata.links[0]).toEqual({ mediaId: String(mediaId), kind: "artifact", fileName: "dune-final--1-.png" });
+    expect(json.draftId).toMatch(/^[0-9a-f]{24}$/);
+    expect(memory.collections.nft_drafts).toHaveLength(2);
   });
 
-  test("the display and thumbnail names are fixed", async () => {
-    await link({ mediaId: String(mediaId), kind: "thumbnail", fileName: "evil.html" });
-    expect(pinata.links[0]?.fileName).toBe("thumbnail.jpg");
+  test("refuses before the prices are set, while minting is closed, without Pinata or past the limit", async () => {
+    memory.collections.nft_collections = [];
+    expect((await newDraft()).status).toBe(409);
+    memory.collections.nft_collections = [{ ...SETTINGS }];
+    delete process.env.NFT_TEST_MINTING;
+    expect((await newDraft()).status).toBe(403);
+    process.env.NFT_TEST_MINTING = "1";
+    pinata.ready = false;
+    expect((await newDraft()).status).toBe(503);
+    pinata.ready = true;
+    limited.on = true;
+    expect((await newDraft()).status).toBe(429);
+  });
+});
+
+describe("POST /api/admin/nft/upload-link", () => {
+  test("gives a link for one kind of file, tagged with the draft, with a clean name", async () => {
+    const res = await post(uploadLink, { draftId: String(DRAFT), kind: "artifact", fileName: "../My Photo!.PNG" });
+    expect(res.status).toBe(200);
+    expect(pinata.links[0]).toEqual({ draftId: String(DRAFT), kind: "artifact", fileName: "My-Photo-.PNG" });
+    await post(uploadLink, { draftId: String(DRAFT), kind: "display", fileName: "evil.exe" });
+    expect(pinata.links[1]).toMatchObject({ fileName: "display.jpg" });
   });
 
   test.each([
-    ["not json", "{"],
-    ["an array", [1]],
-    ["no media id", { kind: "artifact" }],
-    ["a bad media id", { mediaId: "../x", kind: "artifact" }],
-    ["an operator as id", { mediaId: { $ne: "" }, kind: "artifact" }],
-    ["an unknown kind", { mediaId: "507f1f77bcf86cd799439011", kind: "metadata" }],
-    ["an oversized body", { mediaId: "507f1f77bcf86cd799439011", kind: "artifact", fileName: "x".repeat(5000) }],
-  ])("refuses %s", async (_name, body) => {
-    const res = await link(body);
-    expect(res.status).toBe(400);
-    expect(pinata.links).toHaveLength(0);
+    ["not json", "{nope"],
+    ["an array", "[]"],
+    ["no draft", { kind: "artifact" }],
+    ["an operator as id", { draftId: { $gt: "" }, kind: "artifact" }],
+    ["an unknown kind", { draftId: String(DRAFT), kind: "script" }],
+    ["an oversized body", { draftId: String(DRAFT), kind: "artifact", fileName: "x".repeat(3000) }],
+  ])("refuses %s", async (_name, input) => {
+    expect((await post(uploadLink, input)).status).toBe(400);
   });
 
-  test("503 without a key, 429 past the limit, 502 with Pinata's reason", async () => {
-    pinata.ready = false;
-    expect((await link({ mediaId: String(mediaId), kind: "artifact" })).status).toBe(503);
-    pinata.ready = true;
-    limited.on = true;
-    expect((await link({ mediaId: String(mediaId), kind: "artifact" })).status).toBe(429);
-    limited.on = false;
-    pinata.fail = "Pinata answered 403: Key lacks org:files:write";
-    const res = await link({ mediaId: String(mediaId), kind: "artifact" });
+  test("an unknown draft is 404, a registered one 409, Pinata's failure 502", async () => {
+    expect((await post(uploadLink, { draftId: String(new ObjectId()), kind: "artifact" })).status).toBe(404);
+    draft().state = "registered";
+    expect((await post(uploadLink, { draftId: String(DRAFT), kind: "artifact" })).status).toBe(409);
+    draft().state = "open";
+    pinata.fail = "Pinata answered 401: bad key";
+    const res = await post(uploadLink, { draftId: String(DRAFT), kind: "artifact" });
     expect(res.status).toBe(502);
-    expect((await res.json()).error).toBe("Pinata answered 403: Key lacks org:files:write");
+    expect((await res.json()).error).toBe("Pinata answered 401: bad key");
   });
 });
 
 describe("POST /api/admin/nft/metadata", () => {
-  test("pins the licence and the metadata and stores the record", async () => {
-    const res = await build(goodBody());
-    const body = await res.json();
+  test("pins the licence and metadata at the exact address the contract accepts, and builds the draft", async () => {
+    const res = await post(buildMetadata, body());
+    const json = await res.json();
     expect(res.status).toBe(200);
-    expect(body.mint).toMatchObject({
-      chain: "tezos",
-      network: "shadownet",
-      floorMutez: 1_000_000,
-      royaltyPercent: 10,
-      commercialFloorMutez: null,
-      showPeople: false,
-      metadataUri: `ipfs://${METADATA_CID}`,
-      licenceUri: `ipfs://${LICENCE_CID}`,
-      licenceVersion: "1.0",
-    });
-    expect(body.item.mint.metadataUri).toBe(`ipfs://${METADATA_CID}`);
-    expect((stored().mint as { files: { artifact: { name: string } } }).files.artifact.name).toBe("dune-final.png");
+    expect(json.registration).toEqual({ cap: 1, mintEnd: null, floorMutez: 2_000_000, commercialFloorMutez: null });
+    const metadata = pinata.pinned.find((pin) => pin.keyvalues.kind === "metadata")!;
+    expect(json.metadataUri).toBe(`ipfs://${await rawCidOf(metadata.text)}`);
+    expect(metadata.keyvalues).toEqual({ draft: String(DRAFT), kind: "metadata" });
 
-    const [licence, metadata] = pinata.pinned;
-    expect(licence.keyvalues).toEqual({ kind: "licence", version: "1.0" });
-    expect(metadata.keyvalues).toEqual({ media: String(mediaId), kind: "metadata" });
-    expect(metadata.name).toBe("dune-metadata.json");
-    const json = JSON.parse(metadata.text);
-    expect(json.royalties.shares).toEqual({ [TEZOS_CONTRACTS.payout]: "1000" });
-    expect(json.rightsUri).toBe(`ipfs://${LICENCE_CID}`);
-    expect(metadata.text).not.toContain("localhost");
-    expect(metadata.text).not.toContain("Sara");
+    const token = JSON.parse(metadata.text);
+    expect(token.name).toBe("Dune");
+    expect(token.royalties).toEqual({ decimals: "4", shares: { [TEZOS_CONTRACTS.payout]: "1000" } });
+    expect(token.attributes.find((a: { name: string }) => a.name === "People")).toBeUndefined();
+    expect(token.formats[0].fileSize).toBe(10_000);
+
+    expect(draft()).toMatchObject({ state: "built", title: "Dune", registration: json.registration });
+    expect((draft().mint as Record<string, unknown>).metadataUri).toBe(json.metadataUri);
+    expect((draft().media as Record<string, unknown>).title).toBe("Dune");
   });
 
-  test("the commercial rights line always names the public site, and the browser's exact size is used", async () => {
-    const body = goodBody({ fields: { floor: "1", royalty: "10", commercialFloor: "3", showPeople: false } });
-    (body.files as Record<string, Record<string, unknown>>).artifact.size = 8_998_000;
-    await build(body);
-    const json = JSON.parse(pinata.pinned[1].text);
-    expect(pinata.pinned[1].text).toContain("Check https://hussain.art/nft");
-    expect(json.formats[0].fileSize).toBe(8_998_000);
-    expect(json.formats[1].fileSize).toBe(700_000);
+  test("free, commercial rights and people's names", async () => {
+    const res = await post(buildMetadata, body({ choices: { royalty: "12.5", showPeople: true, free: true, commercial: true } }));
+    const json = await res.json();
+    expect(json.registration).toEqual({ cap: 1, mintEnd: null, floorMutez: 1, commercialFloorMutez: 20_000_000 });
+    const token = JSON.parse(pinata.pinned.find((pin) => pin.keyvalues.kind === "metadata")!.text);
+    expect(token.attributes).toContainEqual({ name: "People", value: "Sara" });
+    expect(token.attributes.find((a: { name: string }) => a.name === "Commercial rights").value).toContain("https://hussain.art/nft");
+    expect(token.royalties.shares[TEZOS_CONTRACTS.payout]).toBe("1250");
   });
 
-  test("does not touch updatedAt, so an open editor is not told the item changed", async () => {
-    await build(goodBody());
-    expect(stored().updatedAt).toEqual(new Date("2026-11-01T00:00:00Z"));
-  });
-
-  test("names only people with a public profile, and only when switched on", async () => {
-    await build(goodBody({ fields: { floor: "1", royalty: "10", commercialFloor: "", showPeople: true } }));
-    const text = pinata.pinned[1].text;
-    expect(text).toContain("Sara");
-    expect(text).not.toContain("Omar");
-  });
-
-  test("removes this artwork's files the new record does not use", async () => {
-    pinata.listed = [{ id: IDS.artifact }, { id: "old-metadata" }, { id: "replaced-original" }, { id: "metadata-2" }];
-    await build(goodBody());
-    expect(pinata.deleted.sort()).toEqual(["old-metadata", "replaced-original"]);
-  });
-
-  test.each([
-    ["a file uploaded for another artwork", () => pinata.files.get(IDS.artifact)!.keyvalues = { media: "507f1f77bcf86cd799439011", kind: "artifact" }, "The artifact file was not uploaded for this artwork."],
-    ["a file of another kind", () => pinata.files.set(IDS.display, pinata.files.get(IDS.thumbnail)!), "The display file was not uploaded for this artwork."],
-    ["a type the kind does not allow", () => (pinata.files.get(IDS.thumbnail)!.mimeType = "text/html"), "The thumbnail file is not an allowed type or size."],
-    ["an oversized thumbnail", () => (pinata.files.get(IDS.thumbnail)!.size = 2 * 1024 * 1024), "The thumbnail file is not an allowed type or size."],
-  ])("refuses %s", async (_name, change, error) => {
-    change();
-    const res = await build(goodBody());
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe(error);
-    expect(pinata.pinned).toHaveLength(0);
-    expect(stored().mint).toBeUndefined();
-  });
-
-  test.each([
-    [{ categories: ["photography"], nft: null }, "This item is not an NFT."],
-    [{ nft: { currency: "ETH", editionType: "1/1" } }, "Set the currency to XTZ and save first."],
-    [{ type: "embed" }, "A video link cannot be minted. Upload the file."],
-    [{ title: " " }, "The artwork needs a title first."],
-    [{ nft: { currency: "XTZ", editionType: "limited", editionsTotal: 1 } }, "A limited edition needs at least 2 copies. Save the NFT details first."],
-    [{ nft: { currency: "XTZ", editionType: "1/1", onchain: { tokenId: 4 } } }, "This artwork is already registered. Its metadata is final."],
-  ])("refuses an item like %j", async (item, error) => {
-    seed(item);
-    const res = await build(goodBody());
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe(error);
-    expect(pinata.pinned).toHaveLength(0);
-  });
-
-  test("commercial rights are refused on an edition", async () => {
-    seed({ nft: { currency: "XTZ", editionType: "limited", editionsTotal: 10 } });
-    const res = await build(goodBody({ fields: { floor: "1", royalty: "10", commercialFloor: "5", showPeople: false } }));
-    expect((await res.json()).error).toBe("Commercial rights are for single-copy artworks only.");
-  });
-
-  test.each([
-    ["not json", "{"],
-    ["an array", []],
-    ["no media id", { fields: {}, files: {} }],
-    ["an operator as id", { ...goodBody(), mediaId: { $ne: "" } }],
-    ["a royalty over the maximum", goodBody({ fields: { floor: "1", royalty: "26", commercialFloor: "", showPeople: false } })],
-    ["no files", goodBody({ files: {} })],
-    ["a 100 KB body", goodBody({ extra: "x".repeat(100_000) })],
-  ])("refuses %s with 400", async (_name, body) => {
-    const res = await build(body);
-    expect(res.status).toBe(400);
-    expect(pinata.pinned).toHaveLength(0);
-  });
-
-  test("404 for an unknown artwork, 503 without a key, 429 past the limit", async () => {
-    expect((await build({ ...goodBody(), mediaId: String(new ObjectId()) })).status).toBe(404);
-    pinata.ready = false;
-    expect((await build(goodBody())).status).toBe(503);
-    pinata.ready = true;
-    limited.on = true;
-    expect((await build(goodBody())).status).toBe(429);
-  });
-
-  test("a Pinata failure is a 502 with its reason, and nothing is stored", async () => {
-    pinata.fail = "Pinata answered 500: storage limit reached";
-    const res = await build(goodBody());
+  test("an address Pinata got wrong is refused, its pin deleted, and the draft left as it was", async () => {
+    pinata.wrongCid = true;
+    const res = await post(buildMetadata, body());
     expect(res.status).toBe(502);
-    expect((await res.json()).error).toBe("Pinata answered 500: storage limit reached");
-    expect(stored().mint).toBeUndefined();
+    expect(pinata.deleted).toHaveLength(1);
+    expect(draft().state).toBe("open");
   });
 
-  test("the database being down is a 503 with a reason", async () => {
+  test.each([
+    ["no collection prices", () => (memory.collections.nft_collections = []), 409],
+    ["a missing title", () => undefined, 400, { media: media({ title: " " }) }],
+    ["not an NFT", () => undefined, 400, { media: media({ categories: ["photography"], secureUrl: "https://res.cloudinary.com/demo/image/upload/v1/hm_visuals/media/photography/dune.jpg", publicId: "hm_visuals/media/photography/dune" }) }],
+    ["a video link", () => undefined, 400, { media: media({ type: "embed", embedUrl: "https://youtu.be/dQw4w9WgXcQ" }) }],
+    ["a file outside the NFT folder", () => undefined, 400, { media: media({ secureUrl: "https://res.cloudinary.com/demo/image/upload/v1/elsewhere/dune.jpg", publicId: "elsewhere/dune" }) }],
+    ["a one-copy limited edition", () => undefined, 400, { edition: { type: "limited", total: 1 } }],
+    ["commercial rights on an edition", () => undefined, 400, { edition: { type: "limited", total: 5 }, choices: { royalty: "10", showPeople: false, free: false, commercial: true } }],
+    ["a royalty over 25%", () => undefined, 400, { choices: { royalty: "30", showPeople: false, free: false, commercial: false } }],
+    ["no files", () => undefined, 400, { files: {} }],
+    ["a file uploaded for another draft", () => seedFile("display", { keyvalues: { draft: String(new ObjectId()), kind: "display" } }), 400],
+    ["a file of another kind", () => seedFile("display", { keyvalues: { draft: String(DRAFT), kind: "thumbnail" } }), 400],
+    ["a type its kind doesn't allow", () => seedFile("display", { mimeType: "image/png" }), 400],
+    ["an oversized thumbnail", () => seedFile("thumbnail", { size: 2 * 1024 * 1024 }), 400],
+  ])("refuses %s", async (_name, setup, status, over: Record<string, unknown> = {}) => {
+    setup();
+    expect((await post(buildMetadata, body(over))).status).toBe(status);
+    expect(draft().state).toBe("open");
+  });
+
+  test.each([
+    ["not json", "{nope", 400],
+    ["an array", "[]", 400],
+    ["no draft", { files: files() }, 400],
+    ["an operator as draft", { draftId: { $ne: "" } }, 400],
+    ["a 40 KB body", { draftId: String(DRAFT), pad: "x".repeat(40_000) }, 400],
+    ["an unknown draft", { draftId: String(new ObjectId()) }, 404],
+  ])("answers %s with %i", async (_name, input, status) => {
+    expect((await post(buildMetadata, input)).status).toBe(status);
+  });
+
+  test("a registered draft can't be built again; Pinata failing is a 502; the database down a 503", async () => {
+    draft().state = "registered";
+    expect((await post(buildMetadata, body())).status).toBe(409);
+    draft().state = "open";
+    pinata.fail = "Pinata answered 500: busy";
+    expect((await post(buildMetadata, body())).status).toBe(502);
+    pinata.fail = "";
     dbDown.on = true;
-    const res = await build(goodBody());
-    expect(res.status).toBe(503);
+    expect((await post(buildMetadata, body())).status).toBe(503);
+  });
+
+  test("a rebuild removes the draft's files the new record doesn't use", async () => {
+    pinata.listed = [
+      { id: "old-metadata", keyvalues: { draft: String(DRAFT), kind: "metadata" } },
+      { id: IDS.artifact, keyvalues: { draft: String(DRAFT), kind: "artifact" } },
+    ];
+    await post(buildMetadata, body());
+    expect(pinata.deleted).toEqual(["old-metadata"]);
   });
 });

@@ -27,6 +27,7 @@ vi.mock("@/lib/server/media-asset-management", async () => {
 
 import { PATCH as patch } from "@/app/api/media/[id]/route";
 import { parseMediaPatch } from "@/app/api/media/[id]/_lib/parse-media-patch";
+import { guardMintedDelete } from "@/app/api/media/[id]/_lib/minted-guard";
 
 const CLOUD = "https://res.cloudinary.com/demo/image/upload/v1";
 const OLD_ID = "hm_visuals/media/photography/old";
@@ -83,7 +84,6 @@ describe("parseMediaPatch", () => {
       { ...photo, categories: ["videography"], type: "embed", embedUrl: "https://example.com/v" },
       "Use a valid YouTube or Vimeo video URL.",
     ],
-    ["invalid NFT details", { ...photo, categories: ["nft"], nft: { currency: "" } }, "Choose a valid NFT currency."],
   ])("refuses %s", async (_name, body, error) => {
     expect(await errorOf(body)).toBe(error);
   });
@@ -171,5 +171,57 @@ describe("PATCH /api/media/[id] publish schedule", () => {
     media.publishAt = at;
     await edit(photo);
     expect(memory.collections.media![0]!.publishAt).toEqual(at);
+  });
+});
+
+describe("NFT details", () => {
+  test("invalid ones are refused once the stored item shows it isn't minted", async () => {
+    const res = await edit({ ...photo, categories: ["nft"], nft: { currency: "" } });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Choose a valid NFT currency.");
+  });
+});
+
+describe("a minted artwork", () => {
+  const ONCHAIN = { chain: "tezos", network: "shadownet", contract: "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx", tokenId: 7, operationHash: "oo", metadataUri: "ipfs://x", registeredAt: "" };
+  const STORED = { price: 3, currency: "XTZ", editionType: "1/1", editionsTotal: 1, editionsRemaining: 1, openUntil: null, status: "available", marketplaceUrl: null, onchain: ONCHAIN };
+
+  beforeEach(() => {
+    // A minted artwork's site copy lives in the NFT folder, so a save never moves it.
+    Object.assign(media, {
+      categories: ["nft"],
+      nft: STORED,
+      secureUrl: `${CLOUD}/hm_visuals/media/nfts/dune.jpg`,
+      publicId: "hm_visuals/media/nfts/dune",
+    });
+  });
+
+  test("keeps its chain data whatever the browser sends", async () => {
+    const res = await edit({ ...photo, title: "Dune, retitled", categories: ["nft"], nft: { currency: "", status: "sold" } });
+    expect(res.status).toBe(200);
+    const saved = memory.collections.media![0] as Record<string, unknown>;
+    expect(saved.title).toBe("Dune, retitled");
+    expect(saved.nft).toEqual(STORED);
+  });
+
+  test("stays an NFT, and keeps its file", async () => {
+    const res = await edit({ ...photo, categories: ["photography"] });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("A minted artwork stays in NFT.");
+    const replaced = await edit({
+      ...photo,
+      categories: ["nft"],
+      secureUrl: `${CLOUD}/hm_visuals/media/nfts/other.jpg`,
+      publicId: "hm_visuals/media/nfts/other",
+      resourceType: "image",
+    });
+    expect(replaced.status).toBe(400);
+    expect((await replaced.json()).error).toBe("A minted artwork's file can't be replaced.");
+  });
+
+  test("can't be deleted until it is retired on-chain", async () => {
+    expect(guardMintedDelete({ nft: STORED })?.status).toBe(409);
+    expect(guardMintedDelete({ nft: { ...STORED, chain: { retired: true } } })).toBeNull();
+    expect(guardMintedDelete({ nft: { status: "available" } })).toBeNull();
   });
 });

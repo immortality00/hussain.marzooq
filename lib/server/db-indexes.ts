@@ -79,6 +79,8 @@ export const DB_INDEXES: IndexRule[] = [
   { collection: "testimonial_upload_sessions", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
 
   { collection: "upload_ledger", keys: { expiresAt: 1 } },
+  { collection: "nft_drafts", keys: { network: 1, state: 1, updatedAt: -1 } },
+  { collection: "nft_drafts", keys: { "media.asset.publicId": 1 } },
 
   { collection: "inquiries", keys: { status: 1, isArchived: 1, createdAt: -1 } },
   { collection: "inquiries", keys: { serviceId: 1, isArchived: 1, createdAt: -1 } },

@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+import type { AdminActionFeedbackState } from "@/components/admin/action-feedback/AdminActionFeedback";
+import type { AskConfirm, ConfirmQuestion } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { walletForAction } from "@/hooks/useTezosWallet";
+import { sendCalls } from "@/lib/client/tezos-wallet";
+import type { ContractCall } from "@/lib/nft/contract-calls";
+import { chainFailure } from "@/lib/nft/contract-errors";
+import { shortWallet } from "@/lib/nft/tezos-contracts";
+
+export type ChainRun = {
+  question: ConfirmQuestion | null;
+  calls: () => ContractCall[] | Promise<ContractCall[]>;
+  done: string;
+  /** Runs once the chain has applied it, before the done message (pausing all sales re-reads every artwork). */
+  afterConfirmed?: () => Promise<unknown>;
+};
+
+type Options = {
+  reload: () => Promise<void>;
+  setFeedback: (feedback: AdminActionFeedbackState) => void;
+  ask: AskConfirm;
+  /** The wallet the steps on screen were worked out for. */
+  shownFor: string | null;
+};
+
+// TzKT indexes a block a few seconds after the node has it: read the contracts again once it has.
+const INDEX_DELAY_MS = 4000;
+
+/** One step on the contracts: asks first, checks the wallet is still the one the steps were shown for, sends, confirms. */
+export function useChainAction({ reload, setFeedback, ask, shownFor }: Options) {
+  const [busy, setBusy] = useState(false);
+
+  async function run({ question, calls, done, afterConfirmed }: ChainRun): Promise<boolean> {
+    if (question && !(await ask(question))) return false;
+    setBusy(true);
+    try {
+      const me = await walletForAction();
+      if (!me) return false;
+      if (me !== shownFor) {
+        setFeedback({ type: "err", text: `Not done: the wallet is now ${shortWallet(me)}. Check the steps it can take, then try again.` });
+        return false;
+      }
+      setFeedback({ type: "info", text: "Waiting for your wallet…" });
+      const sent = await sendCalls(await calls());
+      setFeedback({ type: "info", text: "Waiting for the chain to confirm…" });
+      await sent.confirmed();
+      if (afterConfirmed) setFeedback({ type: "info", text: "Updating the site…" });
+      const followed = afterConfirmed ? await afterConfirmed().then(() => null, (error: unknown) => chainFailure(error).text) : null;
+      await reload();
+      window.setTimeout(() => void reload(), INDEX_DELAY_MS);
+      setFeedback(followed ? { type: "err", text: `${done} The site didn't follow yet: ${followed}` } : { type: "ok", text: done, drawn: true });
+      return true;
+    } catch (error) {
+      const failure = chainFailure(error);
+      setFeedback(failure.cancelled ? null : { type: "err", text: `Not done: ${failure.text}` });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { busy, run };
+}
+
+export type ChainAction = ReturnType<typeof useChainAction>;

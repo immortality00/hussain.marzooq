@@ -21,6 +21,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/admin/blog", label: "Blog" },
       { href: "/admin/blog-categories", label: "Blog Categories" },
       { href: "/admin/pages", label: "Pages" },
+      { href: "/admin/nft", label: "Collections" },
     ],
   },
   {

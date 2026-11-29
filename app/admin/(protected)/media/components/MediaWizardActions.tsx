@@ -8,6 +8,7 @@ type BusyAction = "load" | "save" | "delete" | null;
 // being edited can be updated from any step (Update is the main button, Next steps on), and deleted on Review.
 export function MediaWizardActions({
   editing,
+  minting = false,
   isFirst,
   isLast,
   busy,
@@ -19,6 +20,8 @@ export function MediaWizardActions({
   onDelete,
 }: {
   editing: boolean;
+  /** A new artwork minted on hussain.art: Save is the mint. */
+  minting?: boolean;
   isFirst: boolean;
   isLast: boolean;
   busy: boolean;
@@ -30,7 +33,17 @@ export function MediaWizardActions({
   onDelete: () => void;
 }) {
   const saving = busyAction === "save";
-  const saveLabel = editing ? (saving ? "Updating…" : "Update") : saving ? "Creating…" : "Save";
+  const saveLabel = editing
+    ? saving
+      ? "Updating…"
+      : "Update"
+    : minting
+      ? saving
+        ? "Minting…"
+        : "Mint"
+      : saving
+        ? "Creating…"
+        : "Save";
 
   return (
     <div className="mt-6 flex flex-wrap items-center gap-2">

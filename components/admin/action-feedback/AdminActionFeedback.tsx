@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { AdminStickyPortal } from "@/components/admin/AdminStickyStack";
+import { SuccessCheck } from "@/components/shared/SuccessCheck";
 
 export type AdminActionFeedbackType = "ok" | "err" | "info";
 
 export type AdminActionFeedbackState = {
   type: AdminActionFeedbackType;
   text: string;
+  /** The drawn tick (MO2), for a change the chain has confirmed. */
+  drawn?: boolean;
 } | null;
 
 const feedbackClasses: Record<AdminActionFeedbackType, string> = {
@@ -62,6 +65,7 @@ export function AdminActionFeedback({
           {feedback.type === "info" ? (
             <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-500" />
           ) : null}
+          {feedback.drawn ? <SuccessCheck className="size-5 text-green-600 dark:text-green-400" /> : null}
           <span className="min-w-0 flex-1">{feedback.text}</span>
           <button
             type="button"

@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { IMAGE_DEVICE_SIZES, IMAGE_SIZES } from "./lib/image-sizes";
+import { contentSecurityPolicy } from "./lib/content-security";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -34,29 +35,12 @@ const isDev = process.env.NODE_ENV !== "production";
  * in production — only Next's dev/HMR runtime does, so it's added dev-only, along
  * with the HMR websocket origins in connect-src.
  */
-const cspDirectives = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://gc.zgo.at${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://res.cloudinary.com https://*.goatcounter.com",
-  "media-src 'self' blob: https://res.cloudinary.com",
-  "font-src 'self' data:",
-  `connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://uploads.pinata.cloud https://*.goatcounter.com${isDev ? " ws: http://localhost:*" : ""}`,
-  "frame-src https://www.openstreetmap.org https://www.youtube-nocookie.com https://player.vimeo.com https://www.instagram.com",
-  "worker-src 'self' blob:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-];
-
 /**
  * Baseline security headers. Applied to every route.
  */
 const securityHeaders = [
   // Clickjacking: stop the site (and the admin panel) being framed.
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: cspDirectives.join("; ") },
   // Stop browsers guessing content types.
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Don't leak full URLs to third parties.
@@ -105,8 +89,16 @@ const nextConfig: NextConfig = {
         headers: securityHeaders,
       },
       {
+        // Every path but the admin's.
+        source: "/:path((?!admin(?:/|$)).*)",
+        headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy({ isDev, admin: false }) }],
+      },
+      {
         source: "/admin/:path*",
-        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Content-Security-Policy", value: contentSecurityPolicy({ isDev, admin: true }) },
+        ],
       },
       {
         // Private client galleries must never be indexed.

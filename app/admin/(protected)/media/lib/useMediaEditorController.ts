@@ -9,6 +9,7 @@ import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 import { useMediaUsageDialog } from "@/components/admin/media-usage/useMediaUsageDialog";
 import { useRecordChangedDialog } from "@/components/admin/record-changed/RecordChangedDialog";
 import { deleteQuestion, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { useConfirmIdentity } from "@/components/admin/security/useConfirmIdentity";
 import { saveGuarded } from "@/lib/record-changed";
 import { buildMediaPayload } from "./editor-actions";
 import { deleteWithUsageCheck, saveWithUsageCheck } from "./media-usage-flows";
@@ -18,6 +19,7 @@ import { removeFromPageSets, replaceInPageSets } from "./media-page-sets";
 import { editorValuesKey, editorValuesOf, itemValuesKey } from "./media-fingerprint";
 import type { MediaCategory, MediaItem } from "./types";
 import { findFirstAppearanceError } from "./utils";
+import { useMintSave } from "./mint/useMintSave";
 
 const allowedCategories: MediaCategory[] = [
   "photography",
@@ -69,6 +71,18 @@ export function useMediaEditorController({
     replaceInPageSets(saved.listItem, saved.item);
   }
 
+  const identity = useConfirmIdentity();
+  const mintSave = useMintSave({
+    editor,
+    setBanner,
+    keepSaved,
+    ask: confirmation.ask,
+    confirmIdentity: identity.check,
+    onMinted: () => editor.resetFields(true, () => setBanner(null)),
+  });
+  const minting =
+    !editor.editingId && editor.primaryCategory === "nft" && editor.mint.mintingOpen && editor.mint.where === "site";
+
   const busy = busyAction !== null;
   const setPrimaryCategoryRef = useRef(editor.setPrimaryCategory);
 
@@ -115,13 +129,15 @@ export function useMediaEditorController({
     const isEditing = Boolean(editor.editingId);
 
     setBusyAction("save");
-    setBanner({
-      type: "info",
-      text: isEditing ? "Updating media…" : "Creating media…",
-    });
+    if (!minting) {
+      setBanner({
+        type: "info",
+        text: isEditing ? "Updating media…" : "Creating media…",
+      });
+    }
 
     try {
-      await doSave();
+      await (minting ? mintSave() : doSave());
     } finally {
       setBusyAction(null);
     }
@@ -264,6 +280,9 @@ export function useMediaEditorController({
     usageDialog: usage.dialog,
     changedDialog: changed.dialog,
     confirmDialog: confirmation.dialog,
+    identityDialog: identity.dialog,
+    minting,
+    panelDeps: { setBanner, keepSaved, ask: confirmation.ask, confirmIdentity: identity.check },
     navigationCover,
     save,
     remove,

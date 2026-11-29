@@ -7,6 +7,7 @@ import { AppearanceEntries, DetailRows, PeopleChips, TagChips } from "@/componen
 import { tagChipsOf, tagDisciplineOf } from "@/components/media/utils";
 import { editionLabel, editionSubline } from "./lib";
 import { NftPrice } from "./NftPrice";
+import { NftHistoryRows, NftTokenRows } from "./NftTokenDetails";
 
 function Box({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -55,6 +56,18 @@ export function NftDetails({ item, tagLinks }: { item: PublicNftItem; tagLinks?:
           ]}
         />
       </Box>
+
+      {item.token ? (
+        <Box title="Token">
+          <NftTokenRows token={item.token} />
+        </Box>
+      ) : null}
+
+      {item.token?.history.length ? (
+        <Box title="History">
+          <NftHistoryRows history={item.token.history} />
+        </Box>
+      ) : null}
 
       {item.people.length ? (
         <Box title="People">

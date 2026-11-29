@@ -37,9 +37,7 @@ export async function fetchMediaItem(id: string): Promise<MediaItem> {
   return data.item;
 }
 
-export function buildMediaPayload(args: {
-  editingId: string;
-  mode: "upload" | "embed";
+export type MediaFieldsArgs = {
   title: string;
   description: string;
   location: string;
@@ -55,34 +53,16 @@ export function buildMediaPayload(args: {
   isPublic: boolean;
   schedule: PublishSchedule;
   appearances: unknown[];
-  embedUrl: string;
-  uploaded: { secureUrl: string; publicId: string; resourceType: string } | null;
-  nftPrice: string;
-  nftCurrency: string;
-  nftEditionType: string;
-  nftEditionsTotal: string;
-  nftEditionsRemaining: string;
-  nftOpenUntil: string;
-  nftStatus: string;
-  nftMarketplaceUrl: string;
-}) {
+};
+
+/** The item's own fields, checked: what every save sends, and what a mint sends with its site copy. */
+export function mediaFieldsPayload(args: MediaFieldsArgs): Record<string, unknown> {
   if (args.categories.length === 0) {
     throw new Error("Choose a category first.");
   }
 
-  const isNft = args.categories.includes("nft");
-  const isShowreel = args.categories.includes("showreel");
-
   if (args.peopleIds.length > 60) {
     throw new Error("A media item can link to a maximum of 60 people profiles.");
-  }
-
-  if (isNft && args.mode === "embed") {
-    throw new Error("NFT items must use an uploaded image or video.");
-  }
-
-  if (isShowreel && args.mode === "upload" && args.uploaded?.resourceType !== "video") {
-    throw new Error("Showreel uploads must be video files.");
   }
 
   const scheduleError = args.isPublic ? publishScheduleError(args.schedule) : null;
@@ -91,7 +71,7 @@ export function buildMediaPayload(args: {
   const yearNum = args.year.trim() ? Number(args.year.trim()) : null;
   const yearValue = yearNum !== null && Number.isFinite(yearNum) ? yearNum : null;
 
-  const payloadBase: Record<string, unknown> = {
+  return {
     title: args.title.trim(),
     description: args.description.trim() || null,
     location: args.location.trim() || null,
@@ -107,6 +87,38 @@ export function buildMediaPayload(args: {
     isPublic: args.isPublic,
     ...(args.isPublic ? { publishAt: publishAtPayload(args.schedule) } : {}),
     appearances: args.appearances,
+  };
+}
+
+export function buildMediaPayload(
+  args: MediaFieldsArgs & {
+    editingId: string;
+    mode: "upload" | "embed";
+    embedUrl: string;
+    uploaded: { secureUrl: string; publicId: string; resourceType: string } | null;
+    nftPrice: string;
+    nftCurrency: string;
+    nftEditionType: string;
+    nftEditionsTotal: string;
+    nftEditionsRemaining: string;
+    nftOpenUntil: string;
+    nftStatus: string;
+    nftMarketplaceUrl: string;
+  }
+) {
+  const isNft = args.categories.includes("nft");
+  const isShowreel = args.categories.includes("showreel");
+
+  if (isNft && args.mode === "embed") {
+    throw new Error("NFT items must use an uploaded image or video.");
+  }
+
+  if (isShowreel && args.mode === "upload" && args.uploaded?.resourceType !== "video") {
+    throw new Error("Showreel uploads must be video files.");
+  }
+
+  const payloadBase: Record<string, unknown> = {
+    ...mediaFieldsPayload(args),
     nft: isNft
       ? {
           price: args.nftPrice.trim() === "" ? null : Number(args.nftPrice),

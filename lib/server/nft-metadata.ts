@@ -1,51 +1,33 @@
-import type { Db, Document } from "mongodb";
+import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
-import { asStringArray } from "@/app/api/_lib/common";
+import { isRecord } from "@/app/api/_lib/common";
 import { uniquePeopleIds } from "@/app/api/_lib/media";
+import { parseMediaCreate } from "@/app/api/media/create/_lib/parse-create";
+import { collectionReady } from "@/lib/nft/collection-settings";
+import { isRegistrableUri, rawCidOf } from "@/lib/nft/ipfs-cid";
 import { LICENCE_FILE_NAME, LICENCE_TEXT, LICENCE_VERSION } from "@/lib/nft/licences";
-import {
-  exactFileSize,
-  ipfsUri,
-  MINT_FILE_KINDS,
-  MINT_FILE_RULES,
-  mintFileClaims,
-  mintFieldsForSave,
-  type MintFileClaim,
-  type MintFileKind,
-  type MintFiles,
-  type MintRecord,
-} from "@/lib/nft/mint-fields";
+import { ipfsUri, MINT_FILE_KINDS, mintChoicesForSave, mintFileClaims, type MintRecord } from "@/lib/nft/mint-fields";
+import { editionFromInput, registrationFor } from "@/lib/nft/registration";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { buildTzip21, tzip21Problems, type ArtworkEdition } from "@/lib/nft/tzip21";
+import { buildTzip21, tzip21Problems } from "@/lib/nft/tzip21";
 import { SITE_EMAIL_DOMAIN } from "@/lib/site-emails";
-import { deletePinataFile, getPinataFile, listPinataFilesFor, pinText } from "./pinata";
+import { verifiedMintFiles } from "./nft-mint-files";
+import { readCollectionSettings } from "./nft-collection";
+import { moveDraft, type NftDraftDoc } from "./nft-drafts";
+import { deletePinataFile, listPinataFilesFor, pinText } from "./pinata";
 
 // A token's metadata is final, so it never carries the address of whichever server built it (a dev server's localhost).
 const PUBLIC_SITE = `https://${SITE_EMAIL_DOMAIN}`;
 
-export type MetadataResult = { ok: true; mint: MintRecord } | { ok: false; status: number; error: string };
+export type BuildResult =
+  | { ok: true; draft: NftDraftDoc }
+  | { ok: false; status: number; error: string };
 
-const refuse = (status: number, error: string): MetadataResult => ({ ok: false, status, error });
-
-/** The edition as the item's NFT details state it, or why it cannot be minted. */
-export function editionOf(doc: Document): ArtworkEdition | string {
-  const nft = doc.nft && typeof doc.nft === "object" ? (doc.nft as Record<string, unknown>) : null;
-  if (!asStringArray(doc.categories).includes("nft") || !nft) return "This item is not an NFT.";
-  if (nft.onchain) return "This artwork is already registered. Its metadata is final.";
-  if (nft.currency !== "XTZ") return "Set the currency to XTZ and save first.";
-  if (doc.type === "embed") return "A video link cannot be minted. Upload the file.";
-  if (nft.editionType === "1/1") return { type: "1/1" };
-  if (nft.editionType === "limited") {
-    const total = typeof nft.editionsTotal === "number" ? nft.editionsTotal : 0;
-    return total >= 2 ? { type: "limited", total } : "A limited edition needs at least 2 copies. Save the NFT details first.";
-  }
-  if (nft.editionType === "open" && typeof nft.openUntil === "string") return { type: "open", until: nft.openUntil };
-  return "Choose the edition type and save first.";
-}
+const refuse = (status: number, error: string): BuildResult => ({ ok: false, status, error });
 
 // Only people with a public profile can be named: a token's metadata can never be taken back.
-async function publicPeopleNames(db: Db, doc: Document): Promise<string[]> {
-  const ids = uniquePeopleIds(doc.peopleIds).filter((id) => ObjectId.isValid(id));
+async function publicPeopleNames(db: Db, peopleIds: string[]): Promise<string[]> {
+  const ids = uniquePeopleIds(peopleIds).filter((id) => ObjectId.isValid(id));
   if (!ids.length) return [];
   const people = await db
     .collection("people_profiles")
@@ -55,35 +37,11 @@ async function publicPeopleNames(db: Db, doc: Document): Promise<string[]> {
   return people.map((person) => (typeof person.name === "string" ? person.name.trim() : "")).filter(Boolean);
 }
 
-async function verifiedFiles(mediaId: string, claims: Record<MintFileKind, MintFileClaim>) {
-  const files = {} as MintFiles;
-  for (const kind of MINT_FILE_KINDS) {
-    const file = await getPinataFile(claims[kind].id);
-    const rules = MINT_FILE_RULES[kind];
-    if (file.keyvalues.media !== mediaId || file.keyvalues.kind !== kind) {
-      return `The ${kind} file was not uploaded for this artwork.`;
-    }
-    if (!rules.mimeTypes.includes(file.mimeType) || file.size <= 0 || file.size > rules.maxBytes) {
-      return `The ${kind} file is not an allowed type or size.`;
-    }
-    files[kind] = {
-      id: file.id,
-      cid: file.cid,
-      mimeType: file.mimeType,
-      size: exactFileSize(file.size, claims[kind].size),
-      width: claims[kind].width,
-      height: claims[kind].height,
-      name: file.name.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 100) || `${kind}`,
-    };
-  }
-  return files;
-}
-
-// Files pinned for this artwork that the new record no longer uses: an earlier build's metadata,
-// a replaced original. Pinata's Free plan holds 500 files, so they are removed. Never fails the build.
-async function removeUnused(mediaId: string, keep: Set<string>) {
+// Files pinned for this draft that the new record doesn't use (an earlier build's metadata, a replaced
+// original). Pinata's Free plan holds 500 files. Never fails the build.
+async function removeUnused(draftId: string, keep: Set<string>) {
   try {
-    const stale = (await listPinataFilesFor(mediaId)).filter((file) => !keep.has(file.id));
+    const stale = (await listPinataFilesFor(draftId)).filter((file) => !keep.has(file.id));
     await Promise.allSettled(stale.map((file) => deletePinataFile(file.id)));
   } catch (error) {
     console.error("[nft-metadata] could not remove unused files", error instanceof Error ? error.message : error);
@@ -93,22 +51,27 @@ async function removeUnused(mediaId: string, keep: Set<string>) {
 const fileNameOf = (title: string) =>
   `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "artwork"}-metadata.json`;
 
-/** Checks everything, pins the licence and the metadata, and stores the result on the media item. */
-export async function buildNftMetadata(db: Db, doc: Document, body: Record<string, unknown>): Promise<MetadataResult> {
-  const mediaId = String(doc._id);
-  const title = typeof doc.title === "string" ? doc.title.trim() : "";
-  if (!title) return refuse(400, "The artwork needs a title first.");
+/** Checks everything again, pins the licence and the metadata, and stores the build on the draft. */
+export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Record<string, unknown>): Promise<BuildResult> {
+  const settings = await readCollectionSettings(db);
+  if (!collectionReady(settings)) return refuse(409, "Set the collection's prices on the Collections page first.");
 
-  const edition = editionOf(doc);
-  if (typeof edition === "string") return refuse(400, edition);
+  const parsed = parseMediaCreate(isRecord(body.media) ? body.media : {}, { siteMinted: true });
+  if (!parsed.ok) return refuse(parsed.status, parsed.error);
+  const media = parsed.input;
+  if (!media.categories.includes("nft") || !media.asset) return refuse(400, "A minted artwork is an NFT with an uploaded file.");
 
-  const fields = mintFieldsForSave(body.fields, edition.type === "1/1");
-  if (!fields.ok) return refuse(400, fields.error);
+  const now = new Date();
+  const edition = editionFromInput(body.edition, now);
+  if (!edition.ok) return refuse(400, edition.error);
+  const choices = mintChoicesForSave(body.choices, edition.value.type === "1/1");
+  if (!choices.ok) return refuse(400, choices.error);
+  const { registration, fields } = registrationFor(edition.value, choices.value, settings);
 
   const claims = mintFileClaims(body.files);
   if (!claims.ok) return refuse(400, claims.error);
-
-  const files = await verifiedFiles(mediaId, claims.value);
+  const draftId = String(draft._id);
+  const files = await verifiedMintFiles(draftId, claims.value);
   if (typeof files === "string") return refuse(400, files);
 
   const licence = await pinText({
@@ -117,56 +80,57 @@ export async function buildNftMetadata(db: Db, doc: Document, body: Record<strin
     mimeType: "text/plain",
     keyvalues: { kind: "licence", version: LICENCE_VERSION },
   });
+  if (licence.cid !== (await rawCidOf(LICENCE_TEXT))) return refuse(502, "Pinata stored the licence under an unexpected address.");
 
-  const now = new Date();
   const metadata = buildTzip21({
     artwork: {
-      title,
-      description: typeof doc.description === "string" ? doc.description.trim() : "",
-      tags: asStringArray(doc.tags),
-      year: typeof doc.year === "number" ? doc.year : null,
-      location: typeof doc.location === "string" ? doc.location : "",
-      event: typeof doc.event === "string" ? doc.event : "",
-      people: fields.value.showPeople ? await publicPeopleNames(db, doc) : [],
-      edition,
+      title: media.title,
+      description: media.description,
+      tags: media.tags,
+      year: media.year,
+      location: media.mediaLocation.location ?? "",
+      event: media.event,
+      people: fields.showPeople ? await publicPeopleNames(db, media.peopleIds) : [],
+      edition: edition.value,
     },
-    fields: fields.value,
+    fields,
     files,
     licenceUri: ipfsUri(licence.cid),
     contracts: TEZOS_CONTRACTS,
     siteUrl: PUBLIC_SITE,
     now,
   });
-
   const problems = tzip21Problems(metadata, TEZOS_CONTRACTS.payout);
   if (problems.length) return refuse(500, `The metadata did not pass its check: ${problems.join("; ")}.`);
 
-  const pinned = await pinText({
-    name: fileNameOf(title),
-    text: JSON.stringify(metadata, null, 2),
-    mimeType: "application/json",
-    keyvalues: { media: mediaId, kind: "metadata" },
-  });
+  const text = JSON.stringify(metadata, null, 2);
+  const pinned = await pinText({ name: fileNameOf(media.title), text, mimeType: "application/json", keyvalues: { draft: draftId, kind: "metadata" } });
+  const metadataUri = ipfsUri(pinned.cid);
+  if (pinned.cid !== (await rawCidOf(text)) || !isRegistrableUri(metadataUri)) {
+    await deletePinataFile(pinned.id).catch(() => undefined);
+    return refuse(502, "Pinata stored the metadata under an address the contract won't accept. Nothing was registered.");
+  }
 
   const mint: MintRecord = {
-    ...fields.value,
+    ...fields,
     chain: "tezos",
     network: TEZOS_CONTRACTS.network,
+    edition: edition.value,
+    name: media.title,
+    description: media.description,
     files,
     metadataId: pinned.id,
-    metadataUri: ipfsUri(pinned.cid),
+    metadataUri,
     licenceUri: ipfsUri(licence.cid),
     licenceVersion: LICENCE_VERSION,
     builtAt: now.toISOString(),
   };
 
-  // updatedAt is left alone on purpose: an open editor must not be told the item changed under it.
-  const written = await db.collection("media").updateOne({ _id: doc._id, "nft.onchain": { $exists: false } }, { $set: { mint } });
-  if (written.matchedCount === 0) {
+  const built = await moveDraft(db, draft._id, ["open", "built"], { state: "built", title: media.title, media, mint, registration });
+  if (!built) {
     await deletePinataFile(pinned.id).catch(() => undefined);
-    return refuse(409, "This artwork changed while its metadata was being built. Nothing was saved.");
+    return refuse(409, "This mint moved on in another tab. Nothing was changed.");
   }
-
-  await removeUnused(mediaId, new Set([pinned.id, ...MINT_FILE_KINDS.map((kind) => files[kind].id)]));
-  return { ok: true, mint };
+  await removeUnused(draftId, new Set([pinned.id, ...MINT_FILE_KINDS.map((kind) => files[kind].id)]));
+  return { ok: true, draft: built };
 }

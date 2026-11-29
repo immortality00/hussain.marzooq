@@ -13,6 +13,7 @@ import {
 import { changedSinceOpened, recordChangedResponse } from "@/app/api/_lib/record-version";
 import { findMediaUsageConflicts, removeMediaUsages } from "@/lib/server/media-usage";
 import { parseMediaPatch } from "./_lib/parse-media-patch";
+import { guardMintedDelete, guardMintedPatch } from "./_lib/minted-guard";
 import { buildMediaSet, type MediaSet } from "./_lib/media-set";
 import { checkPageUsage, finishFileChange } from "./_lib/media-page-usage";
 import { applyAssetChange } from "./_lib/media-asset-change";
@@ -46,12 +47,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   const parsed = parseMediaPatch(await req.json().catch(() => null));
   if (!parsed.ok) return parsed.response;
-  const { input } = parsed;
 
   const db = await getDb();
   const existingFound = await findByIdOr404(db, "media", oid);
   if (existingFound instanceof Response) return existingFound;
   const existingMedia = existingFound.doc;
+  const input = guardMintedPatch(existingMedia, parsed.input);
+  if (input instanceof Response) return input;
   if (changedSinceOpened(req, existingMedia)) return recordChangedResponse(await savedAdminMedia(db, existingMedia));
 
   const schedule = scheduleOnUpdate(input.publishAt, existingMedia.publishAt, new Date());
@@ -108,6 +110,8 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const found = await findByIdOr404(db, "media", oid);
   if (found instanceof Response) return found;
   const media = found.doc;
+  const minted = guardMintedDelete(media);
+  if (minted) return minted;
 
   const mediaAsset = getStoredMediaAsset(media);
   const galleryDocs = await findPrivateGalleriesUsingMedia(db, String(oid));

@@ -10,7 +10,7 @@ import NftCard from "./NftCard";
 import NftFilters, { type StatusFilter } from "./NftFilters";
 import NftModal from "./NftModal";
 import { NoResults } from "@/components/shared/NoResults";
-import { displayStatus } from "./lib";
+import { displayStatus, statusGroup } from "./lib";
 import { useDebouncedSearch } from "@/hooks/useDebouncedSearch";
 import { useEntryMemory } from "@/hooks/useEntryMemory";
 
@@ -42,7 +42,7 @@ export default function NftCollection({ items, tagLinks }: { items: PublicNftIte
         : true;
 
       const shownStatus = displayStatus(item);
-      const matchesStatus = statusFilter ? shownStatus === statusFilter : true;
+      const matchesStatus = statusFilter ? statusGroup(shownStatus) === statusFilter : true;
 
       return matchesQuery && matchesStatus;
     });

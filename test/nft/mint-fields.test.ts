@@ -3,8 +3,9 @@ import {
   exactFileSize,
   isCidV1,
   isPinataFileId,
-  mintFieldsForSave,
+  mintChoicesForSave,
   mintFileClaims,
+  royaltyPercentOf,
   mutezToTez,
   storedMintRecord,
   tezToMutez,
@@ -31,38 +32,38 @@ describe("tez amounts", () => {
   });
 });
 
-describe("mintFieldsForSave", () => {
-  const good = { floor: "1.5", royalty: "10", commercialFloor: "", showPeople: false };
+describe("mintChoicesForSave", () => {
+  const good = { royalty: "10", showPeople: false, free: false, commercial: false };
 
-  test("accepts the fields and stores mutez", () => {
-    expect(mintFieldsForSave(good, true)).toEqual({
+  test("accepts the choices", () => {
+    expect(mintChoicesForSave(good, true)).toEqual({
       ok: true,
-      value: { floorMutez: 1_500_000, royaltyPercent: 10, commercialFloorMutez: null, showPeople: false },
+      value: { royaltyPercent: 10, showPeople: false, free: false, commercial: false },
     });
-    expect(mintFieldsForSave({ ...good, royalty: "0", commercialFloor: "3", showPeople: true }, true)).toEqual({
+    expect(mintChoicesForSave({ ...good, royalty: "0", showPeople: true, free: true, commercial: true }, true)).toEqual({
       ok: true,
-      value: { floorMutez: 1_500_000, royaltyPercent: 0, commercialFloorMutez: 3_000_000, showPeople: true },
+      value: { royaltyPercent: 0, showPeople: true, free: true, commercial: true },
     });
   });
 
   test.each([
-    [{ ...good, floor: "0" }, true, "Floor price must be more than 0."],
-    [{ ...good, floor: "free" }, true, "Floor price: use a number in tez, up to six decimals."],
     [{ ...good, royalty: "25.01" }, true, "Royalty: use a number from 0 to 25, up to two decimals."],
     [{ ...good, royalty: "-1" }, true, "Royalty: use a number from 0 to 25, up to two decimals."],
     [{ ...good, royalty: "" }, true, "Royalty: use a number from 0 to 25, up to two decimals."],
-    [{ ...good, commercialFloor: "2" }, false, "Commercial rights are for single-copy artworks only."],
-    [{ ...good, commercialFloor: "0" }, true, "Commercial rights floor must be more than 0."],
-    [{ ...good, commercialFloor: { $gt: "" } }, true, "Commercial rights floor: use a number in tez, up to six decimals."],
-    [{ ...good, showPeople: "yes" }, true, "Show people's names: on or off."],
-    [null, true, "Floor price: use a number in tez, up to six decimals."],
-    [[good], true, "Floor price: use a number in tez, up to six decimals."],
+    [{ ...good, commercial: true }, false, "Commercial rights are for single-copy artworks only."],
+    [{ ...good, showPeople: "yes" }, true, "Send every mint choice as on or off."],
+    [{ ...good, free: 1 }, true, "Send every mint choice as on or off."],
+    [{ royalty: "10" }, true, "Send every mint choice as on or off."],
+    [null, true, "Royalty: use a number from 0 to 25, up to two decimals."],
+    [[good], true, "Royalty: use a number from 0 to 25, up to two decimals."],
   ])("refuses %j", (input, single, error) => {
-    expect(mintFieldsForSave(input, single)).toEqual({ ok: false, error });
+    expect(mintChoicesForSave(input, single)).toEqual({ ok: false, error });
   });
 
   test("royalty takes the maximum exactly", () => {
-    expect(mintFieldsForSave({ ...good, royalty: "25" }, true).ok).toBe(true);
+    expect(royaltyPercentOf("25")).toBe(25);
+    expect(royaltyPercentOf(12.5)).toBe(12.5);
+    expect(royaltyPercentOf("25.5")).toBeNull();
   });
 });
 

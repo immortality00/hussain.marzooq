@@ -8,6 +8,7 @@ type AdminSecurityDoc = {
   generation?: number;
   userId?: string;
   registration?: Registration | null;
+  identity?: Registration | null;
   updatedAt?: Date;
 };
 
@@ -48,17 +49,28 @@ export async function passkeyUserId(): Promise<string> {
   return doc.userId;
 }
 
-export async function saveRegistrationChallenge(challenge: string, now: number = Date.now()) {
-  const registration = { challenge, expiresAt: new Date(now + REGISTRATION_MS) };
-  await (await securityCollection()).updateOne({ _id: DOC_ID }, { $set: { registration } }, { upsert: true });
+type ChallengeField = "registration" | "identity";
+
+async function saveChallenge(field: ChallengeField, challenge: string, now: number) {
+  const entry = { challenge, expiresAt: new Date(now + REGISTRATION_MS) };
+  await (await securityCollection()).updateOne({ _id: DOC_ID }, { $set: { [field]: entry } }, { upsert: true });
 }
 
-/** Returns the pending registration challenge once, then clears it. */
-export async function takeRegistrationChallenge(now: number = Date.now()): Promise<string | null> {
+/** Returns a pending challenge once, then clears it. */
+async function takeChallenge(field: ChallengeField, now: number): Promise<string | null> {
   const doc = await (await securityCollection()).findOneAndUpdate(
-    { _id: DOC_ID, "registration.expiresAt": { $gt: new Date(now) } },
-    { $set: { registration: null } },
-    { projection: { registration: 1 } }
+    { _id: DOC_ID, [`${field}.expiresAt`]: { $gt: new Date(now) } },
+    { $set: { [field]: null } },
+    { projection: { [field]: 1 } }
   );
-  return doc?.registration?.challenge ?? null;
+  return doc?.[field]?.challenge ?? null;
 }
+
+export const saveRegistrationChallenge = (challenge: string, now: number = Date.now()) =>
+  saveChallenge("registration", challenge, now);
+export const takeRegistrationChallenge = (now: number = Date.now()) => takeChallenge("registration", now);
+
+/** The Face ID / Touch ID challenge of an identity check (listing under the Minimum price). */
+export const saveIdentityChallenge = (challenge: string, now: number = Date.now()) =>
+  saveChallenge("identity", challenge, now);
+export const takeIdentityChallenge = (now: number = Date.now()) => takeChallenge("identity", now);

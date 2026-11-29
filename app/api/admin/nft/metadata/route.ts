@@ -1,46 +1,44 @@
-import { requireAdminOr401 } from "@/lib/auth/admin";
-import { noStoreJson, parseObjectId } from "@/app/api/_lib/common";
+import { noStoreJson } from "@/app/api/_lib/common";
 import { readJsonObject } from "@/app/api/_lib/json-body";
 import { withRouteErrors } from "@/app/api/_lib/route-errors";
-import { errorMessage } from "@/lib/error-message";
-import { savedAdminMedia } from "@/lib/server/admin-media";
+import { mutezToTez } from "@/lib/nft/mint-fields";
 import { getDb } from "@/lib/server/db";
-import { buildNftMetadata } from "@/lib/server/nft-metadata";
+import { findDraft } from "@/lib/server/nft-drafts";
+import { buildDraftMetadata } from "@/lib/server/nft-metadata";
 import { pinataReady } from "@/lib/server/pinata";
-import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
+import { nftGate, refuse, upstreamError } from "../_lib/nft-route";
 
 export const dynamic = "force-dynamic";
 
-const refuse = (status: number, error: string) => noStoreJson({ ok: false, error }, { status });
-
+/** Checks the artwork, pins the licence and its metadata, and answers what the wallet must register. */
 async function handlePost(req: Request) {
-  const deny = await requireAdminOr401();
-  if (deny) return deny;
-
+  const gate = await nftGate("nft-metadata", 30);
+  if (gate) return gate;
   if (!pinataReady()) return refuse(503, "Pinata is not configured yet.");
 
-  const body = await readJsonObject(req);
-  const oid = parseObjectId(typeof body?.mediaId === "string" ? body.mediaId : "");
-  if (!body || !oid) return refuse(400, "Send the artwork and its files.");
-
-  const limit = await consumeFixedWindowRateLimit({ bucket: "nft-metadata", key: "admin", limit: 30, windowMs: 10 * 60_000 });
-  if (limit.limited) return refuse(429, "Too many metadata builds. Try again in a few minutes.");
+  const body = await readJsonObject(req, 32 * 1024);
+  const draftId = typeof body?.draftId === "string" ? body.draftId : "";
+  if (!body || !/^[0-9a-f]{24}$/i.test(draftId)) return refuse(400, "Send the mint and its files.");
 
   const db = await getDb();
-  const doc = await db.collection("media").findOne({ _id: oid });
-  if (!doc) return refuse(404, "Artwork not found.");
+  const draft = await findDraft(db, draftId);
+  if (!draft) return refuse(404, "This mint was not found.");
 
   let result;
   try {
-    result = await buildNftMetadata(db, doc, body);
+    result = await buildDraftMetadata(db, draft, body);
   } catch (error) {
-    if (!(error instanceof Error) || !/Pinata/.test(error.message)) throw error;
-    return refuse(502, errorMessage(error, "Pinata did not answer."));
+    return upstreamError(error);
   }
   if (!result.ok) return refuse(result.status, result.error);
 
-  const saved = await db.collection("media").findOne({ _id: oid });
-  return noStoreJson({ ok: true, mint: result.mint, ...(saved ? await savedAdminMedia(db, saved) : {}) });
+  const { mint, registration } = result.draft;
+  return noStoreJson({
+    ok: true,
+    metadataUri: mint!.metadataUri,
+    registration,
+    floorTez: mutezToTez(registration!.floorMutez),
+  });
 }
 
 export const POST = withRouteErrors(handlePost);

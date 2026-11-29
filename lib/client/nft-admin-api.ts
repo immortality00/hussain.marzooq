@@ -1,0 +1,85 @@
+import { adminWrite, type AdminSlice } from "@/lib/client/admin-store";
+import { expectVersion, throwIfRecordChanged } from "@/lib/record-changed";
+import type { CollectionSettings } from "@/lib/nft/collection-settings";
+import type { Registration } from "@/lib/nft/registration";
+import type { TokenChainState } from "@/lib/nft/token-state";
+import type { ContractsState } from "@/lib/server/nft-contracts-state";
+import type { SavedMedia } from "@/app/admin/(protected)/media/lib/media-store";
+
+// The admin's NFT requests. Every write goes through adminWrite and names the admin data it changes.
+
+const NFT_API = "/api/admin/nft";
+const SAVE_TOUCHES: readonly AdminSlice[] = ["media", "dashboard", "mediaTags", "blog", "nft"];
+
+type Reply = Record<string, unknown> & { ok?: boolean; error?: string };
+
+async function call(url: string, init: RequestInit, touches: readonly AdminSlice[]): Promise<Reply> {
+  const res = await adminWrite(url, { ...init, headers: { "Content-Type": "application/json", ...(init.headers ?? {}) } }, touches);
+  const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
+  if (!res.ok && !(res.status === 409 && "state" in body)) {
+    throwIfRecordChanged(body);
+    throw new Error(typeof body.error === "string" ? body.error : `Request failed (${res.status}).`);
+  }
+  return body;
+}
+
+const post = (url: string, body: unknown, touches: readonly AdminSlice[] = []) =>
+  call(url, { method: "POST", body: JSON.stringify(body ?? {}) }, touches);
+
+export async function newMintDraft(): Promise<string> {
+  const reply = await post(`${NFT_API}/drafts`, {}, ["nft"]);
+  return String(reply.draftId);
+}
+
+export async function buildMintMetadata(body: Record<string, unknown>) {
+  const reply = await post(`${NFT_API}/metadata`, body, ["nft"]);
+  return { metadataUri: String(reply.metadataUri), registration: reply.registration as Registration };
+}
+
+export type DraftCheck = { state: string; tokenId?: number | null; error?: string };
+
+export async function confirmMintDraft(id: string, operationHash: string | null): Promise<DraftCheck> {
+  return (await post(`${NFT_API}/drafts/${id}/confirm`, { operationHash }, ["nft"])) as DraftCheck;
+}
+
+export async function finishMintDraft(id: string): Promise<SavedMedia & { created: boolean }> {
+  return (await post(`${NFT_API}/drafts/${id}/finish`, {}, SAVE_TOUCHES)) as unknown as SavedMedia & { created: boolean };
+}
+
+export async function discardMintDraft(id: string, notSent: boolean) {
+  await post(`${NFT_API}/drafts/${id}/discard`, { notSent }, ["nft"]);
+}
+
+export async function readContracts(): Promise<ContractsState> {
+  const res = await fetch(`${NFT_API}/chain`, { cache: "no-store" });
+  const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
+  if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The chain could not be read (${res.status}).`);
+  return body.contracts as ContractsState;
+}
+
+export type TokenRefresh = SavedMedia & { chain: TokenChainState };
+
+/** Re-reads a minted artwork's token; after an action, its operation's hash makes the read wait for TzKT to show it. */
+export async function refreshMintedToken(mediaId: string, hash?: string): Promise<TokenRefresh> {
+  return (await post(`${NFT_API}/tokens/${mediaId}/refresh`, hash ? { hash } : {}, ["media"])) as unknown as TokenRefresh;
+}
+
+/** Re-reads every artwork minted here (after all sales are paused or resumed); the NFT page follows. */
+export async function syncAllMintedTokens(salesPaused: boolean): Promise<{ checked: number; changed: number }> {
+  return (await post(`${NFT_API}/tokens/sync`, { salesPaused }, ["media"])) as unknown as { checked: number; changed: number };
+}
+
+export async function saveHistoryRecord(mediaId: string, operationHash: string) {
+  return (await post(`${NFT_API}/tokens/${mediaId}/history`, { operationHash }, ["media"])) as Partial<SavedMedia> & {
+    state?: string;
+  };
+}
+
+export async function saveCollectionSettings(form: Record<string, string>, expected: string | null) {
+  const reply = await call(
+    `${NFT_API}/collection`,
+    { method: "PATCH", body: JSON.stringify(form), headers: expectVersion(expected) },
+    ["nft"]
+  );
+  return reply.settings as CollectionSettings;
+}

@@ -20,6 +20,8 @@ const COLLECTIONS_WITHOUT_ASSETS = [
   "admin_auth_requests",
   "admin_security",
   "blog_signups",
+  // The collection's prices: numbers only. (Its mint drafts, nft_drafts, hold a site copy and are checked.)
+  "nft_collections",
 ];
 
 function sourceFiles(dir: string): string[] {

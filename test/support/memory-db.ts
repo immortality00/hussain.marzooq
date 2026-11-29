@@ -35,6 +35,16 @@ function compare(value: unknown, bound: unknown) {
   return a === undefined || a === null ? null : (a as number) - (b as number);
 }
 
+// MongoDB's $type by alias, for the types the routes ask about ("number" covers every numeric type).
+function matchesType(value: unknown, type: unknown): boolean {
+  if (type === "string") return typeof value === "string";
+  if (type === "number") return typeof value === "number";
+  if (type === "bool") return typeof value === "boolean";
+  if (type === "array") return Array.isArray(value);
+  if (type === "object") return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
+  return false;
+}
+
 function satisfies(value: unknown, cond: unknown): boolean {
   if (cond === null) return value === null || value === undefined;
   if (Array.isArray(value)) return value.some((item) => satisfies(item, cond));
@@ -47,7 +57,7 @@ function satisfies(value: unknown, cond: unknown): boolean {
     if ("$ne" in ops) return !satisfies(value, ops.$ne);
     if ("$gt" in ops) return (compare(value, ops.$gt) ?? -1) > 0;
     if ("$lt" in ops) return (compare(value, ops.$lt) ?? 1) < 0;
-    if ("$type" in ops) return ops.$type === "string" ? typeof value === "string" : false;
+    if ("$type" in ops) return matchesType(value, ops.$type);
     if ("$lte" in ops) return (compare(value, ops.$lte) ?? 1) <= 0;
     if ("$exists" in ops) return (value !== undefined) === Boolean(ops.$exists);
   }
@@ -68,6 +78,7 @@ type Update = {
   $inc?: Record<string, number>;
   $unset?: Doc;
   $addToSet?: Doc;
+  $push?: Doc;
 };
 
 function sameValue(a: unknown, b: unknown) {
@@ -78,6 +89,10 @@ function apply(doc: Doc, update: Update) {
   for (const [path, value] of Object.entries(update.$set ?? {})) write(doc, path, value);
   for (const [path, by] of Object.entries(update.$inc ?? {})) write(doc, path, ((read(doc, path) as number) ?? 0) + by);
   for (const path of Object.keys(update.$unset ?? {})) delete doc[path];
+  for (const [path, value] of Object.entries(update.$push ?? {})) {
+    const list = Array.isArray(read(doc, path)) ? (read(doc, path) as unknown[]) : [];
+    write(doc, path, [...list, value]);
+  }
   for (const [path, value] of Object.entries(update.$addToSet ?? {})) {
     const list = Array.isArray(read(doc, path)) ? (read(doc, path) as unknown[]) : [];
     write(doc, path, list.some((item) => sameValue(item, value)) ? list : [...list, value]);

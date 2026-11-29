@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ObjectId, type Db } from "mongodb";
+import { memory, resetMemoryDb } from "@/test/support/memory-db";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+
+// Gate 2 (2026-11-29): pausing all sales changed nothing on the public page. Every artwork minted here now keeps
+// its chain facts, re-read for all of them at once, and the page works out what to show when it renders.
+
+const { chain, revalidated } = vi.hoisted(() => ({
+  chain: {
+    // What TzKT answers for the sale contract's storage, one answer per read (the last repeats).
+    paused: [false] as boolean[],
+    bigmaps: new Map<string, unknown>(),
+    indexed: [] as boolean[],
+  },
+  revalidated: [] as string[],
+}));
+
+vi.mock("@/lib/auth/admin", () => ({ requireAdminOr401: async () => null }));
+vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
+vi.mock("@/lib/server/request-guards", () => ({
+  consumeFixedWindowRateLimit: async () => ({ limited: false, count: 1, resetAt: "" }),
+}));
+vi.mock("@/lib/server/public-profile-links", () => ({ publicProfileSlugs: async () => new Map() }));
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidated.push(path) }));
+vi.mock("@/lib/server/tzkt", () => ({
+  tzktStorage: async () => ({ paused: chain.paused.length > 1 ? chain.paused.shift() : chain.paused[0] }),
+  tzktBigMapValues: async (_contract: string, map: string, keys: string[]) =>
+    new Map(keys.flatMap((key) => (chain.bigmaps.has(`${map}:${key}`) ? [[key, chain.bigmaps.get(`${map}:${key}`)]] : []))),
+  tzktOperationIndexed: async () => chain.indexed.shift() ?? true,
+}));
+
+import { syncMintedTokens, waitForIndexed } from "@/lib/server/nft-sync";
+import { POST as sync } from "@/app/api/admin/nft/tokens/sync/route";
+import { getPublicNfts } from "@/lib/server/public-nfts";
+import { memoryDb } from "@/test/support/memory-db";
+
+const db = memoryDb as unknown as Db;
+
+const NOW = new Date("2026-11-29T12:00:00Z");
+const LISTED = new ObjectId();
+const UNLISTED = new ObjectId();
+const ELSEWHERE = new ObjectId();
+const EDITION = { cap: "1", floor: "2000000", minted: "0", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
+const SALE = { end: null, price: "5000000", start: "2026-11-29T10:00:00Z", paused: false, max_per_buy: "1" };
+
+const minted = (_id: ObjectId, tokenId: number, title: string) => ({
+  _id,
+  title,
+  categories: ["nft"],
+  isPublic: true,
+  createdAt: new Date("2026-11-28T00:00:00Z"),
+  mint: { royaltyPercent: 10, licenceVersion: "1.1" },
+  nft: {
+    currency: "XTZ",
+    editionType: "1/1",
+    status: "coming-soon",
+    price: null,
+    onchain: { network: "shadownet", contract: TEZOS_CONTRACTS.collection, tokenId, metadataUri: "ipfs://x" },
+  },
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  chain.paused = [false];
+  chain.indexed = [];
+  chain.bigmaps = new Map<string, unknown>([
+    ["editions:2", EDITION],
+    ["editions:3", EDITION],
+    ["sales:2", SALE],
+  ]);
+  revalidated.length = 0;
+  resetMemoryDb({
+    media: [
+      minted(LISTED, 2, "Listed"),
+      minted(UNLISTED, 3, "Unlisted"),
+      {
+        _id: ELSEWHERE,
+        title: "Muse",
+        categories: ["nft"],
+        isPublic: true,
+        createdAt: new Date("2026-11-01T00:00:00Z"),
+        nft: { currency: "XTZ", editionType: "1/1", status: "available", price: 40, marketplaceUrl: "https://objkt.com/x" },
+      },
+    ],
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const doc = (id: ObjectId) => memory.collections.media.find((entry) => String(entry._id) === String(id))!;
+const nftOf = (id: ObjectId) => doc(id).nft as Record<string, unknown>;
+const shown = async (title: string) => (await getPublicNfts()).find((item) => item.title === title)!;
+
+describe("syncMintedTokens", () => {
+  test("keeps each minted artwork's chain facts and fields; an NFT available elsewhere is left alone", async () => {
+    expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 2 });
+    expect(nftOf(LISTED)).toMatchObject({ status: "available", price: 5, chain: { state: "available", facts: { salesPaused: false } } });
+    expect(nftOf(UNLISTED)).toMatchObject({ status: "coming-soon", price: null, chain: { state: "not-listed" } });
+    expect(nftOf(ELSEWHERE)).toEqual(expect.objectContaining({ status: "available", price: 40 }));
+    // Nothing changed on-chain: nothing is written.
+    expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 0 });
+  });
+
+  test("pausing all sales: waits for TzKT to show it, then every listing reads Paused with no price", async () => {
+    await syncMintedTokens(db);
+    vi.useRealTimers();
+    chain.paused = [false, true];
+    const sent = syncMintedTokens(db, { expectSalesPaused: true });
+    expect(await sent).toEqual({ checked: 2, changed: 2 });
+    expect(nftOf(LISTED)).toMatchObject({ status: "coming-soon", price: null, chain: { state: "paused", facts: { salesPaused: true } } });
+    expect(nftOf(UNLISTED)).toMatchObject({ chain: { state: "not-listed" } });
+  });
+
+  test("a read without a registered token's edition is a partial answer: that item is left as it was", async () => {
+    chain.bigmaps.delete("editions:3");
+    expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 1 });
+    expect(nftOf(UNLISTED).chain).toBeUndefined();
+  });
+
+  test("TzKT not answering fails the sync instead of guessing", async () => {
+    chain.bigmaps = new Map();
+    const failing = vi.spyOn(await import("@/lib/server/tzkt"), "tzktBigMapValues").mockRejectedValue(new Error("TzKT did not answer: timeout"));
+    await expect(syncMintedTokens(db)).rejects.toThrow("TzKT did not answer");
+    failing.mockRestore();
+  });
+});
+
+describe("the public page works the status out when it renders", () => {
+  test("all sales paused: the listing shows Paused and no price; the NFT available elsewhere keeps its own", async () => {
+    await syncMintedTokens(db);
+    expect(await shown("Listed")).toMatchObject({ nft: { status: "available", price: 5 }, token: { state: "available" } });
+    chain.paused = [true];
+    await syncMintedTokens(db);
+    expect(await shown("Listed")).toMatchObject({ nft: { status: "coming-soon", price: null }, token: { state: "paused" } });
+    expect(await shown("Muse")).toMatchObject({ nft: { status: "available", price: 40 }, token: null });
+  });
+
+  test("a listing that starts later turns available by itself once its start has passed", async () => {
+    chain.bigmaps.set("sales:2", { ...SALE, start: "2026-11-29T13:00:00Z" });
+    await syncMintedTokens(db);
+    expect(await shown("Listed")).toMatchObject({ nft: { status: "coming-soon", price: 5 }, token: { state: "scheduled" } });
+    vi.setSystemTime(new Date("2026-11-29T13:00:01Z"));
+    expect(await shown("Listed")).toMatchObject({ nft: { status: "available", price: 5 }, token: { state: "available" } });
+  });
+});
+
+describe("POST /api/admin/nft/tokens/sync", () => {
+  const post = (body: unknown) => sync(new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) }));
+
+  test("refreshes the NFT page only when something shown changed", async () => {
+    const first = await (await post({ salesPaused: false })).json();
+    expect(first).toEqual({ ok: true, checked: 2, changed: 2 });
+    expect(revalidated).toEqual(["/nft"]);
+    expect(await (await post({})).json()).toEqual({ ok: true, checked: 2, changed: 0 });
+    expect(revalidated).toEqual(["/nft"]);
+  });
+});
+
+describe("waitForIndexed", () => {
+  test("waits until TzKT shows the operation, and gives up after its tries", async () => {
+    vi.useRealTimers();
+    chain.indexed = [false, false, true];
+    expect(await waitForIndexed("ooHash", 5, 0)).toBe(true);
+    chain.indexed = [false, false, false];
+    expect(await waitForIndexed("ooHash", 3, 0)).toBe(false);
+  });
+});

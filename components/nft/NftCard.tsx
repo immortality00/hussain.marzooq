@@ -7,6 +7,7 @@ import {
   displayStatus,
   editionLabel,
   editionSubline,
+  nftAction,
   statusLabel,
 } from "./lib";
 import { NftPrice } from "./NftPrice";
@@ -33,7 +34,8 @@ export default function NftCard({
 }) {
   const shownStatus = displayStatus(item);
   const inquiryHref = buildInquiryHref(item);
-  const canBuy = Boolean(item.nft.marketplaceUrl) && shownStatus !== "sold";
+  const action = nftAction(item);
+  const canBuy = action.kind === "buy";
 
   return (
     <article id={`nft-${item.id}`} data-cursor-expand className="hm-nft-card group h-[26rem]">
@@ -123,7 +125,7 @@ export default function NftCard({
           <div className="mt-auto grid grid-cols-2 gap-3 pt-6">
             {canBuy ? (
               <a
-                href={item.nft.marketplaceUrl ?? "#"}
+                href={action.href}
                 target="_blank"
                 rel="noreferrer"
                 tabIndex={-1}

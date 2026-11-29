@@ -1,4 +1,4 @@
-import { displayStatus, statusLabel } from "./lib";
+import { statusLabel, type ShownStatus } from "./lib";
 
 /**
  * The status on the artwork itself, in dark glass, with a pulse while it is available — the
@@ -8,7 +8,7 @@ export function NftStatusBadge({
   status,
   withSold = false,
 }: {
-  status: ReturnType<typeof displayStatus>;
+  status: ShownStatus;
   withSold?: boolean;
 }) {
   if (status === "sold" && !withSold) return null;

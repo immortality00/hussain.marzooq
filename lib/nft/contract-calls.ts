@@ -1,0 +1,88 @@
+import { textToHex } from "./ipfs-cid";
+import type { Listing, Registration } from "./registration";
+import { TEZOS_CONTRACTS } from "./tezos-contracts";
+
+// Every contract call the admin makes, as plain data: which contract, which entrypoint, which arguments
+// (in Taquito's object form: bytes as hex, mutez and nat as strings, options as value or null).
+// The wallet code turns a list of them into one approval.
+
+export type ContractCall = { contract: string; entrypoint: string; args: unknown };
+
+const { collection, sale, payout } = TEZOS_CONTRACTS;
+const all = [collection, sale, payout];
+
+export const registerCall = (metadataUri: string, r: Registration): ContractCall => ({
+  contract: collection,
+  entrypoint: "register",
+  args: {
+    metadata_uri: textToHex(metadataUri),
+    cap: r.cap === null ? null : String(r.cap),
+    mint_end: r.mintEnd,
+    floor: String(r.floorMutez),
+    commercial_floor: r.commercialFloorMutez === null ? null : String(r.commercialFloorMutez),
+  },
+});
+
+export const setSaleCall = (tokenId: number, listing: Listing): ContractCall => ({
+  contract: sale,
+  entrypoint: "set_sale",
+  args: {
+    token_id: String(tokenId),
+    price: String(listing.priceMutez),
+    start: listing.start,
+    end: listing.end,
+    max_per_buy: String(listing.maxPerBuy),
+  },
+});
+
+export const pauseSaleCall = (tokenId: number, paused: boolean): ContractCall => ({
+  contract: sale,
+  entrypoint: "set_sale_paused",
+  args: { token_id: String(tokenId), paused },
+});
+
+export const removeSaleCall = (tokenId: number): ContractCall => ({ contract: sale, entrypoint: "remove_sale", args: String(tokenId) });
+
+export const commercialPriceCall = (tokenId: number, priceMutez: number): ContractCall => ({
+  contract: sale,
+  entrypoint: "set_commercial_price",
+  args: { token_id: String(tokenId), price: String(priceMutez) },
+});
+
+export const removeCommercialPriceCall = (tokenId: number): ContractCall => ({
+  contract: sale,
+  entrypoint: "remove_commercial_price",
+  args: String(tokenId),
+});
+
+export const historyCall = (tokenId: number, text: string, uri: string | null): ContractCall => ({
+  contract: collection,
+  entrypoint: "add_history",
+  args: { token_id: String(tokenId), text: textToHex(text), uri: uri ? textToHex(uri) : null },
+});
+
+export const retireCall = (tokenId: number): ContractCall => ({ contract: collection, entrypoint: "retire", args: String(tokenId) });
+
+export const pauseAllCall = (paused: boolean): ContractCall => ({ contract: sale, entrypoint: "set_paused", args: paused });
+
+export type WalletRole = "admin" | "guardian";
+export type VoteAction = "propose" | "cancel" | "accept";
+
+/** A change of admin or guardian is voted on all three contracts at once: one approval per wallet. */
+export function controlVoteCalls(role: WalletRole, action: VoteAction, candidate: string | null): ContractCall[] {
+  const entrypoint = `${action}_${role}`;
+  return all.map((contract) => ({ contract, entrypoint, args: action === "propose" ? candidate : null }));
+}
+
+/** The payout wallet lives on the payout contract only; its new wallet accepts with its own public key. */
+export function payoutVoteCall(action: VoteAction, value: string | null): ContractCall {
+  return { contract: payout, entrypoint: `${action}_payout`, args: action === "cancel" ? null : value };
+}
+
+export type MinterAction = "propose" | "cancel" | "confirm" | "remove";
+
+export const minterCall = (action: MinterAction, minter: string): ContractCall => ({
+  contract: collection,
+  entrypoint: `${action}_minter`,
+  args: minter,
+});

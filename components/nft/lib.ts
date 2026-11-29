@@ -29,15 +29,35 @@ export function hasOpenEditionEndedByDate(item: PublicNftItem) {
   return !Number.isNaN(end) && end <= Date.now();
 }
 
-export function displayStatus(item: PublicNftItem) {
-  if (item.nft.status === "sold") return "sold";
+export type ShownStatus = PublicNftItem["nft"]["status"] | "paused";
+
+/** What the badge says. An artwork minted here follows its chain state: a paused listing reads Paused. */
+export function displayStatus(item: PublicNftItem): ShownStatus {
+  if (item.token?.state === "paused") return "paused";
   return item.nft.status;
 }
 
-export function statusLabel(status: ReturnType<typeof displayStatus>) {
+export function statusLabel(status: ShownStatus) {
   if (status === "sold") return "Sold";
   if (status === "coming-soon") return "Coming soon";
+  if (status === "paused") return "Paused";
   return "Available";
+}
+
+/** The status tab an artwork falls under: a paused one isn't for sale now, like one coming soon. */
+export const statusGroup = (status: ShownStatus) => (status === "paused" ? "coming-soon" : status);
+
+export type NftAction = { kind: "buy"; href: string } | { kind: "inquire"; href: string };
+
+/**
+ * The card's and the window's one action. An NFT available elsewhere is bought on its marketplace; one minted
+ * here is never sent to a marketplace for its first sale (collecting on the site comes with NFT3c), so it asks.
+ */
+export function nftAction(item: PublicNftItem): NftAction {
+  if (!item.token && item.nft.marketplaceUrl && displayStatus(item) !== "sold") {
+    return { kind: "buy", href: item.nft.marketplaceUrl };
+  }
+  return { kind: "inquire", href: buildInquiryHref(item) };
 }
 
 export function editionLabel(item: PublicNftItem) {
@@ -76,10 +96,13 @@ export function getNftPublicHref(item: PublicNftItem) {
 }
 
 export function buildInquiryContext(item: PublicNftItem) {
+  // The same rule as the price line on the card (NftPrice): a free artwork is Free, never its 1-mutez price.
   const priceText =
-    item.nft.price !== null
-      ? `${item.nft.price} ${item.nft.currency}`
-      : "Price on request";
+    item.nft.price === null
+      ? "Price on request"
+      : item.token?.free
+        ? "Free"
+        : `${item.nft.price} ${item.nft.currency}`;
 
   const editionText =
     item.nft.editionType === "open"
@@ -94,7 +117,7 @@ export function buildInquiryContext(item: PublicNftItem) {
     `NFT link: ${getNftPublicHref(item)}`,
     `Price: ${priceText}`,
     `Edition: ${editionText}`,
-    `Status: ${displayStatus(item)}`,
+    `Status: ${statusLabel(displayStatus(item))}`,
   ].join("\n");
 }
 

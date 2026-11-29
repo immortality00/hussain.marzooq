@@ -28,7 +28,7 @@ const artwork: ArtworkDetails = {
   edition: { type: "1/1" },
 };
 
-const fields: MintFields = { floorMutez: 1_000_000, royaltyPercent: 10, commercialFloorMutez: null, showPeople: false };
+const fields: MintFields = { floorMutez: 1_000_000, royaltyPercent: 10, commercialFloorMutez: null, showPeople: false, free: false };
 
 const build = (over: { artwork?: Partial<ArtworkDetails>; fields?: Partial<MintFields> } = {}) =>
   buildTzip21({
@@ -60,7 +60,7 @@ describe("buildTzip21", () => {
       symbol: "HART",
       date: "2026-11-12T08:00:00.000Z",
       tags: ["fashion", "desert"],
-      rights: `© 2026 Hussain Marzooq. ${LICENCE_NAME}.`,
+      rights: `© 2026 Hussain Marzooq. ${LICENCE_NAME}. Text and data mining reserved.`,
       rightsUri: `ipfs://${CID.licence}`,
       royalties: { decimals: "4", shares: { [TEZOS_CONTRACTS.payout]: "1000" } },
     });

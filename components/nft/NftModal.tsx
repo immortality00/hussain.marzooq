@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ModalPortal } from "@/components/shared/ModalPortal";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
-import { buildInquiryHref, displayStatus, editionLabel } from "./lib";
+import { displayStatus, editionLabel, nftAction } from "./lib";
 import { NftDetails } from "./NftDetails";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { useArtworkCorner } from "./useArtworkCorner";
@@ -60,7 +60,7 @@ export default function NftModal({
   /** Previous / next through the collection as filtered. */
   nav?: PopupNav | null;
 }) {
-  const inquiryHref = buildInquiryHref(item);
+  const action = nftAction(item);
   const shownStatus = displayStatus(item);
   const { panelRef, requestClose, retarget } = useCardExpand<HTMLDivElement>(onClose);
   const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: item.id, nav, retarget });
@@ -118,9 +118,9 @@ export default function NftModal({
               </div>
 
               <div className="border-t bg-background p-4">
-                {item.nft.marketplaceUrl && shownStatus !== "sold" ? (
+                {action.kind === "buy" ? (
                   <a
-                    href={item.nft.marketplaceUrl}
+                    href={action.href}
                     target="_blank"
                     rel="noreferrer"
                     className={buttonClasses("solid", "w-full justify-center")}
@@ -128,7 +128,7 @@ export default function NftModal({
                     Buy
                   </a>
                 ) : (
-                  <Link href={inquiryHref} className={buttonClasses("solid", "w-full justify-center")}>
+                  <Link href={action.href} className={buttonClasses("solid", "w-full justify-center")}>
                     Inquire
                   </Link>
                 )}

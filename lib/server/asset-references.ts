@@ -14,6 +14,7 @@ export const ASSET_HOLDING_COLLECTIONS = [
   "testimonials",
   "page_sections",
   "page_seo",
+  "nft_drafts",
 ] as const;
 
 async function anyDocMentions(db: Db, collection: string, publicId: string) {
@@ -27,7 +28,7 @@ export async function isCloudinaryAssetReferenced(db: Db, publicId: string): Pro
 
   const urlPattern = new RegExp(escapeRegex(id));
 
-  const [media, person, service, post, review] = await Promise.all([
+  const [media, person, service, post, review, mint] = await Promise.all([
     db.collection("media").findOne(
       { $or: [{ publicId: id }, { posterPublicId: id }] },
       { projection: { _id: 1 } }
@@ -42,8 +43,10 @@ export async function isCloudinaryAssetReferenced(db: Db, publicId: string): Pro
       { $or: [{ profilePhotoUrl: urlPattern }, { photoUrls: urlPattern }] },
       { projection: { _id: 1 } }
     ),
+    // A mint's site copy belongs to its draft until the artwork is saved.
+    db.collection("nft_drafts").findOne({ "media.asset.publicId": id }, { projection: { _id: 1 } }),
   ]);
-  if (media || person || service || post || review) return true;
+  if (media || person || service || post || review || mint) return true;
 
   for (const collection of ["page_sections", "page_seo"]) {
     if (await anyDocMentions(db, collection, id)) return true;

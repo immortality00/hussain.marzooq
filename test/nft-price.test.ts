@@ -25,6 +25,7 @@ function nft(currency: Currency, price: number | null = 4): PublicNftItem {
     appearances: [],
     mediaUrl: null,
     mediaType: "image",
+    token: null,
     nft: {
       price,
       currency,
@@ -62,5 +63,13 @@ describe("buildInquiryContext", () => {
 
   it("writes Price on request when there is no price", () => {
     expect(buildInquiryContext(nft("ETH", null))).toContain("Price: Price on request");
+  });
+
+  it("names the status in words, a paused listing included, and a free artwork as Free", () => {
+    expect(buildInquiryContext(nft("XTZ", 4))).toContain("Status: Available");
+    const minted = { ...nft("XTZ", 0.000001), token: { free: true, state: "available" } } as unknown as PublicNftItem;
+    expect(buildInquiryContext(minted)).toContain("Price: Free");
+    const paused = { ...nft("XTZ", null), token: { free: false, state: "paused" } } as unknown as PublicNftItem;
+    expect(buildInquiryContext(paused)).toContain("Status: Paused");
   });
 });

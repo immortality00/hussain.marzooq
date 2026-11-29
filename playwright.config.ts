@@ -20,6 +20,8 @@ const serverEnv = {
   RESEND_AUDIENCE_KEY: "e2e_audience_key",
   NOTIFICATION_EMAIL: "",
   NEXT_PUBLIC_SITE_URL: baseURL,
+  // The test setup mints on Shadownet; hussain.art itself only mints once the contracts are on mainnet.
+  NFT_TEST_MINTING: "1",
   CLOUDINARY_CLOUD_NAME: E2E.cloudName,
   NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: E2E.cloudName,
   CLOUDINARY_API_KEY: "",

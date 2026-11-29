@@ -76,8 +76,8 @@ export function parseMediaPatch(body: unknown) {
   const video = isEmbed ? parseVideoLink(incomingEmbedUrl ?? "") : null;
   if (isEmbed && !video) return badRequest("Use a valid YouTube or Vimeo video URL.");
 
+  // Checked once the stored item is loaded: a minted artwork keeps its chain data whatever is sent (minted-guard).
   const nftParsed = parseNftMeta(body, categories.includes("nft"));
-  if (!nftParsed.ok) return badRequest(nftParsed.error);
 
   return {
     ok: true as const,
@@ -93,7 +93,8 @@ export function parseMediaPatch(body: unknown) {
       isPublic,
       publishAt: publishAt.value,
       appearances,
-      nft: nftParsed.value,
+      nft: nftParsed.ok ? nftParsed.value : null,
+      nftError: nftParsed.ok ? null : nftParsed.error,
       targetFolder,
       isEmbed,
       isShowreel,

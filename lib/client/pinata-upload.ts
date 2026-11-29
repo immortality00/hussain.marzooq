@@ -17,7 +17,7 @@ async function reasonOf(response: Response, fallback: string) {
 }
 
 export async function uploadToPinata(input: {
-  mediaId: string;
+  draftId: string;
   kind: MintFileKind;
   file: Blob;
   fileName: string;
@@ -32,7 +32,7 @@ export async function uploadToPinata(input: {
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mediaId: input.mediaId, kind: input.kind, fileName: input.fileName }),
+      body: JSON.stringify({ draftId: input.draftId, kind: input.kind, fileName: input.fileName }),
     },
     []
   );

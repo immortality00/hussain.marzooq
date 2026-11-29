@@ -69,7 +69,7 @@ function fileOf(data: unknown): PinataFile {
 const dataOf = (body: unknown) => (body && typeof body === "object" ? (body as { data?: unknown }).data : undefined);
 
 /** A link the browser can upload exactly one file to, for five minutes. */
-export async function createUploadLink(input: { mediaId: string; kind: MintFileKind; fileName: string }) {
+export async function createUploadLink(input: { draftId: string; kind: MintFileKind; fileName: string }) {
   const rules = MINT_FILE_RULES[input.kind];
   const body = await call(`${UPLOADS}/files/sign`, {
     method: "POST",
@@ -81,7 +81,7 @@ export async function createUploadLink(input: { mediaId: string; kind: MintFileK
       max_file_size: rules.maxBytes,
       allow_mime_types: rules.mimeTypes,
       filename: input.fileName,
-      keyvalues: { media: input.mediaId, kind: input.kind },
+      keyvalues: { draft: input.draftId, kind: input.kind },
       cid_version: "v1",
     }),
   });
@@ -107,20 +107,20 @@ export async function getPinataFile(id: string) {
 }
 
 /**
- * Every file pinned for one media item (uploads carry its id as a key value).
+ * Every file pinned for one mint draft (uploads carry its id as a key value).
  * The filter is `keyvalues[…]`: Pinata's reference names it `metadata[…]`, which the API ignores and
  * answers with every file (tested 2026-11-12). Callers delete from this list, so each record's own
  * key value is checked here too: a filter that stops working can never hand back another artwork's files.
  */
-export async function listPinataFilesFor(mediaId: string): Promise<PinataFile[]> {
-  const query = new URLSearchParams({ "keyvalues[media]": mediaId, limit: "100" });
+export async function listPinataFilesFor(draftId: string): Promise<PinataFile[]> {
+  const query = new URLSearchParams({ "keyvalues[draft]": draftId, limit: "100" });
   const data = dataOf(await call(`${API}/files/public?${query}`, { method: "GET" }));
   const files = data && typeof data === "object" ? (data as { files?: unknown }).files : null;
   if (!Array.isArray(files)) return [];
   return files.flatMap((entry) => {
     try {
       const file = fileOf(entry);
-      return file.keyvalues.media === mediaId ? [file] : [];
+      return file.keyvalues.draft === draftId ? [file] : [];
     } catch {
       return [];
     }

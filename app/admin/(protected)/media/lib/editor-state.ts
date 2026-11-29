@@ -1,17 +1,20 @@
 import { useBaseMediaEditorState } from "./useBaseMediaEditorState";
 import { useMediaAppearancesState } from "./useMediaAppearancesState";
 import { useNftEditorState } from "./useNftEditorState";
+import { useNftMintState } from "./useNftMintState";
 import type { MediaCategory, MediaItem } from "./types";
 
 export function useMediaEditorState(initial: MediaItem | null) {
   const base = useBaseMediaEditorState(initial);
   const nft = useNftEditorState(initial);
   const appearanceState = useMediaAppearancesState(initial);
+  const mint = useNftMintState(initial);
 
   function resetFields(keepBanner: boolean, clearBanner?: () => void) {
     base.resetBaseFields();
     nft.resetNftFields();
     appearanceState.resetAppearances();
+    mint.resetMint();
 
     if (!keepBanner && clearBanner) {
       clearBanner();
@@ -39,6 +42,7 @@ export function useMediaEditorState(initial: MediaItem | null) {
     ...base,
     ...nft,
     ...appearanceState,
+    mint,
     setPrimaryCategory,
     loadIntoState,
     resetFields,

@@ -47,7 +47,7 @@ export default function MediaEditorClient({
     },
   });
   const { editor, dirty, busy, busyAction, banner, setBanner, navigationCover } = controller;
-  const { usageDialog, changedDialog, confirmDialog } = controller;
+  const { usageDialog, changedDialog, confirmDialog, identityDialog } = controller;
 
   const nav = useMediaItemNav(initialItem?.id ?? "", view, openItem, (text) => setBanner({ type: "err", text }));
   useEffect(() => {
@@ -103,12 +103,15 @@ export default function MediaEditorClient({
         remove={controller.remove}
         step={step}
         onStep={onStep}
+        item={initialItem}
+        panelDeps={controller.panelDeps}
       />
 
       <MediaUsageDialog dialog={usageDialog} />
       <RecordChangedDialog dialog={changedDialog} />
       <ConfirmDialog dialog={confirmDialog} />
       <ConfirmDialog dialog={discard.dialog} />
+      {identityDialog}
       {navigationCover}
       {back.navigationCover}
     </main>

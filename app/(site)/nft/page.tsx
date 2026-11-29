@@ -6,6 +6,7 @@ import { getPageSections } from "@/lib/server/page-sections";
 import { StickyCta } from "@/components/site/StickyCta";
 import NftCollection from "@/components/nft/NftCollection";
 import { getPublicNfts } from "@/lib/server/public-nfts";
+import { scheduleNftChainSync } from "@/lib/server/nft-sync";
 import { getTagLinks } from "@/lib/server/tag-pages";
 import { getPageSettings } from "@/lib/server/page-settings";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -26,6 +27,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NftPage() {
   const { isActive } = await getPageSettings("nft");
   if (!isActive) redirect("/");
+  // A purchase or a change made straight on the contracts reaches the page within two of its refreshes.
+  scheduleNftChainSync();
 
   const [items, seo, sections, tagLinks] = await Promise.all([
     getPublicNfts(),

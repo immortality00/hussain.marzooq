@@ -1,9 +1,11 @@
-// What the admin sets before an artwork is registered on Tezos, and the files pinned for it.
+// What the admin chooses before an artwork is registered on Tezos, and the files pinned for it.
 // Shared by the editor (as-you-type checks) and the metadata route (the real gate).
 
 export const ROYALTY_DEFAULT_PERCENT = 10;
 export const ROYALTY_MAX_PERCENT = 25;
 export const MUTEZ_PER_TEZ = 1_000_000;
+/** "Free" = the smallest floor and price the collection accepts (it refuses 0: FLOOR_ZERO). */
+export const FREE_MUTEZ = 1;
 const MAX_TEZ = 1_000_000_000;
 
 export const MINT_FILE_KINDS = ["artifact", "display", "thumbnail"] as const;
@@ -36,17 +38,28 @@ export type MintFile = {
 
 export type MintFiles = Record<MintFileKind, MintFile>;
 
+/** The admin's choices for one artwork. */
+export type MintChoices = { royaltyPercent: number; showPeople: boolean; free: boolean; commercial: boolean };
+
+/** What was written into the registration and the metadata (floors from the collection's settings). */
 export type MintFields = {
   floorMutez: number;
   royaltyPercent: number;
   /** Null = commercial rights are never offered for this artwork. Only a single-copy artwork can carry one. */
   commercialFloorMutez: number | null;
   showPeople: boolean;
+  free: boolean;
 };
+
+export type MintEdition = { type: "1/1" } | { type: "limited"; total: number } | { type: "open"; until: string };
 
 export type MintRecord = MintFields & {
   chain: "tezos";
   network: string;
+  edition: MintEdition;
+  /** The token's own name and description: final, whatever the site's title says later. */
+  name: string;
+  description: string;
   files: MintFiles;
   metadataId: string;
   metadataUri: string;
@@ -58,7 +71,7 @@ export type MintRecord = MintFields & {
 export const isMintFileKind = (value: unknown): value is MintFileKind =>
   typeof value === "string" && (MINT_FILE_KINDS as readonly string[]).includes(value);
 
-// A base32 CIDv1, the only form the collection contract accepts in a metadata link.
+// A base32 CIDv1 (raw or dag-pb): every file Pinata pins with cid_version v1.
 const CID_V1 = /^baf[a-z2-7]{50,100}$/;
 export const isCidV1 = (value: unknown): value is string => typeof value === "string" && CID_V1.test(value);
 export const ipfsUri = (cid: string) => `ipfs://${cid}`;
@@ -83,7 +96,8 @@ export function mutezToTez(mutez: number): string {
   return rest ? `${whole}.${rest}` : String(whole);
 }
 
-function royaltyOf(value: unknown): number | null {
+/** 0 to 25, at most two decimals, or null. */
+export function royaltyPercentOf(value: unknown): number | null {
   const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
   if (!/^\d{1,2}(?:\.\d{1,2})?$/.test(text)) return null;
   const percent = Number(text);
@@ -92,33 +106,29 @@ function royaltyOf(value: unknown): number | null {
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** The mint fields as the server stores them, or the reason they are refused. */
-export function mintFieldsForSave(input: unknown, singleCopy: boolean): Result<MintFields> {
+/** The admin's choices as the server stores them, or the reason they are refused. */
+export function mintChoicesForSave(input: unknown, singleCopy: boolean): Result<MintChoices> {
   const source = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
 
-  const floorMutez = tezToMutez(source.floor);
-  if (floorMutez === null) return { ok: false, error: "Floor price: use a number in tez, up to six decimals." };
-  if (floorMutez <= 0) return { ok: false, error: "Floor price must be more than 0." };
-
-  const royaltyPercent = royaltyOf(source.royalty);
+  const royaltyPercent = royaltyPercentOf(source.royalty);
   if (royaltyPercent === null) {
     return { ok: false, error: `Royalty: use a number from 0 to ${ROYALTY_MAX_PERCENT}, up to two decimals.` };
   }
-
-  let commercialFloorMutez: number | null = null;
-  const commercial = typeof source.commercialFloor === "string" ? source.commercialFloor.trim() : source.commercialFloor;
-  if (commercial !== "" && commercial !== null && commercial !== undefined) {
-    if (!singleCopy) return { ok: false, error: "Commercial rights are for single-copy artworks only." };
-    commercialFloorMutez = tezToMutez(commercial);
-    if (commercialFloorMutez === null) {
-      return { ok: false, error: "Commercial rights floor: use a number in tez, up to six decimals." };
-    }
-    if (commercialFloorMutez <= 0) return { ok: false, error: "Commercial rights floor must be more than 0." };
+  for (const key of ["showPeople", "free", "commercial"] as const) {
+    if (typeof source[key] !== "boolean") return { ok: false, error: "Send every mint choice as on or off." };
   }
-
-  if (typeof source.showPeople !== "boolean") return { ok: false, error: "Show people's names: on or off." };
-
-  return { ok: true, value: { floorMutez, royaltyPercent, commercialFloorMutez, showPeople: source.showPeople } };
+  if (source.commercial === true && !singleCopy) {
+    return { ok: false, error: "Commercial rights are for single-copy artworks only." };
+  }
+  return {
+    ok: true,
+    value: {
+      royaltyPercent,
+      showPeople: source.showPeople === true,
+      free: source.free === true,
+      commercial: source.commercial === true,
+    },
+  };
 }
 
 const dimension = (value: unknown) =>

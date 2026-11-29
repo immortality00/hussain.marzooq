@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Appearance, MediaPerson, TagLink } from "./types";
@@ -45,8 +46,8 @@ export function TagChips({ tags }: { tags: TagLink[] }) {
 }
 
 /** Labelled facts — Year, Location, Event — one row each; rows without a value aren't drawn. */
-export function DetailRows({ rows }: { rows: [label: string, value: string | null | undefined][] }) {
-  const shown = rows.filter((row): row is [string, string] => Boolean(row[1]));
+export function DetailRows({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  const shown = rows.filter((row) => row[1] !== null && row[1] !== undefined && row[1] !== "" && row[1] !== false);
   if (!shown.length) return null;
   return (
     <dl className="space-y-2.5 text-sm">

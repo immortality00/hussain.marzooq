@@ -4,7 +4,7 @@ import { MEDIA_EDITOR_PARAMS } from "./lib/media-list-address";
 
 export default function Page() {
   return (
-    <AdminScreen reads={["media", "people", "mediaTags"]} stable={MEDIA_EDITOR_PARAMS}>
+    <AdminScreen reads={["media", "people", "mediaTags", "nft"]} stable={MEDIA_EDITOR_PARAMS}>
       <MediaEditorScreen />
     </AdminScreen>
   );

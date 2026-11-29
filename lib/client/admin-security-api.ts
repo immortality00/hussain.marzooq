@@ -72,3 +72,26 @@ export async function approveSignIn(id: string, choice: number) {
   const json = await securityRequest("POST", url, ["security"], { decision: "approve", choice, response });
   return json?.security ?? null;
 }
+
+/**
+ * Confirms it's you before a guarded action: Face ID / Touch ID when a passkey exists here, else (or if
+ * the passkey isn't used) the password `askPassword` collects. Throws the server's reason ("Wrong password.").
+ */
+export async function confirmIdentity(askPassword: () => Promise<string | null>): Promise<boolean> {
+  const start = (await securityRequest("POST", `${SECURITY_API}/confirm-identity/options`, [])) as
+    | { method?: string; options?: unknown }
+    | null;
+  if (start?.method === "passkey") {
+    const response = await startAuthentication({ optionsJSON: start.options as PublicKeyCredentialRequestOptionsJSON }).catch(
+      () => null
+    );
+    if (response) {
+      await securityRequest("POST", `${SECURITY_API}/confirm-identity`, [], { response });
+      return true;
+    }
+  }
+  const password = await askPassword();
+  if (!password) return false;
+  await securityRequest("POST", `${SECURITY_API}/confirm-identity`, [], { password });
+  return true;
+}

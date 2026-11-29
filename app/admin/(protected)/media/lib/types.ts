@@ -19,6 +19,19 @@ export type CryptoCurrency = "ETH" | "SOL" | "XTZ" | "BTC";
 export type NftEditionType = "1/1" | "limited" | "open";
 export type NftStatus = "available" | "sold" | "coming-soon";
 
+/** A minted artwork's registration on-chain (written by the server once final). */
+export type NftOnchain = {
+  chain: "tezos";
+  network: string;
+  contract: string;
+  tokenId: number;
+  operationHash: string;
+  metadataUri: string;
+  registeredAt: string;
+};
+
+export type NftHistoryRecord = { text: string; uri: string | null; operationHash: string; addedAt: string };
+
 export type NftMeta = {
   price: number | null;
   currency: CryptoCurrency;
@@ -28,6 +41,9 @@ export type NftMeta = {
   openUntil: string | null;
   status: NftStatus;
   marketplaceUrl: string | null;
+  onchain?: NftOnchain;
+  chain?: { state?: string; retired: boolean; minted: number; commercial: boolean; readAt: string };
+  history?: NftHistoryRecord[];
 };
 
 export type MediaType = "image" | "video" | "embed";

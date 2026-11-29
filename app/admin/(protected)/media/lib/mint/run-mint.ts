@@ -1,0 +1,124 @@
+import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
+import { uploadFileToCloudinary } from "@/lib/client/cloudinary-direct-upload";
+import { buildMintMetadata, discardMintDraft, finishMintDraft, newMintDraft } from "@/lib/client/nft-admin-api";
+import { makeRenditions } from "@/lib/client/nft-renditions";
+import { uploadToPinata } from "@/lib/client/pinata-upload";
+import { sendCalls } from "@/lib/client/tezos-wallet";
+import { getCloudinaryMediaFolderForCategory } from "@/lib/cloudinary-folders";
+import { registerCall } from "@/lib/nft/contract-calls";
+import { chainFailure } from "@/lib/nft/contract-errors";
+import { isRegistrableUri } from "@/lib/nft/ipfs-cid";
+import type { MintEdition } from "@/lib/nft/mint-fields";
+import type { SavedMedia } from "../media-store";
+import { BEFORE_WALLET, MINT_STEP_NAME, type MintStep } from "./mint-steps";
+import { waitForRegistration } from "./wait-for-chain";
+
+export type MintRequest = {
+  file: File;
+  /** The item's own fields (title, tags, people, place…), without the file. */
+  media: Record<string, unknown>;
+  edition: MintEdition;
+  choices: { royalty: string; showPeople: boolean; free: boolean; commercial: boolean };
+};
+
+export type MintOutcome =
+  | { ok: true; saved: SavedMedia; tokenId: number }
+  | { ok: false; error: string; registeredDraftId: string | null };
+
+// `whole`: the message is complete and nothing is undone (the registration may be, or is, on the chain).
+class Stop extends Error {
+  constructor(message: string, readonly notSent: boolean, readonly whole = false) {
+    super(message);
+  }
+}
+
+const reason = (error: unknown) => (error instanceof Error && error.message ? error.message : "no reason given");
+
+/**
+ * Pins the files, uploads the site copy, builds the metadata, has the wallet register it, waits until the
+ * chain's registration is final and saves the item. Anything before the registration is undone on failure;
+ * nothing after it ever registers again (a retry only saves).
+ */
+export async function runMint(request: MintRequest, onStep: (step: MintStep) => void): Promise<MintOutcome> {
+  let step = "files" as MintStep;
+  let draftId: string | null = null;
+  let sitePublicId: string | null = null;
+  let built = false;
+  const go = (next: MintStep) => {
+    step = next;
+    onStep(next);
+  };
+
+  try {
+    go("files");
+    const renditions = await makeRenditions(request.file);
+    draftId = await newMintDraft();
+
+    go("ipfs");
+    const artifact = await uploadToPinata({ draftId, kind: "artifact", file: request.file, fileName: request.file.name });
+    const display = await uploadToPinata({ draftId, kind: "display", file: renditions.display.blob, fileName: "display.jpg" });
+    const thumbnail = await uploadToPinata({ draftId, kind: "thumbnail", file: renditions.thumbnail.blob, fileName: "thumbnail.jpg" });
+
+    go("site");
+    const site = await uploadFileToCloudinary(request.file, getCloudinaryMediaFolderForCategory("nft"));
+    sitePublicId = site.publicId;
+
+    go("metadata");
+    const { metadataUri, registration } = await buildMintMetadata({
+      draftId,
+      files: {
+        artifact: { id: artifact.id, ...renditions.original, size: request.file.size },
+        display: { id: display.id, width: renditions.display.width, height: renditions.display.height, size: renditions.display.blob.size },
+        thumbnail: { id: thumbnail.id, width: renditions.thumbnail.width, height: renditions.thumbnail.height, size: renditions.thumbnail.blob.size },
+      },
+      edition: request.edition,
+      choices: request.choices,
+      media: {
+        ...request.media,
+        type: site.resourceType === "video" ? "video" : "image",
+        secureUrl: site.secureUrl,
+        publicId: site.publicId,
+        resourceType: site.resourceType,
+      },
+    });
+    built = true;
+    if (!isRegistrableUri(metadataUri)) throw new Stop("the metadata link isn't one the contract accepts", true);
+
+    go("wallet");
+    const sent = await sendCalls([registerCall(metadataUri, registration)]).catch((error: unknown) => {
+      // A wallet that timed out may still have sent it: only a clear refusal counts as nothing sent.
+      if (/time.?out/i.test(reason(error))) {
+        throw new Stop(
+          "Not finished — the wallet didn't answer in time. If it sent the registration, it will show under Unfinished mints on the Collections page.",
+          false,
+          true
+        );
+      }
+      throw new Stop(chainFailure(error).text, true);
+    });
+
+    go("chain");
+    const check = await waitForRegistration(draftId, sent.hash);
+    if (check.state === "timeout") {
+      throw new Stop("Not final yet — the registration was sent. It will show under Unfinished mints on the Collections page.", false, true);
+    }
+    if (check.state !== "registered" && check.state !== "saved") throw new Stop(("error" in check && check.error) || "refused", false);
+
+    go("saving");
+    const saved = await finishMintDraft(draftId).catch((error: unknown) => {
+      throw new Stop(`Minted, but not saved — ${reason(error).replace(/\.$/, "")}. Save again to finish.`, false, true);
+    });
+    return { ok: true, saved, tokenId: Number(check.tokenId) };
+  } catch (error) {
+    const stop = error instanceof Stop ? error : new Stop(reason(error), true);
+    if (stop.whole) return { ok: false, error: stop.message, registeredDraftId: step === "saving" ? draftId : null };
+    await undo(draftId, built ? null : sitePublicId, BEFORE_WALLET.includes(step) || stop.notSent);
+    return { ok: false, error: `Not minted — ${MINT_STEP_NAME[step]}: ${stop.message.replace(/\.$/, "")}. Nothing was saved.`, registeredDraftId: null };
+  }
+}
+
+// Deletes what a failed mint left: its pinned files (and, once built, its site copy) through the draft.
+async function undo(draftId: string | null, sitePublicId: string | null, notSent: boolean) {
+  if (sitePublicId) cleanupUploadedAsset({ publicId: sitePublicId });
+  if (draftId) await discardMintDraft(draftId, notSent).catch(() => undefined);
+}

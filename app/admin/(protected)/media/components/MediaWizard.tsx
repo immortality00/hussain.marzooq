@@ -13,9 +13,14 @@ import MediaPlacementSection from "./MediaPlacementSection";
 import { MediaWizardActions } from "./MediaWizardActions";
 import { MediaWizardPreview } from "./MediaWizardPreview";
 import { PublishScheduleField } from "./PublishScheduleField";
+import { NftMintFields } from "./nft/NftMintFields";
+import { NftTokenPanel } from "./nft/NftTokenPanel";
+import { NftWhereChoice } from "./nft/NftWhereChoice";
+import type { MediaItem } from "../lib/types";
 
 type Editor = ReturnType<typeof useMediaEditorController>["editor"];
 type BusyAction = ReturnType<typeof useMediaEditorController>["busyAction"];
+type PanelDeps = ReturnType<typeof useMediaEditorController>["panelDeps"];
 
 const STEPS = ["Category", "Media", "Details", "Appearances", "Review"] as const;
 
@@ -30,6 +35,8 @@ export default function MediaWizard({
   remove,
   step,
   onStep,
+  item,
+  panelDeps,
 }: {
   editor: Editor;
   busy: boolean;
@@ -38,7 +45,12 @@ export default function MediaWizard({
   remove: () => void | Promise<void>;
   step: number;
   onStep: (step: number) => void;
+  item: MediaItem | null;
+  panelDeps: PanelDeps;
 }) {
+  const onchain = editor.editingId ? item?.nft?.onchain : undefined;
+  const mintingNew = !editor.editingId && editor.primaryCategory === "nft" && editor.mint.mintingOpen;
+  const siteMint = mintingNew && editor.mint.where === "site";
   const allowEmbed =
     (editor.primaryCategory === "videography" || editor.primaryCategory === "showreel") &&
     !editor.isNft;
@@ -87,8 +99,18 @@ export default function MediaWizard({
           />
         ) : null}
 
-        {step === 1 ? (
+        {step === 1 && onchain && item ? <NftTokenPanel item={item} onchain={onchain} deps={panelDeps} /> : null}
+
+        {step === 1 && !onchain && siteMint ? (
           <div className="space-y-6">
+            <NftWhereChoice value={editor.mint.where} onChange={editor.mint.setWhere} />
+            <NftMintFields editor={editor} />
+          </div>
+        ) : null}
+
+        {step === 1 && !onchain && !siteMint ? (
+          <div className="space-y-6">
+            {mintingNew ? <NftWhereChoice value={editor.mint.where} onChange={editor.mint.setWhere} /> : null}
             <MediaAssetSection
               mode={editor.mode}
               setMode={editor.setMode}
@@ -164,7 +186,7 @@ export default function MediaWizard({
               <WizardSummaryRow label="Visibility" value={editor.isPublic ? "Public" : "Hidden"} />
               <WizardSummaryRow
                 label="Media"
-                value={
+                value={siteMint ? "Made from the original" :
                   editor.mode === "embed"
                     ? editor.embedUrl
                       ? "Embed link"
@@ -176,6 +198,16 @@ export default function MediaWizard({
                       : "None"
                 }
               />
+              {siteMint ? (
+                <>
+                  <WizardSummaryRow label="Minted on" value={`hussain.art · Tezos ${editor.mint.networkLabel}`} />
+                  <WizardSummaryRow label="Original" value={editor.mint.file?.name ?? "None"} />
+                  <WizardSummaryRow
+                    label="Price"
+                    value={editor.mint.free ? "Free" : editor.nftPrice.trim() ? `${editor.nftPrice.trim()} tez` : "Not listed yet"}
+                  />
+                </>
+              ) : null}
               <WizardSummaryRow label="Tags" value={String(editor.selectedTagSlugs.length)} />
               <WizardSummaryRow label="Appearances" value={String(editor.appearances.length)} />
             </dl>
@@ -190,6 +222,7 @@ export default function MediaWizard({
 
       <MediaWizardActions
         editing={Boolean(editor.editingId)}
+        minting={siteMint}
         isFirst={step === 0}
         isLast={isLast}
         busy={busy}
