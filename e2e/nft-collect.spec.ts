@@ -193,11 +193,15 @@ test("a wallet connected earlier: the artworks it holds say so, on the card and 
   const wallet = walletRequests(page);
   await page.addInitScript(() => window.localStorage.setItem("hm.nft.wallet", "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq"));
   await page.route("**/api/nft/holdings", (route) => route.fulfill({ json: { ok: true, owned: { [String(TOKEN_ID)]: 3 } } }));
-  await page.goto("/nft");
-  await expect(page.getByText("You own 3", { exact: true }).first()).toBeVisible();
+  // The artwork's own page renders on request, with the collection behind its window. /nft itself is made at build
+  // time (revalidate 300), from the seeded database — this test's artwork is inserted after the build, so it isn't
+  // there on a production server (CI), only on `next dev`.
   await page.goto(`/nft/${NAME}`);
-  await expect(buyWindow(page).getByText("You own 3 editions")).toBeVisible();
-  await page.goto("/nft");
+  const dialog = buyWindow(page);
+  await expect(dialog.getByText("You own 3 editions")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("You own 3", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Disconnect wallet" }).click();
   await expect(page.getByText("You own 3", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
