@@ -21,6 +21,9 @@ export type MintRequest = {
   choices: { royalty: string; showPeople: boolean; free: boolean; commercial: boolean };
 };
 
+/** A real figure for the step under way: how much of the original has gone up, or where the registration is on the chain. */
+export type MintDetail = { kind: "upload"; percent: number } | { kind: "blocks"; level: number | null; head: number | null };
+
 export type MintOutcome =
   | { ok: true; saved: SavedMedia; tokenId: number }
   | { ok: false; error: string; registeredDraftId: string | null };
@@ -39,7 +42,11 @@ const reason = (error: unknown) => (error instanceof Error && error.message ? er
  * chain's registration is final and saves the item. Anything before the registration is undone on failure;
  * nothing after it ever registers again (a retry only saves).
  */
-export async function runMint(request: MintRequest, onStep: (step: MintStep) => void): Promise<MintOutcome> {
+export async function runMint(
+  request: MintRequest,
+  onStep: (step: MintStep) => void,
+  onDetail?: (detail: MintDetail) => void
+): Promise<MintOutcome> {
   let step = "files" as MintStep;
   let draftId: string | null = null;
   let sitePublicId: string | null = null;
@@ -55,7 +62,13 @@ export async function runMint(request: MintRequest, onStep: (step: MintStep) => 
     draftId = await newMintDraft();
 
     go("ipfs");
-    const artifact = await uploadToPinata({ draftId, kind: "artifact", file: request.file, fileName: request.file.name });
+    const artifact = await uploadToPinata({
+      draftId,
+      kind: "artifact",
+      file: request.file,
+      fileName: request.file.name,
+      onProgress: (sent, total) => onDetail?.({ kind: "upload", percent: Math.min(100, Math.floor((sent / total) * 100)) }),
+    });
     const display = await uploadToPinata({ draftId, kind: "display", file: renditions.display.blob, fileName: "display.jpg" });
     const thumbnail = await uploadToPinata({ draftId, kind: "thumbnail", file: renditions.thumbnail.blob, fileName: "thumbnail.jpg" });
 
@@ -98,7 +111,10 @@ export async function runMint(request: MintRequest, onStep: (step: MintStep) => 
     });
 
     go("chain");
-    const check = await waitForRegistration(draftId, sent.hash);
+    onDetail?.({ kind: "blocks", level: null, head: null });
+    const check = await waitForRegistration(draftId, sent.hash, (pending) =>
+      onDetail?.({ kind: "blocks", level: pending.level ?? null, head: pending.head ?? null })
+    );
     if (check.state === "timeout") {
       throw new Stop("Not final yet — the registration was sent. It will show under Unfinished mints on the Collections page.", false, true);
     }

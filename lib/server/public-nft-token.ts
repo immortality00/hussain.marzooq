@@ -1,9 +1,19 @@
 import type { Document } from "mongodb";
+import type { ResaleSummary } from "@/lib/nft/history";
 import { ipfsGatewayUrl } from "@/lib/nft/ipfs-cid";
 import { licenceNameOf } from "@/lib/nft/licences";
 import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
 import { explorerTokenUrl, explorerUrl, NETWORK_LABEL, objktTokenUrl, type TezosNetwork } from "@/lib/nft/tezos-contracts";
-import { TOKEN_STATUS_LABEL, type TokenStatus } from "@/lib/nft/token-state";
+import {
+  chainFactsOf,
+  priceShown,
+  tokenStatus,
+  TOKEN_STATUS_LABEL,
+  type ChainFacts,
+  type TokenChainState,
+  type TokenStatus,
+} from "@/lib/nft/token-state";
+import { mintingOpen } from "@/lib/server/nft-collection";
 
 // What a collector sees of an artwork minted from this site: its token on the chain, read from what the site
 // stored when the chain confirmed it. Only for artworks registered here; null for any other NFT.
@@ -23,7 +33,28 @@ export type PublicNftToken = {
   free: boolean;
   state: TokenStatus | null;
   history: { text: string; url: string | null }[];
+  /** Buying it on this site is open: on mainnet, or on the test setup — never test tokens on hussain.art. */
+  collectHere: boolean;
+  /** The chain facts the page rendered with: the Buy panel works its state out from them at its own time. */
+  facts: ChainFacts | null;
+  /** When those facts were read. */
+  readAt: string | null;
+  /** The listing's price per copy, exact, while it can be collected at it; null otherwise. */
+  priceMutez: number | null;
+  /** Wallets holding a copy, as last read. */
+  holders: number | null;
+  /** Collectors' resale listings as last read (the cheapest, how many): shown on the card when the artist's own
+   * sale is closed. The NFT window reads them live. */
+  resale: ResaleSummary | null;
 };
+
+function resaleOf(value: unknown): ResaleSummary | null {
+  const { lowestMutez, listings, editions } = record(value);
+  const whole = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  return whole(lowestMutez) && whole(listings) && whole(editions)
+    ? { lowestMutez: lowestMutez as number, listings: listings as number, editions: editions as number }
+    : null;
+}
 
 const STATES = Object.keys(TOKEN_STATUS_LABEL) as TokenStatus[];
 const record = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
@@ -38,8 +69,11 @@ function historyOf(value: unknown): PublicNftToken["history"] {
   });
 }
 
-/** `state` is the token's state worked out from its chain facts as the page renders; without it, the stored one. */
-export function publicNftToken(doc: Document, state?: TokenStatus | null): PublicNftToken | null {
+/**
+ * `live` is the token's chain state as stored, read back for this render (its status is worked out at `now`,
+ * so a listing that starts or ends later turns by itself); without it, the stored status is used.
+ */
+export function publicNftToken(doc: Document, live?: { chain: TokenChainState; now: Date } | null): PublicNftToken | null {
   const nft = record(doc.nft);
   const onchain = record(nft.onchain);
   const chain = record(nft.chain);
@@ -49,6 +83,8 @@ export function publicNftToken(doc: Document, state?: TokenStatus | null): Publi
 
   const network = onchain.network === "mainnet" ? "mainnet" : "shadownet";
   const licenceUrl = ipfsGatewayUrl(mint.licenceUri);
+  const state = live ? tokenStatus(live.chain, live.now) : STATES.includes(chain.state as TokenStatus) ? (chain.state as TokenStatus) : null;
+  const sale = live?.chain.sale ?? null;
   return {
     network: `Tezos · ${NETWORK_LABEL[network as TezosNetwork]}`,
     contract: onchain.contract,
@@ -62,7 +98,13 @@ export function publicNftToken(doc: Document, state?: TokenStatus | null): Publi
     royaltyPercent: typeof mint.royaltyPercent === "number" ? mint.royaltyPercent : null,
     commercialRights: typeof mint.commercialFloorMutez === "number" ? (chain.commercial === true ? "sold" : "offered") : null,
     free: mint.free === true || mint.floorMutez === FREE_MUTEZ,
-    state: state ?? (STATES.includes(chain.state as TokenStatus) ? (chain.state as TokenStatus) : null),
+    state,
     history: historyOf(nft.history),
+    collectHere: mintingOpen(),
+    facts: live ? chainFactsOf(live.chain) : null,
+    readAt: live ? live.chain.readAt : null,
+    priceMutez: sale && state && priceShown(state) ? sale.priceMutez : null,
+    holders: typeof chain.holders === "number" && Number.isSafeInteger(chain.holders) && chain.holders >= 0 ? chain.holders : null,
+    resale: resaleOf(nft.resale),
   };
 }

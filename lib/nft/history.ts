@@ -1,0 +1,217 @@
+import { parseMutez } from "./token-state";
+
+// An artwork's history (Hussain, NFT3c Gate 2: "a history of the transactions .. like objkt is doing .. mint
+// date and by who .. list date and by who .. collecting date and by who with the price"), built from the
+// chain: the calls to his own contracts and the token's movements (TzKT), and what happened on the marketplaces
+// (objkt's indexer). objkt's own history misses purchases made through his contracts, so this one is complete.
+
+/** A call to the sale contract or the collection, as TzKT gives it. */
+export type ChainCall = { hash: string; timestamp: string; sender: string; amount: number; entrypoint: string; value: unknown };
+
+/** A token's move between wallets: a mint has no `from`, a burn no `to`. */
+export type TransferRecord = { timestamp: string; from: string | null; to: string | null; amount: number; hash: string | null };
+
+/** A marketplace event (objkt's indexer): `from` sends the token (the seller), `to` receives it (the buyer). */
+export type MarketEvent = {
+  type: string;
+  priceMutez: number | null;
+  amount: number | null;
+  from: string | null;
+  to: string | null;
+  timestamp: string;
+  hash: string;
+  /** The marketplace's group in objkt's indexer: "objktcom", "teia", "fxhash"… */
+  marketplace: string;
+};
+
+/** A collector's listing of copies they hold, valid now: royalty intact, the copies still in their wallet. */
+export type ResaleListing = { seller: string; priceMutez: number; editions: number; marketplace: string };
+
+export type HistoryEvent =
+  | "created"
+  | "listed"
+  | "price"
+  | "updated"
+  | "paused"
+  | "resumed"
+  | "unlisted"
+  | "rights-offered"
+  | "rights-withdrawn"
+  | "collected"
+  | "rights-bought"
+  | "sent"
+  | "burned"
+  | "retired"
+  | "resale-listed"
+  | "resale-sold"
+  | "resale-cancelled";
+
+export type HistoryRow = {
+  event: HistoryEvent;
+  /** Who did it, or who received it (a collect, a resale). */
+  who: string | null;
+  /** The other side: who a copy was sent to, or who sold it on a marketplace. */
+  other: string | null;
+  priceMutez: number | null;
+  quantity: number | null;
+  commercial: boolean;
+  marketplace: string | null;
+  at: string;
+  hash: string;
+};
+
+const record = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
+const text = (value: unknown) => (typeof value === "string" ? value : null);
+const byTime = (a: { timestamp: string }, b: { timestamp: string }) => Date.parse(a.timestamp) - Date.parse(b.timestamp);
+
+function row(event: HistoryEvent, call: { hash: string; timestamp: string }, fields: Partial<HistoryRow> = {}): HistoryRow {
+  return {
+    event,
+    who: null,
+    other: null,
+    priceMutez: null,
+    quantity: null,
+    commercial: false,
+    marketplace: null,
+    at: call.timestamp,
+    hash: call.hash,
+    ...fields,
+  };
+}
+
+const SALES = new Set(["list_buy", "offer_accept", "offer_floor_accept", "dutch_auction_buy", "english_auction_settle"]);
+
+/** Every row, newest first. */
+export function buildHistory(input: {
+  sale: ChainCall[];
+  collection: ChainCall[];
+  transfers: TransferRecord[];
+  market: MarketEvent[];
+}): HistoryRow[] {
+  const rows: HistoryRow[] = [];
+
+  for (const call of [...input.collection].sort(byTime)) {
+    if (call.entrypoint === "register") rows.push(row("created", call, { who: call.sender }));
+    if (call.entrypoint === "retire") rows.push(row("retired", call, { who: call.sender }));
+  }
+
+  // Walked oldest first, so a new price reads as a change and a listing after a removal as a new listing.
+  let listed: number | null = null;
+  for (const call of [...input.sale].sort(byTime)) {
+    const value = record(call.value);
+    const by = { who: call.sender };
+    switch (call.entrypoint) {
+      case "set_sale": {
+        const price = parseMutez(value.price);
+        rows.push(row(listed === null ? "listed" : price !== listed ? "price" : "updated", call, { ...by, priceMutez: price }));
+        listed = price;
+        break;
+      }
+      case "remove_sale":
+        listed = null;
+        rows.push(row("unlisted", call, by));
+        break;
+      case "set_sale_paused":
+        rows.push(row(value.paused === true ? "paused" : "resumed", call, by));
+        break;
+      case "set_commercial_price":
+        rows.push(row("rights-offered", call, { ...by, priceMutez: parseMutez(value.price) }));
+        break;
+      case "remove_commercial_price":
+        rows.push(row("rights-withdrawn", call, by));
+        break;
+      case "buy":
+        rows.push(
+          row("collected", call, {
+            who: text(value.recipient) ?? call.sender,
+            quantity: parseMutez(value.quantity),
+            priceMutez: call.amount,
+            commercial: value.commercial === true,
+          })
+        );
+        break;
+      case "buy_commercial_rights":
+        rows.push(row("rights-bought", call, { ...by, priceMutez: call.amount }));
+        break;
+    }
+  }
+
+  const marketHashes = new Set(input.market.map((event) => event.hash));
+  for (const move of input.transfers) {
+    // A mint is a purchase (above); a move that is part of a marketplace event is told by that event (below).
+    if (move.from === null || !move.hash || marketHashes.has(move.hash)) continue;
+    rows.push(
+      move.to === null
+        ? row("burned", { hash: move.hash, timestamp: move.timestamp }, { who: move.from, quantity: move.amount })
+        : row("sent", { hash: move.hash, timestamp: move.timestamp }, { who: move.from, other: move.to, quantity: move.amount })
+    );
+  }
+
+  for (const event of input.market) {
+    const where = { marketplace: event.marketplace, priceMutez: event.priceMutez, quantity: event.amount };
+    if (event.type === "list_create") rows.push(row("resale-listed", event, { ...where, who: event.from }));
+    else if (event.type === "list_cancel") rows.push(row("resale-cancelled", event, { ...where, who: event.from, priceMutez: null }));
+    else if (SALES.has(event.type)) rows.push(row("resale-sold", event, { ...where, who: event.to, other: event.from }));
+  }
+
+  return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 100);
+}
+
+const MARKETPLACES: Record<string, string> = {
+  objktcom: "objkt",
+  teia: "Teia",
+  hen: "hic et nunc",
+  fxhash: "fxhash",
+  akaswap: "akaSwap",
+  versum: "Versum",
+  typed: "typed",
+  "8bidou": "8bidou",
+  "8scribo": "8scribo",
+  emprops: "EmProps",
+  dogami: "Dogami",
+};
+
+/** A marketplace's name as people know it. */
+export const marketplaceName = (group: string | null) => (group ? (MARKETPLACES[group] ?? group) : "a marketplace");
+
+const LABELS: Record<HistoryEvent, string> = {
+  created: "Created",
+  listed: "Listed",
+  price: "Price changed",
+  updated: "Listing updated",
+  paused: "Sale paused",
+  resumed: "Sale resumed",
+  unlisted: "Listing removed",
+  "rights-offered": "Commercial rights offered",
+  "rights-withdrawn": "Commercial rights withdrawn",
+  collected: "Collected",
+  "rights-bought": "Commercial rights bought",
+  sent: "Sent",
+  burned: "Burned",
+  retired: "Retired",
+  "resale-listed": "Listed",
+  "resale-sold": "Sold",
+  "resale-cancelled": "Listing cancelled",
+};
+
+/** What happened, in words: "Collected ×2", "Collected with commercial rights", "Sold on objkt". */
+export function historyLabel(entry: HistoryRow): string {
+  const base = LABELS[entry.event];
+  if (entry.event === "collected" && entry.commercial) return "Collected with commercial rights";
+  const many = entry.quantity !== null && entry.quantity > 1 ? ` ×${entry.quantity}` : "";
+  if (entry.event.startsWith("resale-")) return `${base}${many} on ${marketplaceName(entry.marketplace)}`;
+  if (entry.event === "collected" || entry.event === "sent" || entry.event === "burned") return `${base}${many}`;
+  return base;
+}
+
+export type ResaleSummary = { lowestMutez: number; listings: number; editions: number };
+
+/** The cheapest resale price and how much is listed; null when nothing is. */
+export function resaleSummary(listings: ResaleListing[] | undefined): ResaleSummary | null {
+  if (!listings?.length) return null;
+  return {
+    lowestMutez: Math.min(...listings.map((listing) => listing.priceMutez)),
+    listings: listings.length,
+    editions: listings.reduce((sum, listing) => sum + listing.editions, 0),
+  };
+}

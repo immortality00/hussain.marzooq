@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { chainFailure, isContractRefusal } from "@/lib/nft/contract-errors";
+import { chainFailure, isBalanceShort, isContractRefusal } from "@/lib/nft/contract-errors";
 
 describe("chainFailure", () => {
   test("names a contract refusal found anywhere in the error", () => {
@@ -58,6 +58,14 @@ describe("Beacon's errors", () => {
     );
   });
 
+  test("closing Beacon's own window: its bare error response reads as cancelled", () => {
+    // @ecadlabs/beacon-dapp DAppClient.createAbortedError: no name, no message.
+    const closed = { type: "error", id: "", senderId: "", version: "2", errorType: "ABORTED_ERROR" };
+    expect(chainFailure(closed)).toEqual({ cancelled: true, text: "You cancelled it in the wallet." });
+    expect(chainFailure(closed, "collector").cancelled).toBe(true);
+    expect(chainFailure({ type: "error", errorType: "NOT_GRANTED_ERROR" }).text).toBe("The wallet didn't allow it.");
+  });
+
   test("an address with a typo, refused by Taquito before anything is simulated", () => {
     const typo = Object.assign(new Error('[0] Address is not valid: "tz1cmeU9i9W5AmpAjX6ZfdvU1G1MSxxRgLWq"'), { name: "AddressValidationError" });
     expect(chainFailure(typo)).toEqual({ cancelled: false, text: "That address isn't valid: check it for a typo." });
@@ -78,5 +86,41 @@ describe("isContractRefusal", () => {
     expect(isContractRefusal(new Error("Http error response: (500)"))).toBe(false);
     expect(isContractRefusal(beacon("UnknownBeaconError", "UNKNOWN_ERROR", "Unknown."))).toBe(false);
     expect(isContractRefusal(null)).toBe(false);
+  });
+});
+
+describe("a purchase's refusals", () => {
+  const refused = (code: string) => new Error(`{"with":{"string":"${code}"}}`);
+
+  test("each refusal on the buy path has its words", () => {
+    expect(chainFailure(refused("EDITION_FULL")).text).toBe("Sold out.");
+    expect(chainFailure(refused("NOT_STARTED")).text).toBe("This sale hasn't started yet.");
+    expect(chainFailure(refused("SALE_ENDED")).text).toBe("This sale has ended.");
+    expect(chainFailure(refused("MINTING_ENDED")).text).toBe("This edition has closed.");
+    expect(chainFailure(refused("BAD_QUANTITY")).text).toBe("That many copies can't be bought at once.");
+    expect(chainFailure(refused("WRONG_AMOUNT")).text).toBe("The price has just changed.");
+    expect(chainFailure(refused("NOT_HOLDER")).text).toBe("Only the wallet holding this artwork can buy its commercial rights.");
+  });
+
+  test("a collector reads a refusal in a collector's words; the admin keeps the admin's", () => {
+    expect(chainFailure(refused("NO_SALE"), "collector").text).toBe("This artwork isn't on sale right now.");
+    expect(chainFailure(refused("NO_SALE")).text).toBe("This artwork isn't listed.");
+    expect(chainFailure(refused("SALES_PAUSED"), "collector").text).toBe("Sales are paused right now.");
+    expect(chainFailure(refused("NOT_MINTER"), "collector").text).toBe("Sales are closed right now.");
+    // A code with no collector wording reads the same for both.
+    expect(chainFailure(refused("EDITION_FULL"), "collector").text).toBe("Sold out.");
+  });
+
+  test("a wallet that can't pay is named, before the wallet opens", () => {
+    const short = Object.assign(new Error("(temporary) proto.023-PtSeouLo.contract.balance_too_low"), {
+      name: "TezosOperationError",
+      errors: [{ kind: "temporary", id: "proto.023-PtSeouLo.contract.balance_too_low" }],
+    });
+    expect(isBalanceShort(short)).toBe(true);
+    expect(isContractRefusal(short)).toBe(false);
+    expect(chainFailure(short, "collector").text).toBe("This wallet doesn't hold enough tez for it, network cost included.");
+    const storage = Object.assign(new Error("x"), { name: "TezosOperationError", errors: [{ id: "proto.023-PtSeouLo.fees.cannot_pay_storage_fee" }] });
+    expect(isBalanceShort(storage)).toBe(true);
+    expect(isBalanceShort(new Error("balance_too_low"))).toBe(false);
   });
 });

@@ -15,7 +15,7 @@ function mongoUri() {
 // One connection per test worker; Playwright ends the worker process when the run is over.
 let connection: Promise<MongoClient> | undefined;
 
-function e2eDb(): Promise<Db> {
+export function e2eDb(): Promise<Db> {
   connection ??= new MongoClient(mongoUri()).connect().catch((error) => {
     connection = undefined;
     throw error;

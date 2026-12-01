@@ -42,11 +42,11 @@ export function useChainAction({ reload, setFeedback, ask, shownFor }: Options) 
         setFeedback({ type: "err", text: `Not done: the wallet is now ${shortWallet(me)}. Check the steps it can take, then try again.` });
         return false;
       }
-      setFeedback({ type: "info", text: "Waiting for your wallet…" });
+      setFeedback({ type: "info", text: "Waiting for your wallet…", persist: true });
       const sent = await sendCalls(await calls());
-      setFeedback({ type: "info", text: "Waiting for the chain to confirm…" });
+      setFeedback({ type: "info", text: "Waiting for the chain to confirm…", persist: true });
       await sent.confirmed();
-      if (afterConfirmed) setFeedback({ type: "info", text: "Updating the site…" });
+      if (afterConfirmed) setFeedback({ type: "info", text: "Updating the site…", persist: true });
       const followed = afterConfirmed ? await afterConfirmed().then(() => null, (error: unknown) => chainFailure(error).text) : null;
       await reload();
       window.setTimeout(() => void reload(), INDEX_DELAY_MS);

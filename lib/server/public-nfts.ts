@@ -48,7 +48,7 @@ function chainFieldsNow(doc: Document, now: Date) {
   const onchain = nft.onchain && typeof nft.onchain === "object" ? (nft.onchain as Record<string, unknown>) : {};
   const chain = nft.chain && typeof nft.chain === "object" ? (nft.chain as Record<string, unknown>) : {};
   const state = storedChainState(onchain.tokenId, chain.facts, chain.readAt);
-  return state ? nftFieldsFromChain(state, now) : null;
+  return state ? { chain: state, now, ...nftFieldsFromChain(state, now) } : null;
 }
 
 function normalizeStringArray(value: unknown): string[] {
@@ -92,7 +92,7 @@ export async function toPublicNftItems(db: Db, docs: Document[]): Promise<Public
       appearances: sanitizeAppearances(d.appearances),
       mediaUrl: typeof d.secureUrl === "string" ? d.secureUrl : null,
       mediaType: d.type === "video" ? "video" : "image",
-      token: publicNftToken(d, live?.state),
+      token: publicNftToken(d, live),
       href: workPath("nft", workNameOf(d)),
       nft:
         d.nft &&

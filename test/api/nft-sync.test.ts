@@ -12,6 +12,9 @@ const { chain, revalidated } = vi.hoisted(() => ({
     paused: [false] as boolean[],
     bigmaps: new Map<string, unknown>(),
     indexed: [] as boolean[],
+    holders: new Map<string, number>(),
+    // objkt's valid resale listings by token id, or "fail" when objkt doesn't answer.
+    listings: new Map<string, unknown[]>() as Map<string, unknown[]> | "fail",
   },
   revalidated: [] as string[],
 }));
@@ -27,7 +30,16 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async () => ({ paused: chain.paused.length > 1 ? chain.paused.shift() : chain.paused[0] }),
   tzktBigMapValues: async (_contract: string, map: string, keys: string[]) =>
     new Map(keys.flatMap((key) => (chain.bigmaps.has(`${map}:${key}`) ? [[key, chain.bigmaps.get(`${map}:${key}`)]] : []))),
+  tzktTokenHolders: async (_contract: string, ids: string[]) => new Map(ids.map((id) => [id, chain.holders.get(id) ?? 0])),
   tzktOperationIndexed: async () => chain.indexed.shift() ?? true,
+}));
+
+vi.mock("@/lib/server/objkt", () => ({
+  objktActiveListings: async (ids: string[]) => {
+    if (chain.listings === "fail") throw new Error("objkt did not answer: timeout");
+    const listings = chain.listings;
+    return new Map(ids.flatMap((id) => (listings.has(id) ? [[id, listings.get(id)]] : [])));
+  },
 }));
 
 import { syncMintedTokens, waitForIndexed } from "@/lib/server/nft-sync";
@@ -65,6 +77,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   chain.paused = [false];
   chain.indexed = [];
+  chain.holders = new Map();
+  chain.listings = new Map();
   chain.bigmaps = new Map<string, unknown>([
     ["editions:2", EDITION],
     ["editions:3", EDITION],
@@ -97,8 +111,11 @@ const shown = async (title: string) => (await getPublicNfts()).find((item) => it
 
 describe("syncMintedTokens", () => {
   test("keeps each minted artwork's chain facts and fields; an NFT available elsewhere is left alone", async () => {
+    chain.holders = new Map([["2", 3]]);
     expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 2 });
-    expect(nftOf(LISTED)).toMatchObject({ status: "available", price: 5, chain: { state: "available", facts: { salesPaused: false } } });
+    expect(nftOf(LISTED)).toMatchObject({ status: "available", price: 5, chain: { state: "available", holders: 3, facts: { salesPaused: false } } });
+    expect(nftOf(UNLISTED)).toMatchObject({ chain: { holders: 0 } });
+    expect(await shown("Listed")).toMatchObject({ token: { holders: 3, priceMutez: 5_000_000, collectHere: false } });
     expect(nftOf(UNLISTED)).toMatchObject({ status: "coming-soon", price: null, chain: { state: "not-listed" } });
     expect(nftOf(ELSEWHERE)).toEqual(expect.objectContaining({ status: "available", price: 40 }));
     // Nothing changed on-chain: nothing is written.
@@ -119,6 +136,28 @@ describe("syncMintedTokens", () => {
     chain.bigmaps.delete("editions:3");
     expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 1 });
     expect(nftOf(UNLISTED).chain).toBeUndefined();
+  });
+
+  test("collectors' resale listings: the cheapest is kept for the card; objkt not answering keeps what was there", async () => {
+    const seller = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    chain.listings = new Map([
+      [
+        "2",
+        [
+          { seller, priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" },
+          { seller, priceMutez: 7_000_000, editions: 2, marketplace: "objktcom" },
+        ],
+      ],
+    ]);
+    await syncMintedTokens(db);
+    expect(nftOf(LISTED).resale).toEqual({ lowestMutez: 7_000_000, listings: 2, editions: 3 });
+    expect(await shown("Listed")).toMatchObject({ token: { resale: { lowestMutez: 7_000_000, listings: 2 } } });
+    chain.listings = "fail";
+    expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 0 });
+    expect(nftOf(LISTED).resale).toEqual({ lowestMutez: 7_000_000, listings: 2, editions: 3 });
+    chain.listings = new Map();
+    await syncMintedTokens(db);
+    expect(nftOf(LISTED).resale).toBeNull();
   });
 
   test("TzKT not answering fails the sync instead of guessing", async () => {

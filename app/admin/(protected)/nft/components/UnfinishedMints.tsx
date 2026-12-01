@@ -37,12 +37,12 @@ export function UnfinishedMints({ setFeedback, ask }: { setFeedback: (feedback: 
   const finish = (mint: UnfinishedMint) =>
     run(mint, async () => {
       if (mint.state !== "registered") {
-        setFeedback({ type: "info", text: "Checking the chain…" });
+        setFeedback({ type: "info", text: "Checking the chain…", persist: true });
         const check = await confirmMintDraft(mint.id, null);
         if (check.state === "pending") return setFeedback({ type: "info", text: "Not final on the chain yet." });
         if (check.state !== "registered" && check.state !== "saved") return setFeedback({ type: "err", text: check.error ?? "The chain refused it." });
       }
-      setFeedback({ type: "info", text: "Saving…" });
+      setFeedback({ type: "info", text: "Saving…", persist: true });
       const saved = await finishMintDraft(mint.id);
       drop(mint.id);
       setFeedback({ type: "ok", text: `“${saved.item.title}” saved.`, drawn: true });

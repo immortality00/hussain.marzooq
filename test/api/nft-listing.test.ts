@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { ObjectId } from "mongodb";
+import { memory, resetMemoryDb } from "@/test/support/memory-db";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+
+// The NFT page's Buy panel asks this public route for an artwork as the chain holds it now, and — with a
+// purchase's hash — whether TzKT shows that purchase applied. Every fact comes from TzKT, never the browser.
+
+const { chain, limits, revalidated } = vi.hoisted(() => ({
+  chain: {
+    bigmaps: new Map<string, unknown>(),
+    holders: 0,
+    paused: false,
+    group: [] as Record<string, unknown>[],
+    down: false,
+    reads: 0,
+  },
+  limits: new Set<string>(),
+  revalidated: [] as string[],
+}));
+
+vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
+vi.mock("@/lib/server/request-guards", () => ({
+  consumeFixedWindowRateLimit: async ({ bucket }: { bucket: string }) => ({ limited: limits.has(bucket), count: 1, resetAt: "" }),
+}));
+vi.mock("@/lib/server/public-profile-links", () => ({ publicProfileSlugs: async () => new Map() }));
+vi.mock("next/cache", () => ({ revalidatePath: (path: string, type?: string) => revalidated.push(`${path}:${type ?? ""}`) }));
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: vi.fn() }));
+vi.mock("@/lib/server/tzkt", () => {
+  const up = () => {
+    if (chain.down) throw new Error("TzKT did not answer: timeout");
+  };
+  return {
+    tzktStorage: async () => (up(), { paused: chain.paused }),
+    tzktHeadLevel: async () => (up(), 6_166_000),
+    tzktBigMapValue: async (_contract: string, map: string, key: string) => {
+      up();
+      if (map === "editions") chain.reads += 1;
+      return chain.bigmaps.get(`${map}:${key}`) ?? null;
+    },
+    tzktTokenHolders: async (_contract: string, ids: string[]) => (up(), new Map(ids.map((id) => [id, chain.holders]))),
+    tzktGroupTransactions: async () => (up(), chain.group),
+  };
+});
+
+import { POST } from "@/app/api/nft/[id]/listing/route";
+import { forgetListingReads, READ_EVERY_MS } from "@/lib/server/nft-listing";
+
+const NOW = new Date("2026-11-30T12:00:00Z");
+const ARTWORK = new ObjectId();
+const HIDDEN = new ObjectId();
+const ELSEWHERE = new ObjectId();
+const HASH = `oo${"A".repeat(49)}`;
+const EDITION = { cap: "10", floor: "1000000", minted: "2", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
+const SALE = { end: null, price: "2500000", start: "2026-11-30T10:00:00Z", paused: false, max_per_buy: "3" };
+
+const minted = (_id: ObjectId, over: Record<string, unknown> = {}) => ({
+  _id,
+  title: "Edition",
+  categories: ["nft"],
+  isPublic: true,
+  createdAt: new Date("2026-11-29T00:00:00Z"),
+  mint: { royaltyPercent: 10, licenceVersion: "2.0", floorMutez: 1_000_000 },
+  nft: {
+    currency: "XTZ",
+    editionType: "limited",
+    status: "coming-soon",
+    price: null,
+    onchain: { network: "shadownet", contract: TEZOS_CONTRACTS.collection, tokenId: 4, metadataUri: "ipfs://x" },
+  },
+  ...over,
+});
+
+const post = (id: string, body: unknown = {}, headers: Record<string, string> = {}) =>
+  POST(
+    new Request("http://localhost:3200/api/nft/x/listing", {
+      method: "POST",
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      headers: { host: "localhost:3200", "content-type": "application/json", ...headers },
+    }),
+    { params: Promise.resolve({ id }) }
+  );
+
+const stored = () => memory.collections.media.find((doc) => String(doc._id) === String(ARTWORK))!.nft as Record<string, unknown>;
+// As lib/server/tzkt.ts hands them over (TzktTransaction).
+const buy = (status: string, tokenId = "4", entrypoint = "buy") => ({
+  hash: HASH,
+  level: 1,
+  status,
+  sender: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq",
+  target: TEZOS_CONTRACTS.sale,
+  entrypoint,
+  value: entrypoint === "buy" ? { token_id: tokenId, quantity: "1", recipient: "tz1x", commercial: false } : tokenId,
+  errors: status === "applied" ? [] : ["michelson_v1.script_rejected"],
+});
+const internal = (status: string) => ({ ...buy(status), target: TEZOS_CONTRACTS.collection, entrypoint: "mint", value: [] });
+
+beforeEach(() => {
+  vi.stubEnv("NFT_TEST_MINTING", "1");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  forgetListingReads();
+  Object.assign(chain, { holders: 0, paused: false, group: [], down: false, reads: 0 });
+  chain.bigmaps = new Map<string, unknown>([
+    ["editions:4", EDITION],
+    ["sales:4", SALE],
+  ]);
+  limits.clear();
+  revalidated.length = 0;
+  resetMemoryDb({
+    media: [
+      minted(ARTWORK),
+      minted(HIDDEN, { isPublic: false }),
+      { _id: ELSEWHERE, title: "Muse", categories: ["nft"], isPublic: true, nft: { currency: "XTZ", editionType: "1/1", status: "available", price: 40 } },
+    ],
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe("refusals before anything is read", () => {
+  test("another site, a malformed id, body or hash", async () => {
+    expect((await post(String(ARTWORK), {}, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await post("not-an-id")).status).toBe(400);
+    expect((await post(String(ARTWORK), "not json")).status).toBe(400);
+    expect((await post(String(ARTWORK), [1, 2])).status).toBe(400);
+    expect((await post(String(ARTWORK), { hash: "op123" })).status).toBe(400);
+    expect((await post(String(ARTWORK), { hash: 42 })).status).toBe(400);
+    expect((await post(String(ARTWORK), { hash: "A".repeat(5_000) })).status).toBe(400);
+    expect(chain.reads).toBe(0);
+  });
+
+  test("nothing is sold where minting isn't open (hussain.art while the contracts are on a test network)", async () => {
+    vi.stubEnv("NFT_TEST_MINTING", "");
+    const res = await post(String(ARTWORK));
+    expect(res.status).toBe(404);
+    expect(chain.reads).toBe(0);
+  });
+
+  test("only a public NFT minted here: hidden, unknown and NFTs sold elsewhere are not found", async () => {
+    for (const id of [HIDDEN, ELSEWHERE, new ObjectId()]) {
+      expect((await post(String(id))).status).toBe(404);
+    }
+    expect(chain.reads).toBe(0);
+  });
+
+  test("limited per visitor and for the whole site", async () => {
+    limits.add("nft-listing");
+    expect((await post(String(ARTWORK))).status).toBe(429);
+    limits.clear();
+    limits.add("nft-listing-site");
+    expect((await post(String(ARTWORK))).status).toBe(429);
+    expect(chain.reads).toBe(0);
+  });
+});
+
+describe("the artwork as the chain holds it now", () => {
+  test("keeps the fresh facts, refreshes the NFT pages, and answers the public item", async () => {
+    chain.holders = 2;
+    const body = await (await post(String(ARTWORK))).json();
+    expect(body).toMatchObject({
+      ok: true,
+      state: "read",
+      item: {
+        nft: { status: "available", price: 2.5, editionsTotal: 10, editionsRemaining: 8 },
+        token: { tokenId: 4, collectHere: true, priceMutez: 2_500_000, holders: 2, facts: { sale: { maxPerBuy: 3 } } },
+      },
+    });
+    expect(stored()).toMatchObject({ status: "available", chain: { minted: 2, holders: 2 } });
+    expect(revalidated).toEqual(["/(site)/nft:layout"]);
+  });
+
+  test("read again within 10 s: the stored facts answer, TzKT isn't asked", async () => {
+    await post(String(ARTWORK));
+    expect(chain.reads).toBe(1);
+    chain.bigmaps.set("sales:4", { ...SALE, price: "3000000" });
+    expect((await (await post(String(ARTWORK))).json()).item.token.priceMutez).toBe(2_500_000);
+    expect(chain.reads).toBe(1);
+    vi.setSystemTime(new Date(NOW.getTime() + READ_EVERY_MS + 1));
+    expect((await (await post(String(ARTWORK))).json()).item.token.priceMutez).toBe(3_000_000);
+    expect(chain.reads).toBe(2);
+  });
+
+  test("nothing changed on-chain: nothing written, no page refreshed", async () => {
+    await post(String(ARTWORK));
+    revalidated.length = 0;
+    vi.setSystemTime(new Date(NOW.getTime() + READ_EVERY_MS + 1));
+    await post(String(ARTWORK));
+    expect(revalidated).toEqual([]);
+  });
+
+  test("TzKT down: a plain 502, nothing stored", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    chain.down = true;
+    const res = await post(String(ARTWORK));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ ok: false, error: "The chain can't be read right now. Try again shortly." });
+    expect(stored().chain).toBeUndefined();
+  });
+});
+
+describe("a purchase's confirmation", () => {
+  test("not indexed yet: pending, and the token isn't re-read", async () => {
+    // The latest block comes with it, for the buyer's progress view.
+    expect(await (await post(String(ARTWORK), { hash: HASH })).json()).toEqual({ ok: true, state: "pending", head: 6_166_000 });
+    expect(chain.reads).toBe(0);
+  });
+
+  test("anything in the group not applied: failed — the group is all-or-nothing", async () => {
+    chain.group = [buy("backtracked"), internal("failed")];
+    expect(await (await post(String(ARTWORK), { hash: HASH })).json()).toEqual({ ok: true, state: "failed" });
+  });
+
+  test("an operation that bought something else isn't this artwork's purchase", async () => {
+    chain.group = [buy("applied", "9")];
+    expect(await (await post(String(ARTWORK), { hash: HASH })).json()).toEqual({ ok: true, state: "unrelated" });
+  });
+
+  test("applied: the token is re-read at once, even right after another read", async () => {
+    await post(String(ARTWORK));
+    chain.bigmaps.set("editions:4", { ...EDITION, minted: "3" });
+    chain.group = [buy("applied"), internal("applied")];
+    const body = await (await post(String(ARTWORK), { hash: HASH })).json();
+    expect(body).toMatchObject({ ok: true, state: "confirmed", item: { nft: { editionsRemaining: 7 }, token: { facts: { edition: { minted: 3 } } } } });
+    expect(chain.reads).toBe(2);
+    expect(stored()).toMatchObject({ chain: { minted: 3 } });
+  });
+
+  test("a holder's commercial rights are confirmed the same way", async () => {
+    chain.group = [buy("applied", "4", "buy_commercial_rights")];
+    expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe("confirmed");
+  });
+});

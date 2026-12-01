@@ -72,7 +72,7 @@ export function useMediaEditorController({
   }
 
   const identity = useConfirmIdentity();
-  const mintSave = useMintSave({
+  const { mintSave, progress: mintProgress } = useMintSave({
     editor,
     setBanner,
     keepSaved,
@@ -280,6 +280,7 @@ export function useMediaEditorController({
     usageDialog: usage.dialog,
     changedDialog: changed.dialog,
     confirmDialog: confirmation.dialog,
+    mintProgress,
     identityDialog: identity.dialog,
     minting,
     panelDeps: { setBanner, keepSaved, ask: confirmation.ask, confirmIdentity: identity.check },

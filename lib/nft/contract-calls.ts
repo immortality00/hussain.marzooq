@@ -2,11 +2,11 @@ import { textToHex } from "./ipfs-cid";
 import type { Listing, Registration } from "./registration";
 import { TEZOS_CONTRACTS } from "./tezos-contracts";
 
-// Every contract call the admin makes, as plain data: which contract, which entrypoint, which arguments
-// (in Taquito's object form: bytes as hex, mutez and nat as strings, options as value or null).
-// The wallet code turns a list of them into one approval.
+// Every contract call the site makes, as plain data: which contract, which entrypoint, which arguments
+// (in Taquito's object form: bytes as hex, mutez and nat as strings, options as value or null), and the
+// tez it carries, in mutez. The wallet code turns a list of them into one approval.
 
-export type ContractCall = { contract: string; entrypoint: string; args: unknown };
+export type ContractCall = { contract: string; entrypoint: string; args: unknown; amountMutez?: number };
 
 const { collection, sale, payout } = TEZOS_CONTRACTS;
 const all = [collection, sale, payout];
@@ -64,6 +64,24 @@ export const historyCall = (tokenId: number, text: string, uri: string | null): 
 export const retireCall = (tokenId: number): ContractCall => ({ contract: collection, entrypoint: "retire", args: String(tokenId) });
 
 export const pauseAllCall = (paused: boolean): ContractCall => ({ contract: sale, entrypoint: "set_paused", args: paused });
+
+export type BuyInput = { tokenId: number; quantity: number; recipient: string; commercial: boolean; amountMutez: number };
+
+/** A purchase: `quantity` copies for `recipient`, with the commercial rights when `commercial` (one copy only). */
+export const buyCall = ({ tokenId, quantity, recipient, commercial, amountMutez }: BuyInput): ContractCall => ({
+  contract: sale,
+  entrypoint: "buy",
+  args: { token_id: String(tokenId), quantity: String(quantity), recipient, commercial },
+  amountMutez,
+});
+
+/** The commercial rights of a 1/1, bought by the wallet holding it (the collection refuses anyone else). */
+export const buyRightsCall = (tokenId: number, amountMutez: number): ContractCall => ({
+  contract: sale,
+  entrypoint: "buy_commercial_rights",
+  args: String(tokenId),
+  amountMutez,
+});
 
 export type WalletRole = "admin" | "guardian";
 export type VoteAction = "propose" | "cancel" | "accept";

@@ -1,15 +1,16 @@
 import type { OpKind as OpKinds, TezosToolkit, TransferParams, WalletContract } from "@taquito/taquito";
 import type { BeaconWallet, DAppClientOptions } from "@taquito/beacon-wallet";
 import type { ContractCall } from "@/lib/nft/contract-calls";
-import { isContractRefusal } from "@/lib/nft/contract-errors";
-import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { isBalanceShort, isContractRefusal } from "@/lib/nft/contract-errors";
+import { TEZOS_CONTRACTS, WALLETCONNECT_RELAY } from "@/lib/nft/tezos-contracts";
 
-// The admin's Tezos wallet, through Taquito's Beacon wallet (pinned exactly, @ecadlabs/beacon-* inside).
-// Loaded only when an NFT screen needs it, never on public pages. Every call is signed in the wallet;
-// this code never holds a key. Ending a session is wallet.disconnect(), never clearActiveAccount()
-// (Tezos Agora advisory, 2026-03-02). Checked against Taquito's dApp Best Practices Checklist (25.1.3,
-// 2026-11-24): one wallet per session, the account followed before any permission is asked, Taquito's
-// cached account cleared on every switch, contracts read once, estimates before sending, `applied` checked.
+// The Tezos wallet — the admin's on NFT screens, a collector's once they press Buy — through Taquito's
+// Beacon wallet (pinned exactly, @ecadlabs/beacon-* inside). Loaded only when one of those needs it, never
+// with a page. Every call is signed in the wallet; this code never holds a key. Ending a session is
+// wallet.disconnect(), never clearActiveAccount() (Tezos Agora advisory, 2026-03-02). Checked against
+// Taquito's dApp Best Practices Checklist (25.1.3, 2026-11-24): one wallet per session, the account followed
+// before any permission is asked, Taquito's cached account cleared on every switch, contracts read once,
+// estimates before sending, `applied` checked.
 
 type Session = {
   tezos: TezosToolkit;
@@ -47,6 +48,7 @@ function load(): Promise<Session> {
     ]);
     // Phones pair Kukai Mobile and the Kukai QR code through WalletConnect, which needs the site's own
     // Reown project id (Reown's terms; a shared fallback id is rate-limited). Without one, those two can't pair.
+    // Its relay is the one the security header allows (WALLET_HOSTS).
     const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID;
     const wallet = new BeaconWallet({
       name: "Hussain.Art",
@@ -55,7 +57,7 @@ function load(): Promise<Session> {
       enableMetrics: false,
       featuredWallets: ["kukai", "temple", "umami"],
       colorMode: (document.documentElement.classList.contains("dark") ? "dark" : "light") as NonNullable<Options["colorMode"]>,
-      ...(projectId ? { walletConnectOptions: { projectId } } : {}),
+      ...(projectId ? { walletConnectOptions: { projectId, relayUrl: WALLETCONNECT_RELAY } } : {}),
     });
     const tezos = new TezosToolkit(TEZOS_CONTRACTS.rpcUrl);
     tezos.setWalletProvider(wallet);
@@ -104,20 +106,22 @@ export type SentOperation = { hash: string; confirmed: () => Promise<void> };
 
 /**
  * Asks the contracts first, through the node's simulation, as the connected account: a refusal comes back
- * with the contract's own code (SAME_WALLET, BELOW_FLOOR…) and stops here, before the wallet opens —
- * Kukai answers a refused operation with Beacon's bare UNKNOWN_ERROR, which names nothing. Anything else
- * that stops the simulation is left to the wallet's own check, so this never blocks a call that could pass.
+ * with the contract's own code (SAME_WALLET, BELOW_FLOOR, EDITION_FULL…) and stops here, before the wallet
+ * opens — Kukai answers a refused operation with Beacon's bare UNKNOWN_ERROR, which names nothing. So does a
+ * wallet that can't pay (the tez sent, the fee, the storage). Anything else that stops the simulation (a node
+ * out of reach) is left to the wallet's own check, so this never blocks a call that could pass.
  */
 async function askContractsFirst({ tezos, opKind }: Session, transfers: TransferParams[]) {
   try {
-    // Taquito keeps the first account it saw: read it again, the wallet may have switched accounts.
-    await tezos.wallet.pkh({ forceRefetch: true });
-    await tezos.wallet.pk({ forceRefetch: true });
     await tezos.estimate.batch(transfers.map((transfer) => ({ kind: opKind.TRANSACTION, ...transfer })));
   } catch (error) {
-    if (isContractRefusal(error)) throw error;
+    if (isContractRefusal(error) || isBalanceShort(error)) throw error;
   }
 }
+
+/** The tez a call carries, in Taquito's terms (mutez, so the amount is exact). */
+const sendOptions = (call: ContractCall) =>
+  call.amountMutez ? { amount: call.amountMutez, mutez: true } : undefined;
 
 function contractAt(contracts: Session["contracts"], tezos: TezosToolkit, address: string): Promise<WalletContract> {
   let contract = contracts.get(address);
@@ -131,21 +135,30 @@ function contractAt(contracts: Session["contracts"], tezos: TezosToolkit, addres
   return contract;
 }
 
-/** Sends calls as one approval (a batch when there are several) and returns once the wallet has sent it. */
-export async function sendCalls(calls: ContractCall[]): Promise<SentOperation> {
-  if (calls.length === 0) throw new Error("Nothing to send.");
+/**
+ * Sends calls as one approval (a batch when there are several) and returns once the wallet has sent it.
+ * Given a function, the calls are built for the account that will sign them, read at this moment (a
+ * purchase names its buyer as the recipient: a switch in the wallet can't send the copy elsewhere).
+ */
+export async function sendCalls(calls: ContractCall[] | ((sender: string) => ContractCall[])): Promise<SentOperation> {
+  if (Array.isArray(calls) && calls.length === 0) throw new Error("Nothing to send.");
   const current = await load();
   const { tezos, contracts } = current;
+  // Taquito keeps the first account it saw: read it again, the wallet may have switched accounts.
+  const sender = await tezos.wallet.pkh({ forceRefetch: true });
+  await tezos.wallet.pk({ forceRefetch: true });
+  const list = typeof calls === "function" ? calls(sender) : calls;
+  if (list.length === 0) throw new Error("Nothing to send.");
   const methods = [];
-  for (const call of calls) {
+  for (const call of list) {
     const contract = await contractAt(contracts, tezos, call.contract);
     const method = contract.methodsObject[call.entrypoint];
     if (!method) throw new Error(`The contract has no ${call.entrypoint}.`);
-    methods.push(method(call.args));
+    methods.push({ method: method(call.args), options: sendOptions(call) });
   }
-  await askContractsFirst(current, methods.map((method) => method.toTransferParams()));
+  await askContractsFirst(current, methods.map(({ method, options }) => method.toTransferParams(options)));
   const batch = tezos.wallet.batch();
-  for (const method of methods) batch.withContractCall(method);
+  for (const { method, options } of methods) batch.withContractCall(method, options);
   const op = await batch.send();
   return {
     hash: op.opHash,

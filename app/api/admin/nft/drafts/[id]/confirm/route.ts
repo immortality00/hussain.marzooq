@@ -31,7 +31,9 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
     if (result.state === "registered" || result.state === "saved") {
       return noStoreJson({ ok: true, state: result.state, tokenId: result.draft.onchain?.tokenId ?? null });
     }
-    if (result.state === "pending") return noStoreJson({ ok: true, state: "pending" });
+    if (result.state === "pending") {
+      return noStoreJson({ ok: true, state: "pending", level: result.level ?? null, head: result.head ?? null });
+    }
     return noStoreJson({ ok: false, state: result.state, error: result.error }, { status: 409 });
   } catch (error) {
     return upstreamError(error);

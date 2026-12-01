@@ -12,6 +12,7 @@ import {
 } from "./lib";
 import { NftPrice } from "./NftPrice";
 import { NftStatusBadge } from "./NftStatusBadge";
+import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { expandOriginOf, rememberOrigin } from "@/lib/client/expand-origin";
 import { NFT_POPUP_IMAGE_SIZES, preloadPopupImage } from "@/lib/client/preload-popup-image";
 
@@ -35,7 +36,7 @@ export default function NftCard({
   const shownStatus = displayStatus(item);
   const inquiryHref = buildInquiryHref(item);
   const action = nftAction(item);
-  const canBuy = action.kind === "buy";
+  const canBuy = action.kind === "buy" || action.kind === "collect";
 
   return (
     <article id={`nft-${item.id}`} data-cursor-expand className="hm-nft-card group h-[26rem]">
@@ -74,6 +75,11 @@ export default function NftCard({
           <div className="absolute left-4 top-4">
             <NftStatusBadge status={shownStatus} />
           </div>
+          {item.token ? (
+            <div className="absolute right-4 top-4">
+              <NftOwnedOnArtwork item={item} />
+            </div>
+          ) : null}
 
           {shownStatus === "sold" ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -123,7 +129,7 @@ export default function NftCard({
           </dl>
 
           <div className="mt-auto grid grid-cols-2 gap-3 pt-6">
-            {canBuy ? (
+            {action.kind === "buy" ? (
               <a
                 href={action.href}
                 target="_blank"
@@ -134,6 +140,9 @@ export default function NftCard({
               >
                 Buy
               </a>
+            ) : action.kind === "collect" ? (
+              // Bought in its window: the press reaches the card, which opens it.
+              <span className={buttonClasses("solid", "w-full justify-center", true)}>{action.free ? "Collect" : "Buy"}</span>
             ) : null}
             <Link
               href={inquiryHref}

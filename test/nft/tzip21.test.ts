@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { LICENCE_NAME } from "@/lib/nft/licences";
+import { ARTIST_STATEMENT, LICENCE_NAME } from "@/lib/nft/licences";
 import type { MintFields, MintFiles } from "@/lib/nft/mint-fields";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { buildTzip21, royaltyShare, tzip21Problems, type ArtworkDetails } from "@/lib/nft/tzip21";
@@ -49,7 +49,7 @@ describe("buildTzip21", () => {
     const metadata = build();
     expect(metadata).toMatchObject({
       name: "Dune",
-      description: "Sand at dusk.",
+      description: `${ARTIST_STATEMENT} Sand at dusk.`,
       artifactUri: `ipfs://${CID.artifact}`,
       displayUri: `ipfs://${CID.display}`,
       thumbnailUri: `ipfs://${CID.thumbnail}`,
@@ -101,10 +101,21 @@ describe("buildTzip21", () => {
     expect(attribute(build({ artwork: { edition: { type: "open", until: "2026-12-01T00:00:00" } } }), "Edition")).toBe("Open edition");
   });
 
-  test("empty details are left out", () => {
+  test("empty details are left out; the statement stays", () => {
     const metadata = build({ artwork: { description: "", year: null, location: "", event: "" } });
-    expect(metadata).not.toHaveProperty("description");
+    expect(metadata.description).toBe(ARTIST_STATEMENT);
     expect((metadata.attributes as { name: string }[]).map((entry) => entry.name)).toEqual(["Edition", "Licence"]);
+  });
+
+  test("the statement comes first: the description is the file's first field and opens with it", () => {
+    const metadata = build();
+    expect(Object.keys(metadata)[0]).toBe("description");
+    expect(JSON.stringify(metadata).startsWith(`{"description":${JSON.stringify(ARTIST_STATEMENT).slice(0, -1)}`)).toBe(true);
+    expect(ARTIST_STATEMENT.startsWith("Every work is a decision — light, movement")).toBe(true);
+    // One paragraph: nothing a JSON reader would see as "\n".
+    expect(ARTIST_STATEMENT).toContain("carried by its collector. To collect the Artwork is to hold that record");
+    expect(String(metadata.description)).not.toMatch(/\n/);
+    expect(JSON.stringify(metadata)).not.toContain("\\n");
   });
 });
 

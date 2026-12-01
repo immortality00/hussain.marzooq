@@ -12,6 +12,9 @@ export type AdminActionFeedbackState = {
   text: string;
   /** The drawn tick (MO2), for a change the chain has confirmed. */
   drawn?: boolean;
+  /** Stays until something replaces it: a step a wallet or the chain is still working on, which can take longer
+   * than a message's usual few seconds (NFT3c Gate 2 — a mint's steps vanished halfway through). */
+  persist?: boolean;
 } | null;
 
 const feedbackClasses: Record<AdminActionFeedbackType, string> = {
@@ -47,7 +50,7 @@ export function AdminActionFeedback({
   const type = feedback?.type;
 
   useEffect(() => {
-    if (!feedback || !type) return;
+    if (!feedback || !type || feedback.persist) return;
     const timer = setTimeout(() => setDismissed(feedback), dismissAfterMs[type]);
     return () => clearTimeout(timer);
   }, [feedback, type]);

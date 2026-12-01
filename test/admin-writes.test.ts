@@ -8,6 +8,8 @@ const READ_ONLY_POSTS = [
   "lib/client/pinata-upload.ts",
   "lib/client/admin-store/write.ts",
   "hooks/useFormToken.ts",
+  // The NFT page's own calls (a collector's, never the admin's): the chain re-read for one artwork.
+  "lib/client/nft-public-api.ts",
 ];
 
 function callAt(source: string, start: number) {

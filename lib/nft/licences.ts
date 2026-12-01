@@ -25,6 +25,14 @@ const PREAMBLE = [
   "To collect the Artwork is to hold that record, to witness the efforts, the struggles, the years of training and failing, the evolution and the soul of the creator.",
 ];
 
+/**
+ * Hussain's statement, word for word: it opens the licence, the contracts' description (the contracts repo,
+ * tezos/deploy/metadata.py) and every token's metadata description (Hussain, NFT3c: "the statement comes first
+ * before anything .. so for those who read metadata .. they see it directly"). One paragraph, no line break: a
+ * metadata file is JSON, where a break reads as "\n" (Hussain at Gate 2: "this need fixing").
+ */
+export const ARTIST_STATEMENT = PREAMBLE.join(" ");
+
 const CLAUSES: [string, string][] = [
   [
     "Words used here",

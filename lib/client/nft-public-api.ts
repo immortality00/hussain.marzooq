@@ -1,0 +1,89 @@
+import type { HistoryRow, ResaleListing } from "@/lib/nft/history";
+import type { PublicNftItem } from "@/lib/server/public-nfts";
+
+// The NFT page's calls to the site: an artwork as the chain holds it now, and a purchase's confirmation.
+
+export type ListingReply =
+  | { state: "read" | "confirmed"; item: PublicNftItem }
+  /** Not on the chain yet; `head` is the latest block, for the progress view. */
+  | { state: "pending"; head?: number | null }
+  | { state: "failed" | "unrelated" };
+
+const TIMEOUT_MS = 20_000;
+
+/** The artwork fresh from the chain; with `hash`, whether that purchase of it is on the chain yet. */
+export async function readListing(id: string, hash?: string): Promise<ListingReply> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/nft/${encodeURIComponent(id)}/listing`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(hash ? { hash } : {}),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error(navigator.onLine === false ? "No connection." : "The site didn't answer. Try again.");
+  }
+  const body = (await response.json().catch(() => null)) as { ok?: boolean; error?: unknown } & Partial<ListingReply> | null;
+  if (!response.ok || !body?.ok) {
+    throw new Error(typeof body?.error === "string" ? body.error : "The site couldn't read the artwork. Try again.");
+  }
+  return body as ListingReply;
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export type PurchaseFollow = { state: "confirmed"; item: PublicNftItem } | { state: "failed" } | { state: "unrelated" } | { state: "timeout" };
+
+/**
+ * Asks until TzKT shows the purchase applied (or refused), every 3 s for up to 3 minutes; each look in
+ * between reports the latest block (`onPending`). A failed look (TzKT slow, a dropped request) is just another
+ * look later.
+ */
+export async function followPurchase(
+  id: string,
+  hash: string,
+  { everyMs = 3_000, giveUpMs = 180_000, onPending }: { everyMs?: number; giveUpMs?: number; onPending?: (head: number | null) => void } = {}
+): Promise<PurchaseFollow> {
+  const deadline = Date.now() + giveUpMs;
+  while (Date.now() < deadline) {
+    const reply = await readListing(id, hash).catch(() => null);
+    if (reply?.state === "confirmed") return { state: "confirmed", item: reply.item };
+    if (reply?.state === "failed" || reply?.state === "unrelated") return { state: reply.state };
+    if (reply?.state === "pending") onPending?.(reply.head ?? null);
+    await pause(everyMs);
+  }
+  return { state: "timeout" };
+}
+
+async function post<T>(path: string, body: Record<string, unknown>, fallback: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error(navigator.onLine === false ? "No connection." : "The site didn't answer. Try again.");
+  }
+  const reply = (await response.json().catch(() => null)) as ({ ok?: boolean; error?: unknown } & T) | null;
+  if (!response.ok || !reply?.ok) throw new Error(typeof reply?.error === "string" ? reply.error : fallback);
+  return reply;
+}
+
+export type ArtworkActivityReply = { history: HistoryRow[]; resale: ResaleListing[] };
+
+/** An artwork's history and its collectors' resale listings (NftHistory, FromCollectors). */
+export function readActivity(id: string): Promise<ArtworkActivityReply> {
+  return post<ArtworkActivityReply>(`/api/nft/${encodeURIComponent(id)}/activity`, {}, "The history couldn't be read. Try again.");
+}
+
+/** How many copies of each artwork minted here a wallet holds, by token id. */
+export async function readHoldings(wallet: string): Promise<Record<string, number>> {
+  const reply = await post<{ owned: Record<string, number> }>("/api/nft/holdings", { wallet }, "The wallet's artworks couldn't be read.");
+  return reply.owned ?? {};
+}

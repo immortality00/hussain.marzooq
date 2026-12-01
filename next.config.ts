@@ -22,11 +22,19 @@ const isDev = process.env.NODE_ENV !== "production";
  *   iframes from toEmbedUrl (showreel embed, lightbox) — need frame-src.
  * - Instagram post embeds: www.instagram.com iframes on the dancing page
  *   (admin-picked post/reel URLs via toInstagramEmbedUrl) — need frame-src.
- * - GoatCounter Analytics: count.js from gc.zgo.at (script-src) sending a
- *   cookieless pageview beacon to {code}.goatcounter.com/count (img-src pixel
- *   + connect-src sendBeacon fallback). Public pages only, loaded by
- *   SiteAnalytics when NEXT_PUBLIC_GOATCOUNTER_CODE is set. The /admin/analytics
- *   dashboard reads GoatCounter's API server-side, so it is not a CSP surface.
+ * - GoatCounter Analytics: the pinned count.v5.js from gc.zgo.at (script-src; its
+ *   integrity hash makes the browser refuse any other file) sending a cookieless
+ *   pageview beacon to {code}.goatcounter.com/count (img-src pixel + connect-src
+ *   sendBeacon fallback). Public pages only, loaded by SiteAnalytics when
+ *   NEXT_PUBLIC_GOATCOUNTER_CODE is set. The /admin/analytics dashboard reads
+ *   GoatCounter's API server-side, so it is not a CSP surface.
+ * - The Tezos wallet (minting in the admin, buying on the NFT page): the Tezos node
+ *   (TEZOS_CONTRACTS.rpcUrl), Beacon's relay servers (beacon-node-1…8.octez.io) and,
+ *   for phone wallets, WalletConnect's relay, verify service and event service
+ *   (connect-src), plus its verify frame (frame-src). They are places a page may
+ *   connect to, never sources of script. Every page carries them: a browser keeps
+ *   the policy of the page a visit started on, and the site's in-app navigation
+ *   never reloads it.
  * - Fonts are self-hosted (geist via next/font) — no external font origin.
  *
  * `script-src` keeps 'unsafe-inline': Next's App Router injects inline hydration
@@ -85,20 +93,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // One policy for every page, the admin's included (lib/content-security.ts says why).
         source: "/:path*",
-        headers: securityHeaders,
-      },
-      {
-        // Every path but the admin's.
-        source: "/:path((?!admin(?:/|$)).*)",
-        headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy({ isDev, admin: false }) }],
+        headers: [...securityHeaders, { key: "Content-Security-Policy", value: contentSecurityPolicy({ isDev }) }],
       },
       {
         source: "/admin/:path*",
-        headers: [
-          { key: "X-Robots-Tag", value: "noindex, nofollow" },
-          { key: "Content-Security-Policy", value: contentSecurityPolicy({ isDev, admin: true }) },
-        ],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
         // Private client galleries must never be indexed.

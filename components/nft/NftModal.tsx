@@ -6,9 +6,11 @@ import Link from "next/link";
 import { ModalPortal } from "@/components/shared/ModalPortal";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
-import { displayStatus, editionLabel, nftAction } from "./lib";
+import { buildInquiryHref, displayStatus, editionLabel, nftAction } from "./lib";
 import { NftDetails } from "./NftDetails";
+import { PurchasePanel } from "./collect/PurchasePanel";
 import { NftStatusBadge } from "./NftStatusBadge";
+import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { useArtworkCorner } from "./useArtworkCorner";
 import { Button, buttonClasses } from "@/components/shared/Button";
 import { NFT_POPUP_IMAGE_SIZES } from "@/lib/client/preload-popup-image";
@@ -115,6 +117,11 @@ export default function NftModal({
                 <div className="absolute top-[calc(var(--art-top,0px)_+_1rem)] left-[calc(var(--art-left,0px)_+_1rem)]">
                   <NftStatusBadge status={shownStatus} withSold />
                 </div>
+                {item.token ? (
+                  <div className="absolute top-[calc(var(--art-top,0px)_+_1rem)] right-[calc(var(--art-right,0px)_+_1rem)]">
+                    <NftOwnedOnArtwork item={item} long />
+                  </div>
+                ) : null}
               </div>
             </div>
             {nav ? <PopupStepButtons nav={nav} onStep={step} /> : null}
@@ -127,7 +134,10 @@ export default function NftModal({
               </div>
 
               <div className="border-t bg-background p-4">
-                {action.kind === "buy" ? (
+                {item.token?.collectHere ? (
+                  // Keyed by artwork: moving to the next one starts its own panel.
+                  <PurchasePanel key={item.id} item={item} inquiryHref={buildInquiryHref(item)} />
+                ) : action.kind === "buy" ? (
                   <a
                     href={action.href}
                     target="_blank"
@@ -137,7 +147,7 @@ export default function NftModal({
                     Buy
                   </a>
                 ) : (
-                  <Link href={action.href} className={buttonClasses("solid", "w-full justify-center")}>
+                  <Link href={buildInquiryHref(item)} className={buttonClasses("solid", "w-full justify-center")}>
                     Inquire
                   </Link>
                 )}

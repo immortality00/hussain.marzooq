@@ -10,7 +10,8 @@ import { tzktStorage, type TzktTransaction } from "./tzkt";
 export const OPERATION_HASH = /^o[1-9A-HJ-NP-Za-km-z]{50}$/;
 
 export type ConfirmResult =
-  | { state: "pending" }
+  /** Not final yet; once it has landed, its block and the chain's latest (for the progress view). */
+  | { state: "pending"; level?: number; head?: number }
   | { state: "failed"; error: string }
   | { state: "mismatch"; error: string }
   | { state: "registered"; draft: NftDraftDoc }
@@ -45,7 +46,8 @@ export async function confirmDraft(db: Db, draft: NftDraftDoc, operationHash: st
   }
 
   const check = await findRegistration(draft.mint!.metadataUri);
-  if (check.state === "none" || check.state === "waiting") return { state: "pending" };
+  if (check.state === "none") return { state: "pending" };
+  if (check.state === "waiting") return { state: "pending", level: check.level, head: check.head };
   if (check.state === "failed") {
     return { state: "failed", error: `The chain refused the registration${check.errors.length ? ` (${check.errors.join(", ")})` : ""}.` };
   }

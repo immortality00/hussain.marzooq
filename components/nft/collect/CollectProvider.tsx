@@ -1,0 +1,99 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { connectNewWallet } from "@/hooks/useTezosWallet";
+import { forgetCollector, readCollector, rememberCollector, subscribeCollector } from "@/lib/client/collector-wallet";
+import { readHoldings } from "@/lib/client/nft-public-api";
+import { disconnectWallet } from "@/lib/client/tezos-wallet";
+import { chainFailure } from "@/lib/nft/contract-errors";
+import type { PublicNftItem } from "@/lib/server/public-nfts";
+import { inFlight, usePurchaseStore, type PurchaseStore } from "./usePurchase";
+
+/** The connected collector, as the NFT page knows them: a public address and what it holds of this collection. */
+export type Collector = {
+  address: string | null;
+  /** Copies the wallet holds, by token id; null until read. */
+  owned: Record<string, number> | null;
+  connecting: boolean;
+  /** Why the last connect failed (a cancel says nothing). */
+  error: string | null;
+  connect: () => Promise<void>;
+  disconnect: () => Promise<void>;
+};
+
+export type Collect = { purchase: PurchaseStore; collector: Collector };
+
+const CollectContext = createContext<Collect | null>(null);
+
+const noAddress = () => null;
+
+/**
+ * The NFT page's purchases and its connected collector, shared by the cards, the window and the search bar.
+ * No wallet code loads until Connect wallet or Buy is pressed: the address kept from an earlier visit is enough
+ * to ask the chain (through the site) which artworks that wallet holds.
+ */
+export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicNftItem) => void; children: ReactNode }) {
+  const address = useSyncExternalStore(subscribeCollector, readCollector, noAddress);
+  const [held, setHeld] = useState<{ address: string; owned: Record<string, number> } | null>(null);
+  const [reads, setReads] = useState(0);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!address) return;
+    let live = true;
+    readHoldings(address)
+      .then((owned) => live && setHeld({ address, owned }))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [address, reads]);
+
+  // A confirmed purchase: read the wallet's copies again, so its label appears (or its count rolls) at once.
+  const purchase = usePurchaseStore(onFresh, () => setReads((count) => count + 1));
+
+  async function connect() {
+    setConnecting(true);
+    setError(null);
+    try {
+      rememberCollector(await connectNewWallet());
+      setReads((count) => count + 1);
+    } catch (failure) {
+      const reason = chainFailure(failure, "collector");
+      if (!reason.cancelled) setError(`Not connected: ${reason.text}`);
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function disconnect() {
+    forgetCollector();
+    setHeld(null);
+    setError(null);
+    await disconnectWallet().catch(() => undefined);
+  }
+
+  const collector: Collector = {
+    address,
+    owned: held && held.address === address ? held.owned : null,
+    connecting,
+    error,
+    connect,
+    disconnect,
+  };
+  return <CollectContext.Provider value={{ purchase, collector }}>{children}</CollectContext.Provider>;
+}
+
+/** The page's purchases and collector; null outside the NFT page (a card shown elsewhere has neither). */
+export const useCollect = () => useContext(CollectContext);
+
+/** How the connected wallet stands with this artwork: copies held, and whether a purchase of it is going through. */
+export function useOwnership(item: PublicNftItem) {
+  const collect = useCollect();
+  const tokenId = item.token?.tokenId;
+  const owned = tokenId === undefined ? 0 : (collect?.collector.owned?.[String(tokenId)] ?? 0);
+  const collecting = Boolean(collect && inFlight(collect.purchase.phaseOf(item.id)) && collect.purchase.current?.id === item.id);
+  const single = item.token?.facts?.edition?.cap === 1 || item.nft.editionType === "1/1";
+  return { owned, collecting, single };
+}

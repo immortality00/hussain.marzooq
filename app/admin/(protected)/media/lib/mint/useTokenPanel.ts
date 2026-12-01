@@ -60,8 +60,8 @@ export function useTokenPanel({ mediaId, setBanner, keepSaved }: PanelDeps) {
         setBanner(wallet.error ? { type: "err", text: wallet.error } : null);
         return false;
       }
-      setBanner({ type: "info", text: "Waiting for your wallet…" });
-      const result = await runTokenAction(mediaId, calls, () => setBanner({ type: "info", text: "Waiting for the chain to confirm…" }));
+      setBanner({ type: "info", text: "Waiting for your wallet…", persist: true });
+      const result = await runTokenAction(mediaId, calls, () => setBanner({ type: "info", text: "Waiting for the chain to confirm…", persist: true }));
       if (!result.ok) {
         setBanner(result.cancelled ? null : { type: "err", text: `Not done: ${result.error}` });
         return false;

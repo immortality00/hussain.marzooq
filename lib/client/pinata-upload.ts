@@ -16,11 +16,34 @@ async function reasonOf(response: Response, fallback: string) {
   return `${fallback} (${response.status})`;
 }
 
+/** A POST that reports how much of the body has gone (fetch can't): for the original, which can be 100 MB. */
+function postWithProgress(url: string, form: FormData, onProgress: (sent: number, total: number) => void): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", url);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded, event.total);
+    };
+    request.onload = () =>
+      resolve(
+        new Response(request.responseText, {
+          status: request.status,
+          headers: { "Content-Type": request.getResponseHeader("Content-Type") ?? "application/json" },
+        })
+      );
+    request.onerror = () => reject(new Error("The upload to Pinata failed."));
+    request.onabort = () => reject(new Error("The upload was stopped."));
+    request.send(form);
+  });
+}
+
 export async function uploadToPinata(input: {
   draftId: string;
   kind: MintFileKind;
   file: Blob;
   fileName: string;
+  /** Called as the file goes up (bytes sent, bytes in all). */
+  onProgress?: (sent: number, total: number) => void;
 }): Promise<{ id: string }> {
   const rules = MINT_FILE_RULES[input.kind];
   if (input.file.size > rules.maxBytes) {
@@ -43,7 +66,9 @@ export async function uploadToPinata(input: {
   const form = new FormData();
   form.append("network", "public");
   form.append("file", input.file, input.fileName);
-  const uploaded = await fetch(url, { method: "POST", body: form });
+  const uploaded = input.onProgress
+    ? await postWithProgress(url, form, input.onProgress)
+    : await fetch(url, { method: "POST", body: form });
   if (!uploaded.ok) throw new Error(await reasonOf(uploaded, "Pinata refused the file"));
 
   const body = (await uploaded.json().catch(() => null)) as { data?: { id?: unknown } } | null;

@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { useConfirmDiscard } from "@/components/admin/choice-dialog/useDiscardChanges";
 import { MediaUsageDialog } from "@/components/admin/media-usage/MediaUsageDialog";
 import { RecordChangedDialog } from "@/components/admin/record-changed/RecordChangedDialog";
+import { MintProgressWindow } from "./components/nft/MintProgressWindow";
 import { useBackToList } from "@/hooks/useBackToList";
 import { returnToRow } from "@/lib/client/list-return";
 import MediaWizard from "./components/MediaWizard";
@@ -110,6 +111,7 @@ export default function MediaEditorClient({
       <MediaUsageDialog dialog={usageDialog} />
       <RecordChangedDialog dialog={changedDialog} />
       <ConfirmDialog dialog={confirmDialog} />
+      <MintProgressWindow progress={controller.mintProgress} />
       <ConfirmDialog dialog={discard.dialog} />
       {identityDialog}
       {navigationCover}

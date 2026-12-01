@@ -34,7 +34,40 @@ const WORDS: Record<string, string> = {
   NOT_YOUR_KEY: "That key doesn't belong to this wallet.",
   SALES_PAUSED: "All sales are paused.",
   SALE_PAUSED: "This listing is paused.",
+  // A purchase (sale.buy, sale.buy_commercial_rights and the collection's mint behind them).
+  NOT_STARTED: "This sale hasn't started yet.",
+  SALE_ENDED: "This sale has ended.",
+  MINTING_ENDED: "This edition has closed.",
+  EDITION_FULL: "Sold out.",
+  BAD_QUANTITY: "That many copies can't be bought at once.",
+  WRONG_AMOUNT: "The price has just changed.",
+  BAD_RECIPIENT: "This wallet can't receive the artwork.",
+  ZERO_AMOUNT: "At least one copy is needed.",
+  NOT_HOLDER: "Only the wallet holding this artwork can buy its commercial rights.",
+  NO_MINT_ENTRYPOINT: "The sale can't reach the collection.",
+  NO_RIGHTS_ENTRYPOINT: "The sale can't reach the collection.",
+  NO_PAYOUT: "The collection can't reach the payout contract.",
 };
+
+// What a collector reads instead, where the admin's words name an admin's task.
+const COLLECTOR_WORDS: Record<string, string> = {
+  NO_SALE: "This artwork isn't on sale right now.",
+  SALES_PAUSED: "Sales are paused right now.",
+  SALE_PAUSED: "This sale is paused.",
+  RETIRED: "This artwork is no longer available.",
+  UNKNOWN_TOKEN: "This artwork isn't on the chain.",
+  NO_COMMERCIAL_PRICE: "Its commercial rights aren't on sale right now.",
+  HAS_COMMERCIAL_RIGHTS: "Its commercial rights are already sold.",
+  NOT_MINTER: "Sales are closed right now.",
+  NO_EDITION_VIEW: "The sale can't read the collection right now.",
+  NO_MINT_ENTRYPOINT: "Sales are closed right now.",
+  NO_RIGHTS_ENTRYPOINT: "Sales are closed right now.",
+  NO_PAYOUT: "Sales are closed right now.",
+};
+
+// The node refusing the operation because the wallet can't pay for it (the tez sent, the fee or the storage).
+const BALANCE_SHORT = /balance_too_low|subtraction_underflow|empty_implicit_contract|cannot_pay_storage_fee/;
+const BALANCE_WORDS = "This wallet doesn't hold enough tez for it, network cost included.";
 
 // Beacon's own refusals (@ecadlabs/beacon-core: a plain object, not an Error, whose message reads
 // "[TYPE]:words"). UNKNOWN_ERROR is what Kukai sends when the contract refuses in its simulation:
@@ -82,12 +115,23 @@ function textOf(error: unknown): { head: string; all: string } {
 
 export type ChainFailure = { cancelled: boolean; text: string };
 
+/** Who reads it: the admin, or a collector on the NFT page (some refusals read differently there). */
+export type FailureAudience = "admin" | "collector";
+
 /** Why a wallet operation failed, in words; `cancelled` when you said no in the wallet. */
-export function chainFailure(error: unknown): ChainFailure {
+export function chainFailure(error: unknown, audience: FailureAudience = "admin"): ChainFailure {
   const { head, all } = textOf(error);
   for (const [code, words] of Object.entries(WORDS)) {
-    if (new RegExp(`\\b${code}\\b`).test(all)) return { cancelled: false, text: words };
+    if (new RegExp(`\\b${code}\\b`).test(all)) {
+      return { cancelled: false, text: (audience === "collector" && COLLECTOR_WORDS[code]) || words };
+    }
   }
+  if (BALANCE_SHORT.test(all)) return { cancelled: false, text: BALANCE_WORDS };
+  // Beacon's own error response, a bare message ({ type: "error", errorType }): what it rejects with when its
+  // window is closed (ABORTED_ERROR), carrying no words of its own.
+  const errorType = record(error)?.errorType;
+  if (errorType === "ABORTED_ERROR") return { cancelled: true, text: "You cancelled it in the wallet." };
+  if (typeof errorType === "string" && BEACON_WORDS[errorType]) return { cancelled: false, text: BEACON_WORDS[errorType] };
   if (BAD_ADDRESS.test(head)) return { cancelled: false, text: "That address isn't valid: check it for a typo." };
   // Only the error's own words: an entrypoint named in its data (cancel_admin) is not a refusal.
   if (CANCELLED.test(head)) return { cancelled: true, text: "You cancelled it in the wallet." };
@@ -105,7 +149,16 @@ export function chainFailure(error: unknown): ChainFailure {
  * reached, a balance too low for the fee) is left to the wallet's own check.
  */
 export function isContractRefusal(error: unknown): boolean {
+  return operationErrorIds(error).some((id) => id.endsWith("script_rejected"));
+}
+
+/** The node's simulation says the wallet can't pay: stop before the wallet opens, as for a contract refusal. */
+export function isBalanceShort(error: unknown): boolean {
+  return operationErrorIds(error).some((id) => BALANCE_SHORT.test(id));
+}
+
+function operationErrorIds(error: unknown): string[] {
   const source = record(error);
-  if (!source || source.name !== "TezosOperationError" || !Array.isArray(source.errors)) return false;
-  return source.errors.some((entry) => typeof record(entry)?.id === "string" && String(record(entry)?.id).endsWith("script_rejected"));
+  if (!source || source.name !== "TezosOperationError" || !Array.isArray(source.errors)) return [];
+  return source.errors.map((entry) => record(entry)?.id).filter((id): id is string => typeof id === "string");
 }

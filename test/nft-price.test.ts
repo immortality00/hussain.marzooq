@@ -52,6 +52,16 @@ describe("NftPrice", () => {
   it("says Price on request when there is no price", () => {
     expect(renderToStaticMarkup(createElement(NftPrice, { item: nft("XTZ", null) }))).toBe("Price on request");
   });
+
+  it("an artwork minted here shows the chain's price, exact; Free only at a free artwork's 1 mutez; — when not on sale", () => {
+    const minted = (priceMutez: number | null, free = false) =>
+      renderToStaticMarkup(createElement(NftPrice, { item: { ...nft("XTZ", 99), token: { free, priceMutez } } as unknown as PublicNftItem }));
+    expect(minted(2_500_000)).toMatch(/^<span[^>]*>2\.5 <svg[^>]*aria-label="XTZ"/);
+    expect(minted(1, true)).toBe("Free");
+    // A free artwork listed at a price shows that price: the total a buyer sends.
+    expect(minted(5_000_000, true)).toMatch(/^<span[^>]*>5 <svg/);
+    expect(minted(null)).toBe("—");
+  });
 });
 
 describe("buildInquiryContext", () => {
@@ -68,9 +78,10 @@ describe("buildInquiryContext", () => {
 
   it("names the status in words, a paused listing included, and a free artwork as Free", () => {
     expect(buildInquiryContext(nft("XTZ", 4))).toContain("Status: Available");
-    const minted = { ...nft("XTZ", 0.000001), token: { free: true, state: "available" } } as unknown as PublicNftItem;
+    const minted = { ...nft("XTZ", 0.000001), token: { free: true, state: "available", priceMutez: 1, facts: null } } as unknown as PublicNftItem;
     expect(buildInquiryContext(minted)).toContain("Price: Free");
-    const paused = { ...nft("XTZ", null), token: { free: false, state: "paused" } } as unknown as PublicNftItem;
+    const paused = { ...nft("XTZ", null), token: { free: false, state: "paused", priceMutez: null, facts: null } } as unknown as PublicNftItem;
     expect(buildInquiryContext(paused)).toContain("Status: Paused");
+    expect(buildInquiryContext(paused)).toContain("Price: Not on sale");
   });
 });

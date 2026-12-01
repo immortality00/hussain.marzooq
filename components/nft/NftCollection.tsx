@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
 import { useModalNavbarLock } from "@/components/media/useModalNavbarLock";
@@ -12,6 +12,8 @@ import NftFilters, { type StatusFilter } from "./NftFilters";
 import NftModal from "./NftModal";
 import { NoResults } from "@/components/shared/NoResults";
 import { displayStatus, statusGroup } from "./lib";
+import { CollectProvider } from "./collect/CollectProvider";
+import { newerItem } from "./collect/terms";
 import { useDebouncedSearch } from "@/hooks/useDebouncedSearch";
 import { useEntryMemory } from "@/hooks/useEntryMemory";
 
@@ -42,11 +44,17 @@ export default function NftCollection({
     [remember, search.text, statusFilter],
   );
 
+  // An artwork read fresh from the chain (before or after a purchase) replaces the page's copy, until a newer
+  // copy of the page has newer facts.
+  const [fresh, setFresh] = useState<Record<string, PublicNftItem>>({});
+  const keepFresh = useCallback((item: PublicNftItem) => setFresh((all) => ({ ...all, [item.id]: item })), []);
+  const current = useMemo(() => items.map((item) => (fresh[item.id] ? newerItem(item, fresh[item.id]) : item)), [items, fresh]);
+
   const query = search.query;
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    return items.filter((item) => {
+    return current.filter((item) => {
       const matchesQuery = q
         ? `${item.title} ${item.description ?? ""} ${item.tags.join(" ")} ${item.people.map((person) => person.name).join(" ")}`
             .toLowerCase()
@@ -58,45 +66,49 @@ export default function NftCollection({
 
       return matchesQuery && matchesStatus;
     });
-  }, [items, query, statusFilter]);
+  }, [current, query, statusFilter]);
   const popup = usePopupSequence(filtered, { preload: preloadNftPopup, openAt: openWork, page });
 
   useModalNavbarLock(Boolean(popup.active));
 
   return (
-    <div className="mt-10 space-y-6">
-      <NftFilters
-        query={search.text}
-        setQuery={search.setText}
-        clearQuery={search.clear}
-        statusFilter={statusFilter}
-        setStatusFilter={setStatusFilter}
-      />
-
-      {filtered.length === 0 ? (
-        <NoResults>No NFT items match these filters.</NoResults>
-      ) : (
-        <section className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((item, index) => (
-            <NftCard
-              key={item.id}
-              item={item}
-              onOpen={popup.open}
-              loadImageEagerly={index < EAGER_GRID_IMAGE_COUNT}
-            />
-          ))}
-        </section>
-      )}
-
-      {popup.active ? (
-        <NftModal
-          item={popup.active}
-          nav={popup.nav}
-          onClose={popup.close}
-          closeRequest={popup.closeRequest}
-          tagLinks={tagLinks}
+    // The page's purchases and its connected collector: shared by the cards, the window and the search bar.
+    <CollectProvider onFresh={keepFresh}>
+      <div className="mt-10 space-y-6">
+        <NftFilters
+          query={search.text}
+          setQuery={search.setText}
+          clearQuery={search.clear}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          wallet={current.some((item) => item.token?.collectHere)}
         />
-      ) : null}
-    </div>
+
+        {filtered.length === 0 ? (
+          <NoResults>No NFT items match these filters.</NoResults>
+        ) : (
+          <section className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((item, index) => (
+              <NftCard
+                key={item.id}
+                item={item}
+                onOpen={popup.open}
+                loadImageEagerly={index < EAGER_GRID_IMAGE_COUNT}
+              />
+            ))}
+          </section>
+        )}
+
+        {popup.active ? (
+          <NftModal
+            item={popup.active}
+            nav={popup.nav}
+            onClose={popup.close}
+            closeRequest={popup.closeRequest}
+            tagLinks={tagLinks}
+          />
+        ) : null}
+      </div>
+    </CollectProvider>
   );
 }

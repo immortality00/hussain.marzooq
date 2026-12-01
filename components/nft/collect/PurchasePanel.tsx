@@ -1,0 +1,173 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/shared/Button";
+import { ChainProgress, type ProgressStep } from "@/components/shared/chain-progress/ChainProgress";
+import { useNow } from "@/hooks/useNow";
+import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
+import type { LinePool } from "@/lib/nft/progress-lines";
+import { lineTotalMutez, statusRefusal } from "@/lib/nft/purchase";
+import { shortWallet } from "@/lib/nft/tezos-contracts";
+import type { PublicNftItem } from "@/lib/server/public-nfts";
+import { useCollect } from "./CollectProvider";
+import { Countdown } from "./Countdown";
+import { PurchaseStatus } from "./PurchaseStatus";
+import { QuantityStepper } from "./QuantityStepper";
+import { TezPrice } from "./TezPrice";
+import { itemTerms } from "./terms";
+import type { BuyStep, PurchasePhase } from "./usePurchase";
+
+const WIDE = "w-full justify-center disabled:opacity-60";
+
+const BUY_STEPS: ProgressStep[] = [
+  { key: "check", label: "the sale" },
+  { key: "wallet", label: "your wallet" },
+  { key: "chain", label: "the chain" },
+];
+const BUY_TEXT: Record<BuyStep, string> = {
+  check: "Checking the sale…",
+  wallet: "Waiting for your wallet…",
+  chain: "Waiting for the chain to confirm…",
+};
+const BUY_LINES: Record<BuyStep, LinePool> = { check: "check", wallet: "wallet", chain: "deliver" };
+
+/** A purchase while it runs: it stays until the chain answers, then the panel says how it went. */
+function BuyProgress({ phase }: { phase: Extract<PurchasePhase, { kind: "busy" }> }) {
+  return (
+    <ChainProgress
+      steps={BUY_STEPS}
+      current={phase.step}
+      text={BUY_TEXT[phase.step]}
+      pool={BUY_LINES[phase.step]}
+      seed={phase.seed}
+      blocks={phase.step === "chain" ? { level: null, head: phase.head, needed: 0 } : null}
+    />
+  );
+}
+
+/**
+ * The NFT window's footer for an artwork minted and sold here: its price, copies and commercial rights as the
+ * chain offers them now (worked out at this second, so a sale that starts or ends while it's open turns by
+ * itself), Buy — Collect for a free artwork — and Inquire. Buying is one wallet approval for the exact total;
+ * the purchase belongs to the page (CollectProvider), so closing the window never loses it.
+ */
+export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inquiryHref: string }) {
+  const now = useNow();
+  const collect = useCollect();
+  const [quantity, setQuantity] = useState(1);
+  const [withRights, setWithRights] = useState(false);
+  const terms = now === null ? null : itemTerms(item, now);
+  if (!terms || !collect) return null;
+
+  const { purchase } = collect;
+  const phase = purchase.phaseOf(item.id);
+  if (phase.kind === "busy") return <BuyProgress phase={phase} />;
+
+  const elsewhere = purchase.busyElsewhere(item.id);
+  const canBuy = terms.status === "available" && terms.priceMutez !== null && terms.maxQuantity > 0;
+  const count = Math.min(Math.max(1, quantity), Math.max(1, terms.maxQuantity));
+  const rights = withRights && terms.commercialPriceMutez !== null;
+  const line = { tokenId: terms.tokenId, quantity: rights ? 1 : count, commercial: rights };
+  const total = lineTotalMutez(line, terms);
+  const free = terms.priceMutez !== null && terms.priceMutez <= FREE_MUTEZ;
+  const holderRights = canBuy ? null : terms.rightsPriceMutez;
+  const reason = canBuy || holderRights !== null ? null : statusRefusal(terms.status);
+
+  return (
+    <div className="space-y-3">
+      {canBuy && terms.priceMutez !== null ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-lg font-semibold">
+              <TezPrice mutez={terms.priceMutez} />
+              {count > 1 ? <span className="font-normal text-muted-foreground"> × {count}</span> : null}
+            </div>
+            {terms.maxQuantity > 1 ? (
+              <QuantityStepper value={count} max={terms.maxQuantity} disabled={elsewhere} onChange={setQuantity} />
+            ) : null}
+          </div>
+          {terms.commercialPriceMutez !== null ? (
+            <label className="flex items-center gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-foreground"
+                checked={withRights}
+                disabled={elsewhere}
+                onChange={(event) => setWithRights(event.target.checked)}
+              />
+              <span>
+                With commercial rights · +<TezPrice mutez={terms.commercialPriceMutez} />
+              </span>
+            </label>
+          ) : null}
+          {total !== null && (count > 1 || rights) ? (
+            <div className="flex items-baseline justify-between text-sm text-muted-foreground">
+              <span>Total</span>
+              <span className="font-semibold text-foreground">
+                <TezPrice mutez={total} free={free && !rights} />
+              </span>
+            </div>
+          ) : null}
+          <Countdown to={terms.end} prefix="Ends in" className="block text-xs text-muted-foreground" />
+        </div>
+      ) : holderRights !== null ? (
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="text-muted-foreground">Commercial rights, for its holder</span>
+          <span className="font-semibold">
+            <TezPrice mutez={holderRights} />
+          </span>
+        </div>
+      ) : reason ? (
+        <p className="text-sm text-muted-foreground">
+          {reason}{" "}
+          <Countdown to={terms.status === "scheduled" ? terms.start : null} prefix="Starts in" />
+        </p>
+      ) : null}
+
+      {elsewhere ? <p className="text-sm text-muted-foreground">Another purchase is going through.</p> : null}
+      <PurchaseStatus phase={phase} objktUrl={item.token?.objktUrl ?? null} />
+
+      {phase.kind === "choose-wallet" ? (
+        <div className="grid gap-2">
+          <Button variant="solid" className={WIDE} onClick={() => void purchase.continueWith(false)}>
+            {free && !rights ? "Collect" : "Buy"} with {shortWallet(phase.address)}
+          </Button>
+          <Button className={WIDE} onClick={() => void purchase.continueWith(true)}>
+            Use another wallet
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {canBuy ? (
+            <Button variant="solid" className={WIDE} disabled={elsewhere} onClick={() => void purchase.start(item, { kind: "copy", line }, terms)}>
+              {free && !rights ? "Collect" : "Buy"}
+            </Button>
+          ) : holderRights !== null ? (
+            <Button variant="solid" className={WIDE} disabled={elsewhere} onClick={() => void purchase.start(item, { kind: "rights" }, terms)}>
+              Buy the rights
+            </Button>
+          ) : null}
+          <Button href={inquiryHref} className={`${WIDE}${canBuy || holderRights !== null ? "" : " col-span-2"}`}>
+            Inquire
+          </Button>
+        </div>
+      )}
+
+      {purchase.wallet && phase.kind !== "choose-wallet" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            Wallet <span className="font-mono">{shortWallet(purchase.wallet)}</span>
+          </span>
+          <button
+            type="button"
+            className="hm-press hm-press-quick underline underline-offset-4 hover:text-foreground disabled:opacity-60"
+            disabled={elsewhere}
+            onClick={() => void purchase.switchWallet(item.id)}
+          >
+            Use another wallet
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

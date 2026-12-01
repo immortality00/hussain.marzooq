@@ -1,15 +1,18 @@
 import { after } from "next/server";
 import type { Db, Document } from "mongodb";
+import { resaleSummary } from "@/lib/nft/history";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { chainFactsOf, nftFieldsFromChain, parseChainEdition, parseChainSale, parseMutez, type TokenChainState } from "@/lib/nft/token-state";
 import { getDb } from "./db";
+import { objktActiveListings } from "./objkt";
 import { isBuildPhase } from "./public-read";
-import { tzktBigMapValues, tzktOperationIndexed, tzktStorage } from "./tzkt";
+import { tzktBigMapValues, tzktOperationIndexed, tzktStorage, tzktTokenHolders } from "./tzkt";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
-// and that listing's pause, all sales paused, copies minted, retired) and pages work out what to show from them
-// when they render. They change on-chain three ways: the admin's own actions (each re-reads its token), pausing
-// or resuming all sales (re-reads every token, then refreshes the NFT page), and anything done outside the site,
+// and that listing's pause, all sales paused, copies minted, retired, owners) and pages work out what to show
+// from them when they render. They change on-chain four ways: the admin's own actions (each re-reads its token),
+// pausing or resuming all sales (re-reads every token, then refreshes the NFT page), a purchase on the NFT page
+// (its token is re-read once TzKT shows it: lib/server/nft-listing.ts), and anything done outside the site,
 // such as a purchase made straight on the contract (re-read in the background, at most every 5 minutes).
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,6 +31,7 @@ export function chainUpdate(state: TokenChainState, now: Date) {
       retired: state.edition?.retired ?? false,
       minted: state.edition?.minted ?? 0,
       commercial: state.edition?.commercial ?? false,
+      holders: state.holders ?? null,
       facts: chainFactsOf(state),
       readAt: state.readAt,
     },
@@ -75,10 +79,14 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
     saleStorage = await tzktStorage(TEZOS_CONTRACTS.sale);
   }
   const keys = [...new Set(docs.map((doc) => String(doc.nft.onchain.tokenId)))];
-  const [editions, sales, commercial] = await Promise.all([
+  const [editions, sales, commercial, holders, listings] = await Promise.all([
     tzktBigMapValues(TEZOS_CONTRACTS.collection, "editions", keys),
     tzktBigMapValues(TEZOS_CONTRACTS.sale, "sales", keys),
     tzktBigMapValues(TEZOS_CONTRACTS.sale, "commercial_prices", keys),
+    tzktTokenHolders(TEZOS_CONTRACTS.collection, keys),
+    // Collectors' resale listings, from objkt's indexer: unknown (null) when it can't be read, which keeps
+    // what the site had rather than clearing it.
+    objktActiveListings(keys).catch(() => null),
   ]);
 
   const readAt = new Date().toISOString();
@@ -97,10 +105,16 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
       commercialPriceMutez: parseMutez(commercial.get(key)),
       salesPaused: saleStorage?.paused === true,
       readAt,
+      holders: holders.get(key) ?? 0,
     };
     const update = chainUpdate(state, now);
-    if (!chainChanged(doc.nft, update)) continue;
-    const written = await db.collection("media").updateOne({ _id: doc._id }, { $set: update });
+    const set: Record<string, unknown> = chainChanged(doc.nft, update) ? { ...update } : {};
+    if (listings) {
+      const resale = resaleSummary(listings.get(key));
+      if (JSON.stringify(resale) !== JSON.stringify(doc.nft.resale ?? null)) set["nft.resale"] = resale;
+    }
+    if (!Object.keys(set).length) continue;
+    const written = await db.collection("media").updateOne({ _id: doc._id }, { $set: set });
     changed += written.modifiedCount;
   }
   return { checked: docs.length, changed };

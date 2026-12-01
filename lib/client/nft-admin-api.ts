@@ -36,7 +36,8 @@ export async function buildMintMetadata(body: Record<string, unknown>) {
   return { metadataUri: String(reply.metadataUri), registration: reply.registration as Registration };
 }
 
-export type DraftCheck = { state: string; tokenId?: number | null; error?: string };
+/** `level` / `head` while pending: the block the registration landed in and the chain's latest. */
+export type DraftCheck = { state: string; tokenId?: number | null; error?: string; level?: number | null; head?: number | null };
 
 export async function confirmMintDraft(id: string, operationHash: string | null): Promise<DraftCheck> {
   return (await post(`${NFT_API}/drafts/${id}/confirm`, { operationHash }, ["nft"])) as DraftCheck;

@@ -22,6 +22,8 @@ vi.stubEnv("ADMIN_COOKIE_SECRET", "route-errors-secret");
 vi.stubEnv("ADMIN_PASSWORD_HASH", "scrypt:aa:bb");
 vi.stubEnv("RESEND_DOMAIN", "hussain.art");
 vi.stubEnv("RESEND_AUDIENCE_KEY", "re_audience_test");
+// The NFT page's listing route answers only where buying is open.
+vi.stubEnv("NFT_TEST_MINTING", "1");
 
 import { routeErrorResponse, isDatabaseUnavailable } from "@/app/api/_lib/route-errors";
 import { issueFormToken, type FormKind } from "@/lib/server/form-token";
@@ -51,6 +53,9 @@ const routes: [string, () => Promise<Response>][] = [
   ["blog subscribe", async () => (await import("@/app/api/subscribe/route")).POST(new Request("http://l/x", json({ email: "a@b.co", formToken: oldToken("subscribe") })))],
   ["blog subscribe confirm", async () => (await import("@/app/api/subscribe/confirm/route")).POST(new Request("http://l/x", json({ token: "A".repeat(43) })))],
   ["media tags", async () => (await import("@/app/api/media-tags/route")).GET(new Request("http://l/x"))],
+  ["nft listing", async () => (await import("@/app/api/nft/[id]/listing/route")).POST(new Request("http://l/x", json({})), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
+  ["nft activity", async () => (await import("@/app/api/nft/[id]/activity/route")).POST(new Request("http://l/x", json({})), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
+  ["nft holdings", async () => (await import("@/app/api/nft/holdings/route")).POST(new Request("http://l/x", json({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })))],
   ["admin sign-in", async () => (await import("@/app/admin/login/route")).POST(new Request("http://l/x", { method: "POST", body: new URLSearchParams({ password: "p" }) }))],
   ["admin passkey options", async () => (await import("@/app/admin/login/passkey/options/route")).POST(new Request("http://l/x", { method: "POST" }))],
   ["admin passkey answer", async () => (await import("@/app/admin/login/passkey/route")).POST(new Request("http://l/x", json({ id: "cred" })))],

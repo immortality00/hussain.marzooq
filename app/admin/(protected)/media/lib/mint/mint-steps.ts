@@ -1,6 +1,8 @@
 // The steps Save runs for an artwork minted on hussain.art, each with the message the editor shows
 // while it runs and the words a failure names it by.
 
+import type { LinePool } from "@/lib/nft/progress-lines";
+
 export type MintStep =
   | "files"
   | "ipfs"
@@ -35,6 +37,27 @@ export const MINT_STEP_NAME: Record<MintStep, string> = {
   listing: "listing",
   listingChain: "the listing",
 };
+
+/** Which rotating lines each step shows in the mint window (lib/nft/progress-lines.ts). */
+export const MINT_STEP_LINES: Record<MintStep, LinePool> = {
+  files: "upload",
+  ipfs: "upload",
+  site: "upload",
+  metadata: "metadata",
+  wallet: "wallet",
+  chain: "chain",
+  saving: "save",
+  listing: "wallet",
+  listingChain: "list",
+};
+
+/** The mint window's track: the steps it shows, the listing's two only when the artwork is listed at mint. */
+export function mintTrack(listed: boolean): { key: MintStep; label: string }[] {
+  const steps = (["files", "ipfs", "site", "metadata", "wallet", "chain", "saving"] as MintStep[]).concat(
+    listed ? ["listing", "listingChain"] : []
+  );
+  return steps.map((key) => ({ key, label: MINT_STEP_NAME[key] }));
+}
 
 /** Steps before the wallet: nothing can have reached the chain, so everything uploaded is deleted. */
 export const BEFORE_WALLET: MintStep[] = ["files", "ipfs", "site", "metadata"];

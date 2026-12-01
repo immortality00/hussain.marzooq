@@ -20,6 +20,9 @@ export type TezosContracts = {
   explorer: string;
   /** objkt on this network: each token's marketplace page. */
   objkt: string;
+  /** objkt's public data API on this network (server only): resale listings and marketplace events, from every
+   * Tezos marketplace its indexer follows. */
+  objktData: string;
 };
 
 export const TEZOS_CONTRACTS: TezosContracts = {
@@ -33,9 +36,14 @@ export const TEZOS_CONTRACTS: TezosContracts = {
   tzktApi: "https://api.shadownet.tzkt.io",
   explorer: "https://shadownet.tzkt.io",
   objkt: "https://shadownet.objkt.com",
+  objktData: "https://data.shadownet.objkt.com/v3/graphql",
 };
 
 export const TOKEN_SYMBOL = "HART";
+
+/** Tenderbake makes a block final once two blocks sit on top of it: a registration counts only from then on
+ * (the server's check), and the mint window counts the blocks toward it. */
+export const FINAL_DEPTH = 2;
 
 // TzKT's free API is used on the condition that the site says so, with a link to tzkt.io (its terms:
 // "Powered by TzKT API", "Built with TzKT API" or "Data provided by TzKT API").
@@ -46,6 +54,20 @@ export const NETWORK_LABEL: Record<TezosNetwork, string> = { shadownet: "Shadown
 // Beacon's relay servers (@ecadlabs/beacon-transport-matrix 4.8.5-ecad): Kukai Web, Temple Mobile and
 // Umami pair through them. Re-read node_modules after any wallet-library upgrade.
 export const BEACON_RELAY_NODES = Array.from({ length: 8 }, (_, i) => `https://beacon-node-${i + 1}.octez.io`);
+
+// WalletConnect (@walletconnect/core 2.26.0, inside Beacon's WalletConnect transport): phone wallets such as
+// Kukai Mobile pair through its relay (Beacon falls back to the .com one); its verify service checks the site's
+// address in a hidden frame, and its event service receives the connection's events. Re-read node_modules
+// after any wallet-library upgrade.
+export const WALLETCONNECT_RELAY = "wss://relay.walletconnect.org";
+export const WALLETCONNECT_CONNECT_HOSTS = [
+  WALLETCONNECT_RELAY,
+  "wss://relay.walletconnect.com",
+  "https://verify.walletconnect.org",
+  "https://verify.walletconnect.com",
+  "https://pulse.walletconnect.org",
+];
+export const WALLETCONNECT_FRAME_HOSTS = ["https://verify.walletconnect.org", "https://verify.walletconnect.com"];
 
 const BASE58 = "[1-9A-HJ-NP-Za-km-z]";
 const CONTRACT_ADDRESS = new RegExp(`^KT1${BASE58}{33}$`);

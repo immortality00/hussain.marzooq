@@ -1,20 +1,30 @@
-import { BEACON_RELAY_NODES, TEZOS_CONTRACTS } from "./nft/tezos-contracts";
+import { BEACON_RELAY_NODES, TEZOS_CONTRACTS, WALLETCONNECT_CONNECT_HOSTS, WALLETCONNECT_FRAME_HOSTS } from "./nft/tezos-contracts";
 
-// The Content-Security-Policy, built once for the public site and once for the admin. Dependency-free
-// apart from the contract constants, so next.config.ts can import it. Why each host is here: next.config.ts.
+// The Content-Security-Policy: one for every page. A browser keeps the policy of the page a visit started on
+// for the whole visit — the site's in-app navigation never reloads it — so a host any page needs is allowed on
+// all of them (proven 2026-11-30: on /admin/sign-in reached in-app from /nft, the wallet's hosts were refused).
+// Dependency-free apart from the contract constants, so next.config.ts can import it. Why each host is here:
+// next.config.ts.
 
-/** The admin's wallet (NFT minting) talks to the Tezos node and to Beacon's relay servers. */
-export const ADMIN_WALLET_HOSTS = [new URL(TEZOS_CONTRACTS.rpcUrl).origin, ...BEACON_RELAY_NODES];
+/** The wallet (minting in the admin, buying on the NFT page) talks to the Tezos node, Beacon's relays and WalletConnect. */
+export const WALLET_HOSTS = [new URL(TEZOS_CONTRACTS.rpcUrl).origin, ...BEACON_RELAY_NODES, ...WALLETCONNECT_CONNECT_HOSTS];
 
-export function contentSecurityPolicy({ isDev, admin }: { isDev: boolean; admin: boolean }) {
+export function contentSecurityPolicy({ isDev }: { isDev: boolean }) {
   const connect = [
     "'self'",
     "https://api.cloudinary.com",
     "https://res.cloudinary.com",
     "https://uploads.pinata.cloud",
     "https://*.goatcounter.com",
-    ...(admin ? ADMIN_WALLET_HOSTS : []),
+    ...WALLET_HOSTS,
     ...(isDev ? ["ws:", "http://localhost:*"] : []),
+  ];
+  const frames = [
+    "https://www.openstreetmap.org",
+    "https://www.youtube-nocookie.com",
+    "https://player.vimeo.com",
+    "https://www.instagram.com",
+    ...WALLETCONNECT_FRAME_HOSTS,
   ];
   return [
     "default-src 'self'",
@@ -24,7 +34,7 @@ export function contentSecurityPolicy({ isDev, admin }: { isDev: boolean; admin:
     "media-src 'self' blob: https://res.cloudinary.com",
     "font-src 'self' data:",
     `connect-src ${connect.join(" ")}`,
-    "frame-src https://www.openstreetmap.org https://www.youtube-nocookie.com https://player.vimeo.com https://www.instagram.com",
+    `frame-src ${frames.join(" ")}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

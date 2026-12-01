@@ -23,6 +23,8 @@ export type TokenChainState = {
   commercialPriceMutez: number | null;
   salesPaused: boolean;
   readAt: string;
+  /** Wallets holding a copy (TzKT's count), when it was read with the rest. */
+  holders?: number | null;
 };
 
 export type TokenStatus = "retired" | "sold-out" | "ended" | "not-listed" | "paused" | "scheduled" | "available";

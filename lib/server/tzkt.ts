@@ -59,6 +59,24 @@ export async function tzktBigMapValues(contract: string, map: string, keys: stri
   return out;
 }
 
+/**
+ * How many wallets hold each token (TzKT's count), by token id, in one request each 100 tokens. A token no
+ * copy has been minted of isn't in TzKT's list: it has no holder.
+ */
+export async function tzktTokenHolders(contract: string, tokenIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let start = 0; start < tokenIds.length; start += 100) {
+    const batch = tokenIds.slice(start, start + 100).map(enc).join(",");
+    const body = await get(`/v1/tokens?contract=${enc(contract)}&tokenId.in=${batch}&select=tokenId,holdersCount&limit=10000`);
+    if (!Array.isArray(body)) continue;
+    for (const entry of body as { tokenId?: unknown; holdersCount?: unknown }[]) {
+      if (typeof entry.tokenId === "string" && typeof entry.holdersCount === "number") out.set(entry.tokenId, entry.holdersCount);
+    }
+  }
+  for (const id of tokenIds) if (!out.has(id)) out.set(id, 0);
+  return out;
+}
+
 /** Whether TzKT has indexed an operation yet: it does so a few seconds after the node has the block. */
 export async function tzktOperationIndexed(hash: string): Promise<boolean> {
   const body = await get(`/v1/operations/${enc(hash)}`);
@@ -102,6 +120,16 @@ function transactionOf(entry: Record<string, unknown>): TzktTransaction | null {
   };
 }
 
+/**
+ * Every transaction of one operation group, as TzKT has indexed it: the wallet's calls and the contracts'
+ * calls behind them. Empty until TzKT has the block (or for a hash it doesn't know).
+ */
+export async function tzktGroupTransactions(hash: string): Promise<TzktTransaction[]> {
+  const body = await get(`/v1/operations/transactions/${enc(hash)}`);
+  const list = Array.isArray(body) ? (body as Record<string, unknown>[]) : [];
+  return list.map(transactionOf).filter((entry): entry is TzktTransaction => entry !== null);
+}
+
 /** Calls to one entrypoint of a contract, filtered by a parameter field (e.g. the metadata link's hex). */
 export async function tzktCalls(input: {
   target: string;
@@ -118,4 +146,90 @@ export async function tzktCalls(input: {
     .map(transactionOf)
     .filter((entry): entry is TzktTransaction => entry !== null)
     .filter((entry) => entry.target === input.target && entry.entrypoint === input.entrypoint);
+}
+
+/** A wallet's copies of this collection's artworks, by token id (only those it holds now). */
+export async function tzktWalletTokens(account: string, contract: string): Promise<Map<string, number>> {
+  const body = await get(
+    `/v1/tokens/balances?account=${enc(account)}&token.contract=${enc(contract)}&balance.gt=0&select=token.tokenId,balance&limit=1000`
+  );
+  const owned = new Map<string, number>();
+  for (const entry of Array.isArray(body) ? (body as Record<string, unknown>[]) : []) {
+    const id = entry["token.tokenId"];
+    const count = Number(entry.balance);
+    if (typeof id === "string" && Number.isSafeInteger(count) && count > 0) owned.set(id, count);
+  }
+  return owned;
+}
+
+/** An applied call, as the history reads it. */
+export type TzktCall = {
+  id: number;
+  hash: string;
+  level: number;
+  timestamp: string;
+  sender: string;
+  /** Tez sent with it, in mutez. */
+  amount: number;
+  entrypoint: string;
+  value: unknown;
+};
+
+function callOf(entry: Record<string, unknown>): TzktCall | null {
+  const parameter = entry.parameter && typeof entry.parameter === "object" ? (entry.parameter as Record<string, unknown>) : {};
+  const sender = entry.sender && typeof entry.sender === "object" ? (entry.sender as { address?: unknown }).address : null;
+  if (typeof entry.id !== "number" || typeof entry.hash !== "string" || typeof entry.timestamp !== "string") return null;
+  if (typeof sender !== "string" || typeof parameter.entrypoint !== "string") return null;
+  return {
+    id: entry.id,
+    hash: entry.hash,
+    level: typeof entry.level === "number" ? entry.level : 0,
+    timestamp: entry.timestamp,
+    sender,
+    amount: typeof entry.amount === "number" ? entry.amount : 0,
+    entrypoint: parameter.entrypoint,
+    value: parameter.value,
+  };
+}
+
+/** Applied calls matching `query` (TzKT's filters: target, entrypoint, parameter paths), newest first. */
+export async function tzktAppliedCalls(query: Record<string, string>): Promise<TzktCall[]> {
+  const params = new URLSearchParams({
+    status: "applied",
+    "sort.desc": "id",
+    limit: "200",
+    select: "id,hash,level,timestamp,sender,amount,parameter",
+    ...query,
+  });
+  const body = await get(`/v1/operations/transactions?${params}`);
+  return (Array.isArray(body) ? (body as Record<string, unknown>[]) : []).map(callOf).filter((call): call is TzktCall => call !== null);
+}
+
+/** A token's movements between wallets (a mint has no `from`, a burn no `to`), newest first, with each one's operation. */
+export type TzktTransfer = { timestamp: string; from: string | null; to: string | null; amount: number; hash: string | null };
+
+export async function tzktTokenTransfers(contract: string, tokenId: number): Promise<TzktTransfer[]> {
+  const body = await get(
+    `/v1/tokens/transfers?token.contract=${enc(contract)}&token.tokenId=${tokenId}&sort.desc=id&limit=200&select=timestamp,from,to,amount,transactionId`
+  );
+  const address = (field: unknown) =>
+    field && typeof field === "object" && typeof (field as { address?: unknown }).address === "string"
+      ? (field as { address: string }).address
+      : null;
+  const rows = (Array.isArray(body) ? (body as Record<string, unknown>[]) : []).filter((row) => typeof row.timestamp === "string");
+  const ids = [...new Set(rows.map((row) => row.transactionId).filter((id): id is number => typeof id === "number"))];
+  const hashes = new Map<number, string>();
+  if (ids.length) {
+    const found = await get(`/v1/operations/transactions?id.in=${ids.join(",")}&select=id,hash&limit=${ids.length}`);
+    for (const entry of Array.isArray(found) ? (found as Record<string, unknown>[]) : []) {
+      if (typeof entry.id === "number" && typeof entry.hash === "string") hashes.set(entry.id, entry.hash);
+    }
+  }
+  return rows.map((row) => ({
+    timestamp: row.timestamp as string,
+    from: address(row.from),
+    to: address(row.to),
+    amount: Number(row.amount) || 0,
+    hash: typeof row.transactionId === "number" ? (hashes.get(row.transactionId) ?? null) : null,
+  }));
 }

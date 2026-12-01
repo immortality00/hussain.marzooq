@@ -1,0 +1,56 @@
+import { buildHistory, type HistoryRow, type ResaleListing } from "@/lib/nft/history";
+import { textToHex } from "@/lib/nft/ipfs-cid";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { objktActiveListings, objktMarketEvents } from "./objkt";
+import { tzktAppliedCalls, tzktTokenTransfers, tzktWalletTokens } from "./tzkt";
+
+// What the NFT window reads when it opens an artwork minted here: its history and the resale listings of it.
+// Every chain fact comes from TzKT; the marketplace side from objkt's indexer, which a failure there leaves out
+// (the chain's history still shows). Kept 30 s per server instance, so a busy page asks the chain once.
+
+export type ArtworkActivity = { history: HistoryRow[]; resale: ResaleListing[] };
+
+const FRESH_MS = 30_000;
+const kept = new Map<number, { at: number; activity: ArtworkActivity }>();
+
+export async function artworkActivity(onchain: { tokenId: number; metadataUri: string }): Promise<ArtworkActivity> {
+  const cached = kept.get(onchain.tokenId);
+  if (cached && Date.now() - cached.at < FRESH_MS) return cached.activity;
+
+  const { sale, collection } = TEZOS_CONTRACTS;
+  const id = String(onchain.tokenId);
+  const [records, plain, registered, retired, transfers, market, listings] = await Promise.all([
+    tzktAppliedCalls({ target: sale, "parameter.token_id": id }),
+    // The sale's calls that take the token id alone.
+    tzktAppliedCalls({ target: sale, "entrypoint.in": "remove_sale,remove_commercial_price,buy_commercial_rights", parameter: id }),
+    tzktAppliedCalls({ target: collection, entrypoint: "register", "parameter.metadata_uri": textToHex(onchain.metadataUri) }),
+    tzktAppliedCalls({ target: collection, entrypoint: "retire", parameter: id }),
+    tzktTokenTransfers(collection, onchain.tokenId),
+    objktMarketEvents(onchain.tokenId).catch(() => []),
+    objktActiveListings([id]).catch(() => new Map<string, ResaleListing[]>()),
+  ]);
+  const activity: ArtworkActivity = {
+    history: buildHistory({ sale: [...records, ...plain], collection: [...registered, ...retired], transfers, market }),
+    resale: listings.get(id) ?? [],
+  };
+  kept.set(onchain.tokenId, { at: Date.now(), activity });
+  return activity;
+}
+
+/** A wallet's copies of the artworks minted here, by token id. Kept 10 s per wallet. */
+const keptHoldings = new Map<string, { at: number; owned: Record<string, number> }>();
+
+export async function walletHoldings(address: string): Promise<Record<string, number>> {
+  const cached = keptHoldings.get(address);
+  if (cached && Date.now() - cached.at < 10_000) return cached.owned;
+  const owned = Object.fromEntries(await tzktWalletTokens(address, TEZOS_CONTRACTS.collection));
+  if (keptHoldings.size > 500) keptHoldings.clear();
+  keptHoldings.set(address, { at: Date.now(), owned });
+  return owned;
+}
+
+/** For tests: forget what was kept. */
+export function forgetActivity() {
+  kept.clear();
+  keptHoldings.clear();
+}

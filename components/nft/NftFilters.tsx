@@ -6,6 +6,7 @@ import { SearchInput } from "@/components/search/SearchInput";
 import { ChipScroller } from "@/components/shared/ChipScroller";
 import { StickyToolbar } from "@/components/shared/StickyToolbar";
 import { chipClasses } from "@/components/shared/chip-classes";
+import { CollectorButton, CollectorError } from "./collect/CollectorButton";
 
 export type StatusFilter = "" | "available" | "sold" | "coming-soon";
 
@@ -22,12 +23,15 @@ export default function NftFilters({
   clearQuery,
   statusFilter,
   setStatusFilter,
+  wallet = false,
 }: {
   query: string;
   setQuery: (value: string) => void;
   clearQuery: () => void;
   statusFilter: StatusFilter;
   setStatusFilter: (value: StatusFilter) => void;
+  /** The page has artworks minted here: Connect wallet shows. */
+  wallet?: boolean;
 }) {
   // A search brought back by Back opens with its words, without taking the focus.
   const [searchOpen, setSearchOpen] = useState(query !== "");
@@ -61,43 +65,47 @@ export default function NftFilters({
           })}
         </ChipScroller>
 
-        {searchOpen ? (
-          <div ref={searchRef} className="flex items-center gap-2">
-            <SearchInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder="Search title or tags..."
-              showClear={false}
-              wrapperClassName="contents"
-              inputClassName="pr-4"
-            />
+        <div className="flex items-center gap-2">
+          {searchOpen ? (
+            <div ref={searchRef} className="flex items-center gap-2">
+              <SearchInput
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Search title or tags..."
+                showClear={false}
+                wrapperClassName="contents"
+                inputClassName="pr-4"
+              />
+              <button
+                type="button"
+                aria-label="Clear and close search"
+                onClick={() => {
+                  clearQuery();
+                  setSearchOpen(false);
+                }}
+                className={chipClasses()}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              aria-label="Clear and close search"
+              aria-label="Search NFTs"
               onClick={() => {
-                clearQuery();
-                setSearchOpen(false);
+                focusOnOpen.current = true;
+                setSearchOpen(true);
               }}
-              className={chipClasses()}
+              className={chipClasses(false, "gap-2")}
             >
-              <X className="h-4 w-4" />
+              <Search className="h-4 w-4" />
+              Search
             </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            aria-label="Search NFTs"
-            onClick={() => {
-              focusOnOpen.current = true;
-              setSearchOpen(true);
-            }}
-            className={chipClasses(false, "gap-2")}
-          >
-            <Search className="h-4 w-4" />
-            Search
-          </button>
-        )}
+          )}
+          {wallet ? <CollectorButton /> : null}
+        </div>
       </section>
+      {wallet ? <CollectorError /> : null}
     </StickyToolbar>
   );
 }

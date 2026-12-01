@@ -1,4 +1,4 @@
-import { LICENCE_NAME, rightsStatement } from "./licences";
+import { ARTIST_STATEMENT, LICENCE_NAME, rightsStatement } from "./licences";
 import { ipfsUri, isCidV1, MINT_FILE_KINDS, type MintFields, type MintFiles } from "./mint-fields";
 import { isContractAddress, isWalletAddress, TOKEN_SYMBOL, type TezosContracts } from "./tezos-contracts";
 
@@ -60,9 +60,11 @@ export function buildTzip21(input: {
     });
   }
 
+  // The statement leads the description, and the description leads the file: whoever reads the metadata — raw,
+  // on TzKT, or as a marketplace shows it — reads the statement first, then the artwork's own words.
   const metadata: Tzip21 = {
+    description: artwork.description ? `${ARTIST_STATEMENT} ${artwork.description}` : ARTIST_STATEMENT,
     name: artwork.title,
-    ...(artwork.description ? { description: artwork.description } : {}),
     artifactUri: ipfsUri(files.artifact.cid),
     displayUri: ipfsUri(files.display.cid),
     thumbnailUri: ipfsUri(files.thumbnail.cid),

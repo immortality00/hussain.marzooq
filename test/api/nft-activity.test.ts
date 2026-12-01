@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { ObjectId } from "mongodb";
+import { resetMemoryDb } from "@/test/support/memory-db";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+
+// The NFT window's history and resale listings, and a connected wallet's holdings: public, read-only routes.
+
+const { limits, chain } = vi.hoisted(() => ({
+  limits: { limited: new Set<string>() },
+  chain: { failing: false, objktFailing: false, calls: [] as Record<string, string>[] },
+}));
+
+vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
+vi.mock("@/lib/server/request-guards", () => ({
+  consumeFixedWindowRateLimit: async ({ bucket }: { bucket: string }) => ({ limited: limits.limited.has(bucket) }),
+}));
+vi.mock("@/lib/server/tzkt", () => ({
+  tzktAppliedCalls: async (query: Record<string, string>) => {
+    if (chain.failing) throw new Error("TzKT did not answer: timeout");
+    chain.calls.push(query);
+    if (query.entrypoint === "register") {
+      return [{ id: 1, hash: "oReg", level: 1, timestamp: "2026-12-01T13:55:30Z", sender: TEZOS_CONTRACTS.creator, amount: 0, entrypoint: "register", value: {} }];
+    }
+    if (query["parameter.token_id"]) {
+      return [
+        { id: 3, hash: "oBuy", level: 3, timestamp: "2026-12-01T14:05:06Z", sender: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 4_000_000, entrypoint: "buy", value: { quantity: "2", token_id: "4", recipient: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", commercial: false } },
+        { id: 2, hash: "oSale", level: 2, timestamp: "2026-12-01T13:57:54Z", sender: TEZOS_CONTRACTS.creator, amount: 0, entrypoint: "set_sale", value: { price: "2000000", token_id: "4" } },
+      ];
+    }
+    return [];
+  },
+  tzktTokenTransfers: async () => [{ timestamp: "2026-12-01T14:05:06Z", from: null, to: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 2, hash: "oBuy" }],
+  tzktWalletTokens: async () => {
+    if (chain.failing) throw new Error("TzKT answered 500.");
+    return new Map([["4", 2]]);
+  },
+}));
+vi.mock("@/lib/server/objkt", () => ({
+  objktMarketEvents: async () => {
+    if (chain.objktFailing) throw new Error("objkt did not answer");
+    return [];
+  },
+  objktActiveListings: async (ids: string[]) => {
+    if (chain.objktFailing) throw new Error("objkt did not answer");
+    return new Map(ids.map((id) => [id, [{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" }]]));
+  },
+}));
+
+import { POST as activity } from "@/app/api/nft/[id]/activity/route";
+import { POST as holdings } from "@/app/api/nft/holdings/route";
+import { forgetActivity } from "@/lib/server/nft-activity";
+
+const ID = new ObjectId("64b0000000000000000c0113");
+const json = (body: unknown, headers: Record<string, string> = {}) => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json", ...headers },
+  body: typeof body === "string" ? body : JSON.stringify(body),
+});
+const askActivity = (id = String(ID), init = json({})) =>
+  activity(new Request("http://localhost/api/nft/x/activity", init), { params: Promise.resolve({ id }) });
+const askHoldings = (body: unknown, headers: Record<string, string> = {}) =>
+  holdings(new Request("http://localhost/api/nft/holdings", json(body, headers)));
+
+beforeEach(() => {
+  forgetActivity();
+  limits.limited.clear();
+  Object.assign(chain, { failing: false, objktFailing: false, calls: [] });
+  resetMemoryDb({
+    media: [
+    {
+      _id: ID,
+      title: "test1",
+      categories: ["nft"],
+      isPublic: true,
+      nft: { onchain: { contract: TEZOS_CONTRACTS.collection, tokenId: 4, metadataUri: "ipfs://bafkreie2emintededition" } },
+    },
+    ],
+  });
+});
+
+describe("POST /api/nft/[id]/activity", () => {
+  test("the artwork's history from the chain and its valid resale listings", async () => {
+    const response = await askActivity();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.history.map((row: { event: string }) => row.event)).toEqual(["collected", "listed", "created"]);
+    expect(body.resale).toEqual([{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" }]);
+    // The registration is found by its metadata link, written as the contract holds it (hex).
+    expect(chain.calls.find((query) => query.entrypoint === "register")?.["parameter.metadata_uri"]).toMatch(/^697066733a2f2f/);
+  });
+
+  test("objkt not answering leaves the marketplace side out; the chain's history still shows", async () => {
+    chain.objktFailing = true;
+    const body = await (await askActivity()).json();
+    expect(body.history).toHaveLength(3);
+    expect(body.resale).toEqual([]);
+  });
+
+  test("refusals: another site, a bad id, a body that isn't JSON, too many requests, unknown artwork, TzKT down", async () => {
+    expect((await askActivity(String(ID), json({}, { Origin: "https://evil.example" }))).status).toBe(403);
+    expect((await askActivity("nope")).status).toBe(400);
+    expect((await askActivity(String(ID), json("[1"))).status).toBe(400);
+    expect((await askActivity(new ObjectId().toHexString())).status).toBe(404);
+    limits.limited.add("nft-activity");
+    expect((await askActivity()).status).toBe(429);
+    limits.limited.clear();
+    chain.failing = true;
+    const down = await askActivity();
+    expect(down.status).toBe(502);
+    expect(await down.json()).toMatchObject({ error: "The chain can't be read right now. Try again shortly." });
+  });
+});
+
+describe("POST /api/nft/holdings", () => {
+  test("a wallet's copies by token id", async () => {
+    const response = await askHoldings({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" });
+    expect(await response.json()).toEqual({ ok: true, owned: { 4: 2 } });
+  });
+
+  test("refusals: not a wallet address, another site, too many requests, TzKT down", async () => {
+    for (const wallet of ["", "tz1short", "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx", 42, "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLW0"]) {
+      expect((await askHoldings({ wallet })).status).toBe(400);
+    }
+    expect((await askHoldings({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" }, { Origin: "https://evil.example" })).status).toBe(403);
+    limits.limited.add("nft-holdings-site");
+    expect((await askHoldings({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })).status).toBe(429);
+    limits.limited.clear();
+    chain.failing = true;
+    forgetActivity();
+    expect((await askHoldings({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })).status).toBe(502);
+  });
+});

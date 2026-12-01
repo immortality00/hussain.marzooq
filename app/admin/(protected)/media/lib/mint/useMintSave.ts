@@ -1,14 +1,16 @@
+import { useState } from "react";
 import type { AdminActionFeedbackState } from "@/components/admin/action-feedback/AdminActionFeedback";
 import type { AskConfirm } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { finishMintDraft } from "@/lib/client/nft-admin-api";
 import { commercialPriceCall, setSaleCall, type ContractCall } from "@/lib/nft/contract-calls";
 import { FREE_MUTEZ, mutezToTez } from "@/lib/nft/mint-fields";
+import { newProgressSeed } from "@/lib/nft/progress-lines";
 import { mediaFieldsPayload } from "../editor-actions";
 import type { useMediaEditorState } from "../editor-state";
 import type { SavedMedia } from "../media-store";
 import { planMint, type MintPlan } from "./mint-plan";
-import { MINT_STEP_TEXT } from "./mint-steps";
-import { runMint } from "./run-mint";
+import { MINT_STEP_TEXT, type MintStep } from "./mint-steps";
+import { runMint, type MintDetail } from "./run-mint";
 import { runTokenAction } from "./token-action";
 import { adminWallet, confirmBelowMinimum } from "./wallet-checks";
 
@@ -23,11 +25,24 @@ type Deps = {
   onMinted: () => void;
 };
 
-const info = (text: string): AdminActionFeedbackState => ({ type: "info", text });
+const info = (text: string): AdminActionFeedbackState => ({ type: "info", text, persist: true });
+
+/** A mint under way, for its window (MintProgressWindow): the artwork, where it stands, and the seed that
+ * orders its rotating lines. Null once it has finished, either way — the message bar says how. */
+export type MintProgress = {
+  title: string;
+  file: File;
+  listed: boolean;
+  step: MintStep;
+  detail: MintDetail | null;
+  seed: number;
+};
 
 /** Save, for a new artwork minted on hussain.art: the whole mint, a message per step. */
 export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity, onMinted }: Deps) {
   const { mint } = editor;
+  const [progress, setProgress] = useState<MintProgress | null>(null);
+  const toStep = (step: MintStep) => setProgress((current) => current && { ...current, step, detail: null });
 
   async function finishRegistered(draftId: string) {
     setBanner(info(MINT_STEP_TEXT.saving));
@@ -65,15 +80,16 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
     const minted = `Minted as token #${tokenId} on ${mint.networkLabel}.`;
     if (!calls.length) return setBanner({ type: "ok", text: minted, drawn: true });
 
-    setBanner(info(MINT_STEP_TEXT.listing));
-    const listed = await runTokenAction(saved.item.id, calls, () => setBanner(info(MINT_STEP_TEXT.listingChain)));
+    toStep("listing");
+    const listed = await runTokenAction(saved.item.id, calls, () => toStep("listingChain"));
+    setProgress(null);
     if (!listed.ok) return setBanner({ type: "err", text: `${minted} Not listed: ${listed.error}` });
     keepSaved(listed.refreshed, false);
     const price = plan.listing ? (plan.listing.priceMutez === FREE_MUTEZ && mint.free ? " Listed for free." : ` Listed at ${mutezToTez(plan.listing.priceMutez)} tez.`) : "";
     setBanner({ type: "ok", text: `${minted}${price}`, drawn: true });
   }
 
-  return async function mintSave() {
+  async function mintSave() {
     if (mint.registeredDraftId) return finishRegistered(mint.registeredDraftId);
 
     const planned = planMint(
@@ -110,16 +126,29 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
       return false;
     }))) return;
 
+    setProgress({
+      title: editor.title.trim(),
+      file: plan.file,
+      listed: Boolean(plan.listing) || plan.commercialPriceMutez !== null,
+      step: "files",
+      detail: null,
+      seed: newProgressSeed(),
+    });
     const outcome = await runMint(
       { file: plan.file, media, edition: plan.edition, choices: { royalty: mint.royalty, showPeople: mint.showPeople, free: mint.free, commercial: mint.commercial } },
-      (step) => setBanner(info(MINT_STEP_TEXT[step]))
+      toStep,
+      (detail) => setProgress((current) => current && { ...current, detail })
     );
     if (!outcome.ok) {
+      setProgress(null);
       if (outcome.registeredDraftId) mint.setRegisteredDraftId(outcome.registeredDraftId);
       return setBanner({ type: "err", text: outcome.error });
     }
     keepSaved(outcome.saved, true);
     await listMinted(outcome.saved, outcome.tokenId, plan);
+    setProgress(null);
     onMinted();
-  };
+  }
+
+  return { mintSave, progress };
 }

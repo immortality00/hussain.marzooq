@@ -1,5 +1,7 @@
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { absoluteUrl } from "@/lib/seo/site-url";
+import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
+import { priceText } from "@/lib/nft/purchase";
 
 export function formatStableDateTime(value: string | null) {
   if (!value) return null;
@@ -47,14 +49,25 @@ export function statusLabel(status: ShownStatus) {
 /** The status tab an artwork falls under: a paused one isn't for sale now, like one coming soon. */
 export const statusGroup = (status: ShownStatus) => (status === "paused" ? "coming-soon" : status);
 
-export type NftAction = { kind: "buy"; href: string } | { kind: "inquire"; href: string };
+export type NftAction =
+  | { kind: "buy"; href: string }
+  | { kind: "inquire"; href: string }
+  | { kind: "collect"; free: boolean };
+
+/** A minted artwork's listing price is a free artwork's 1 mutez. */
+export const isFreePrice = (item: PublicNftItem) => item.token?.priceMutez !== null && (item.token?.priceMutez ?? 0) <= FREE_MUTEZ;
 
 /**
- * The card's and the window's one action. An NFT available elsewhere is bought on its marketplace; one minted
- * here is never sent to a marketplace for its first sale (collecting on the site comes with NFT3c), so it asks.
+ * The card's one action. An NFT available elsewhere is bought on its marketplace. One minted here is never
+ * sent to a marketplace for its first sale: where buying is open on this site, it's bought in its window
+ * (Collect for a free one); anywhere else it asks.
  */
 export function nftAction(item: PublicNftItem): NftAction {
-  if (!item.token && item.nft.marketplaceUrl && displayStatus(item) !== "sold") {
+  if (item.token) {
+    if (item.token.collectHere && displayStatus(item) === "available") return { kind: "collect", free: isFreePrice(item) };
+    return { kind: "inquire", href: buildInquiryHref(item) };
+  }
+  if (item.nft.marketplaceUrl && displayStatus(item) !== "sold") {
     return { kind: "buy", href: item.nft.marketplaceUrl };
   }
   return { kind: "inquire", href: buildInquiryHref(item) };
@@ -66,7 +79,20 @@ export function editionLabel(item: PublicNftItem) {
   return "Open edition";
 }
 
+/** Copies minted so far of an artwork minted here, from its chain facts; null for any other NFT. */
+export function collectedCount(item: PublicNftItem): number | null {
+  const minted = item.token?.facts?.edition?.minted;
+  return typeof minted === "number" ? minted : null;
+}
+
 export function editionSubline(item: PublicNftItem) {
+  const collected = collectedCount(item);
+  if (collected !== null) {
+    const cap = item.token?.facts?.edition?.cap ?? null;
+    if (item.nft.editionType === "1/1") return collected >= 1 ? "Collected" : "1/1";
+    return cap !== null ? `${collected} of ${cap} collected` : `${collected} collected`;
+  }
+
   if (item.nft.editionType === "1/1") return "1/1 left";
 
   if (item.nft.editionType === "limited") {
@@ -97,25 +123,28 @@ export function getNftPublicHref(item: PublicNftItem) {
 
 export function buildInquiryContext(item: PublicNftItem) {
   // The same rule as the price line on the card (NftPrice): a free artwork is Free, never its 1-mutez price.
-  const priceText =
-    item.nft.price === null
+  const price = item.token
+    ? item.token.priceMutez === null
+      ? "Not on sale"
+      : priceText(item.token.priceMutez)
+    : item.nft.price === null
       ? "Price on request"
-      : item.token?.free
-        ? "Free"
-        : `${item.nft.price} ${item.nft.currency}`;
+      : `${item.nft.price} ${item.nft.currency}`;
 
   const editionText =
-    item.nft.editionType === "open"
-      ? editionSubline(item)
-      : item.nft.editionType === "1/1"
-        ? "Unique edition • 1/1 left"
-        : `Limited edition • ${item.nft.editionsRemaining}/${item.nft.editionsTotal} left`;
+    collectedCount(item) !== null
+      ? `${editionLabel(item)} • ${editionSubline(item)}`
+      : item.nft.editionType === "open"
+        ? editionSubline(item)
+        : item.nft.editionType === "1/1"
+          ? "Unique edition • 1/1 left"
+          : `Limited edition • ${item.nft.editionsRemaining}/${item.nft.editionsTotal} left`;
 
   return [
     "NFT inquiry",
     `NFT title: ${item.title}`,
     `NFT link: ${getNftPublicHref(item)}`,
-    `Price: ${priceText}`,
+    `Price: ${price}`,
     `Edition: ${editionText}`,
     `Status: ${statusLabel(displayStatus(item))}`,
   ].join("\n");

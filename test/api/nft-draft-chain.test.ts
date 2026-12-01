@@ -36,6 +36,7 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktHeadLevel: async () => chain.head,
   tzktStorage: async () => ({ administrator: chain.admin, paused: false }),
   tzktBigMapValue: async (_contract: string, map: string, key: string) => chain.bigmaps.get(`${map}:${key}`) ?? null,
+  tzktTokenHolders: async (_contract: string, ids: string[]) => new Map(ids.map((id) => [id, 0])),
   tzktOperationIndexed: async () => {
     chain.indexedAsked += 1;
     return chain.indexed.shift() ?? true;

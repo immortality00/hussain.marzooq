@@ -4,8 +4,8 @@ import { useEffect, useSyncExternalStore } from "react";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import { activeWalletAddress, connectWallet, disconnectWallet, hasStoredWallet, onWalletAccount } from "@/lib/client/tezos-wallet";
 
-// The connected wallet, shared by every NFT screen of the admin. One store for the page: connecting on
-// the Collections page shows on the media editor too.
+// The connected wallet, shared by every wallet screen of a page: connecting on the Collections page shows on
+// the media editor too; on the NFT page, the Buy panel and its window. One store for the page.
 
 type WalletState = { address: string | null; busy: boolean; error: string | null; restored: boolean };
 
@@ -55,11 +55,15 @@ async function disconnect() {
   }
 }
 
-export function useTezosWallet() {
+/**
+ * The wallet, for a screen. `restore` (the admin's default) loads the wallet code with the screen when a wallet
+ * was connected before; public pages pass false, so no wallet code loads until a collector presses Buy.
+ */
+export function useTezosWallet({ restore: restoreOnMount = true }: { restore?: boolean } = {}) {
   const state = useSyncExternalStore(subscribe, () => current, () => SERVER);
   useEffect(() => {
-    void restore();
-  }, []);
+    if (restoreOnMount) void restore();
+  }, [restoreOnMount]);
   return { ...state, connect, disconnect };
 }
 
@@ -72,4 +76,28 @@ export async function walletForAction(): Promise<string | null> {
   }
   await connect();
   return current.address;
+}
+
+/** A wallet remembered from an earlier visit, loading the wallet code to read it (a collector's first Buy). */
+export async function rememberedWallet(): Promise<string | null> {
+  const address = hasStoredWallet() ? await activeWalletAddress().catch(() => null) : null;
+  set({ address, restored: true });
+  return address;
+}
+
+/**
+ * A new connection, through the wallet's own window: the collector picks their wallet. The previous one, if
+ * any, is let go first. Throws as the wallet does (a cancel included); the caller says what happened.
+ */
+export async function connectNewWallet(): Promise<string> {
+  set({ busy: true, error: null });
+  try {
+    if (current.address || hasStoredWallet()) await disconnectWallet();
+    const address = await connectWallet();
+    set({ address, busy: false, restored: true });
+    return address;
+  } catch (error) {
+    set({ address: null, busy: false });
+    throw error;
+  }
 }

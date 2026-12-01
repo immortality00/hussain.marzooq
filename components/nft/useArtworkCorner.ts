@@ -6,8 +6,8 @@ import { containBox } from "@/lib/client/expand-origin";
 /**
  * Where the artwork's own top-left corner is inside its frame: the popup shows it whole
  * (object-contain), so a tall piece leaves dark bars at its sides and a wide one above and
- * below. Written as --art-left / --art-top on the frame, so the status badge sits on the
- * artwork as it does on the card — not across its edge.
+ * below. Written as --art-left / --art-top / --art-right on the frame, so the status badge and the
+ * "You own" label sit on the artwork as they do on the card — not across its edge.
  */
 export function useArtworkCorner(frameRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -18,12 +18,12 @@ export function useArtworkCorner(frameRef: RefObject<HTMLElement | null>) {
       const media = frame!.querySelector<HTMLImageElement | HTMLVideoElement>("img, video");
       const width = media instanceof HTMLVideoElement ? media.videoWidth : media?.naturalWidth;
       const height = media instanceof HTMLVideoElement ? media.videoHeight : media?.naturalHeight;
-      const fit =
-        width && height
-          ? containBox({ left: 0, top: 0, width: frame!.clientWidth, height: frame!.clientHeight }, width / height)
-          : { left: 0, top: 0 };
+      const box = { left: 0, top: 0, width: frame!.clientWidth, height: frame!.clientHeight };
+      const fit = width && height ? containBox(box, width / height) : box;
       frame!.style.setProperty("--art-left", `${fit.left}px`);
       frame!.style.setProperty("--art-top", `${fit.top}px`);
+      // The top-right corner too, for the "You own" label opposite the status badge.
+      frame!.style.setProperty("--art-right", `${Math.max(0, box.width - fit.left - fit.width)}px`);
     }
 
     const resize = new ResizeObserver(measure);

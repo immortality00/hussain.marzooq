@@ -38,6 +38,15 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
     ],
   },
   {
+    heading: "Collecting an NFT",
+    body: [
+      "An NFT minted on this site is bought in your own wallet. The site never sees your keys, and keeps no record of who bought.",
+      "A purchase is a transaction on the Tezos blockchain, public and permanent: your wallet address, the artwork, the amount and the time can be seen by anyone, and no one — this site included — can remove them.",
+      "To make it, your browser talks to a Tezos node, and to your wallet through Beacon's relay servers, or WalletConnect for a phone wallet. They see your IP address; what passes between your wallet and this site is encrypted. Your wallet has its own privacy policy. The site reads the blockchain through TzKT from its own server, and the artworks' files are kept on IPFS through Pinata.",
+      "When you connect a wallet, its public address is kept in your browser so the page can show which artworks you own; Disconnect removes it. To find them, the site asks the blockchain about that address from its own server and keeps nothing. An artwork's history and its resale listings come from TzKT and from objkt's public index of Tezos marketplaces, read by the site's server.",
+    ],
+  },
+  {
     heading: "Your choices",
     body: [
       `You can ask for your enquiry or review to be corrected or deleted, ask for a published review to be taken down, or ask what is held about you. Write to ${SITE_EMAIL.privacy} and it will be handled.`,
@@ -91,5 +100,40 @@ export const PROCESSORS: Processor[] = [
     name: "Instagram",
     purpose: "Post embeds on the dancing page.",
     data: "Your IP address, when an embed loads.",
+  },
+  {
+    name: "Tezos node",
+    purpose: "Checks an NFT purchase and passes it to the Tezos network.",
+    data: "Your IP address, your wallet address and the purchase.",
+  },
+  {
+    name: "Beacon relay servers",
+    purpose: "Carry messages between this site and your wallet when you connect one.",
+    data: "Your IP address. The messages are encrypted.",
+  },
+  {
+    name: "WalletConnect (Reown)",
+    purpose: "Pairs a phone wallet with this site.",
+    data: "Your IP address, this site's address, and the connection's events.",
+  },
+  {
+    name: "Your wallet (Kukai, Temple, Umami, or another)",
+    purpose: "Signs a purchase you approve.",
+    data: "The purchase, under its own privacy policy.",
+  },
+  {
+    name: "TzKT",
+    purpose: "Reads the Tezos blockchain for this site's server.",
+    data: "A connected wallet's public address, when the site checks which artworks it owns. Nothing else about you: only the site's server asks it.",
+  },
+  {
+    name: "objkt (public data)",
+    purpose: "Its index of Tezos marketplaces: the resale listings and marketplace history of NFTs minted on this site.",
+    data: "Nothing about you: only the site's server asks it.",
+  },
+  {
+    name: "Pinata (IPFS)",
+    purpose: "Keeps the files of NFTs minted on this site on IPFS, a public network.",
+    data: "The artworks' files and descriptions, which are public. Your IP address, if you open one through its link.",
   },
 ];

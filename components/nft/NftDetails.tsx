@@ -1,22 +1,15 @@
 "use client";
 
-import type { ReactNode } from "react";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
 import { AppearanceEntries, DetailRows, PeopleChips, TagChips } from "@/components/media/DetailParts";
 import { tagChipsOf, tagDisciplineOf } from "@/components/media/utils";
-import { editionLabel, editionSubline } from "./lib";
+import { editionLabel } from "./lib";
 import { NftPrice } from "./NftPrice";
 import { NftHistoryRows, NftTokenRows } from "./NftTokenDetails";
-
-function Box({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-2xl border bg-background/50 p-4">
-      <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{title}</div>
-      <div className="mt-3">{children}</div>
-    </div>
-  );
-}
+import { EditionCount } from "./collect/EditionCount";
+import { NftActivity } from "./collect/NftActivity";
+import { NftBox } from "./NftBox";
 
 /** The NFT popup's side panel. Its status sits on the artwork, as on the card. */
 export function NftDetails({ item, tagLinks }: { item: PublicNftItem; tagLinks?: TagLinks }) {
@@ -27,26 +20,26 @@ export function NftDetails({ item, tagLinks }: { item: PublicNftItem; tagLinks?:
   return (
     <div className="space-y-5">
       {item.description ? (
-        <Box title="Description">
+        <NftBox title="Description">
           <div className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground wrap-anywhere">
             {item.description}
           </div>
-        </Box>
+        </NftBox>
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Box title="Price">
+        <NftBox title="Price">
           <div className="text-lg font-semibold">
             <NftPrice item={item} />
           </div>
-        </Box>
-        <Box title="Edition">
+        </NftBox>
+        <NftBox title="Edition">
           <div className="text-lg font-semibold">{editionLabel(item)}</div>
-          <div className="mt-1 text-sm text-muted-foreground">{editionSubline(item)}</div>
-        </Box>
+          <EditionCount item={item} />
+        </NftBox>
       </div>
 
-      <Box title="Details">
+      <NftBox title="Details">
         <DetailRows
           rows={[
             ["Year", item.year ? String(item.year) : null],
@@ -55,42 +48,44 @@ export function NftDetails({ item, tagLinks }: { item: PublicNftItem; tagLinks?:
             ["Event", item.event],
           ]}
         />
-      </Box>
+      </NftBox>
 
       {item.token ? (
-        <Box title="Token">
+        <NftBox title="Token">
           <NftTokenRows token={item.token} />
-        </Box>
+        </NftBox>
       ) : null}
 
+      {item.token ? <NftActivity key={item.id} item={item} /> : null}
+
       {item.token?.history.length ? (
-        <Box title="History">
+        <NftBox title="Exhibitions and publications">
           <NftHistoryRows history={item.token.history} />
-        </Box>
+        </NftBox>
       ) : null}
 
       {item.people.length ? (
-        <Box title="People">
+        <NftBox title="People">
           <PeopleChips people={item.people} />
-        </Box>
+        </NftBox>
       ) : null}
 
       {tags.length ? (
-        <Box title="Tags">
+        <NftBox title="Tags">
           <TagChips tags={tags} />
-        </Box>
+        </NftBox>
       ) : null}
 
       {exhibited.length ? (
-        <Box title="Exhibited">
+        <NftBox title="Exhibited">
           <AppearanceEntries items={exhibited} />
-        </Box>
+        </NftBox>
       ) : null}
 
       {featured.length ? (
-        <Box title="Featured">
+        <NftBox title="Featured">
           <AppearanceEntries items={featured} />
-        </Box>
+        </NftBox>
       ) : null}
     </div>
   );

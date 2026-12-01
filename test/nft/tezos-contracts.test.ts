@@ -22,6 +22,7 @@ describe("Tezos contract constants", () => {
       tzktApi: "https://api.shadownet.tzkt.io",
       explorer: "https://shadownet.tzkt.io",
       objkt: "https://shadownet.objkt.com",
+      objktData: "https://data.shadownet.objkt.com/v3/graphql",
     });
     expect(TOKEN_SYMBOL).toBe("HART");
   });
