@@ -39,8 +39,9 @@ function connect() {
   return connecting;
 }
 
-// Connect on first use, never at load: a request that does not wait for the connection (the keep-warm
-// ping's 401) would leave it half-open when Netlify pauses the instance, and it fails on wake.
+// Connect on first use, never at load: a request that does not wait for the connection (a 401 sent before
+// anything is read, like the watch job's without its key) would leave it half-open when Netlify pauses the
+// instance, and it fails on wake.
 export function mongoClient() {
   if (global._mongoRetryAt !== undefined && Date.now() >= global._mongoRetryAt) {
     global._mongoClientPromise = undefined;

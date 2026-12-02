@@ -23,6 +23,7 @@ import {
   sendSignInRefusedNotification,
   sendTestimonialNotification,
   sendVisitorEmail,
+  sendWatchNotification,
   siteSender,
 } from "@/lib/server/email";
 
@@ -100,6 +101,33 @@ describe("with hussain.art verified", () => {
     send.mockResolvedValueOnce({ data: null, error: { name: "validation_error", message: "Domain not verified" } });
     await expect(sendInquiryNotification(inquiry)).rejects.toThrow("Domain not verified");
   });
+
+  test("each alert says whether it was sent", async () => {
+    expect(await sendInquiryNotification(inquiry)).toBe(true);
+    expect(await sendSignInRefusedNotification({ device: "Mac · Safari", reason: "wrong-number" })).toBe(true);
+  });
+
+  test("a watch alert goes to hussain@ in the alert layout, its button opening the admin page it names", async () => {
+    const message = {
+      title: "Payout vote",
+      body: "The admin wallet voted…",
+      lines: ["The admin wallet voted for tz1cmeU…RgLWq as the payout wallet.", "Signed by the admin wallet, at 2 Dec 2026, 14:00 on Shadownet."],
+      link: { lead: "The operation on TzKT:", href: "https://shadownet.tzkt.io/opHash" },
+      url: "/admin/nft",
+    };
+    expect(await sendWatchNotification(message, true)).toBe(true);
+    const email = sent() as { from: string; to: string; subject: string; html: string; text: string };
+    expect(email).toMatchObject({ from: "Hussain.Art <hussain@hussain.art>", to: "hussain@hussain.art", subject: "Payout vote" });
+    expect(email).not.toHaveProperty("replyTo");
+    expect(email.html).toContain("https://hussain.art/admin/nft");
+    expect(email.html).toContain("https://shadownet.tzkt.io/opHash");
+    expect(email.text).toContain("The admin wallet voted for tz1cmeU…RgLWq as the payout wallet.");
+  });
+
+  test("a watch alert past the day's email budget isn't emailed", async () => {
+    expect(await sendWatchNotification({ title: "Sold", body: "", lines: [], url: "/admin/nft" }, false)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 describe("before the domain is verified", () => {
@@ -122,7 +150,8 @@ describe("alerts off", () => {
   test("nothing is sent without NOTIFICATION_EMAIL", async () => {
     vi.stubEnv("NOTIFICATION_EMAIL", "");
     vi.stubEnv("RESEND_DOMAIN", "hussain.art");
-    await sendInquiryNotification(inquiry);
+    expect(await sendInquiryNotification(inquiry)).toBe(false);
+    expect(await sendWatchNotification({ title: "Payout vote", body: "", lines: [], url: "/admin/nft" }, true)).toBe(false);
     expect(send).not.toHaveBeenCalled();
   });
 });

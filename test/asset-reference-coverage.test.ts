@@ -22,6 +22,8 @@ const COLLECTIONS_WITHOUT_ASSETS = [
   "blog_signups",
   // The collection's prices: numbers only. (Its mint drafts, nft_drafts, hold a site copy and are checked.)
   "nft_collections",
+  // The scheduled watch's lease, where the contract check got to, and the domain and balance findings.
+  "watch_state",
 ];
 
 function sourceFiles(dir: string): string[] {

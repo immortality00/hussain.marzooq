@@ -5,7 +5,8 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 const TIMEOUT_MS = 10_000;
 
-async function get(path: string): Promise<unknown> {
+/** A TzKT answer, with the chain level TzKT says it had indexed when it answered (its `tzkt-level` header). */
+async function request(path: string): Promise<{ body: unknown; level: number | null }> {
   let response: Response;
   try {
     response = await fetch(`${TEZOS_CONTRACTS.tzktApi}${path}`, {
@@ -16,11 +17,18 @@ async function get(path: string): Promise<unknown> {
   } catch (error) {
     throw new Error(`TzKT did not answer: ${error instanceof Error ? error.message : "network error"}`);
   }
-  if (response.status === 204 || response.status === 404) return null;
+  const header = Number(response.headers.get("tzkt-level"));
+  const level = Number.isSafeInteger(header) && header > 0 ? header : null;
+  if (response.status === 204 || response.status === 404) return { body: null, level };
   if (!response.ok) throw new Error(`TzKT answered ${response.status}.`);
-  return response.json().catch(() => {
+  const body = await response.json().catch(() => {
     throw new Error("TzKT returned something the site cannot read.");
   });
+  return { body, level };
+}
+
+async function get(path: string): Promise<unknown> {
+  return (await request(path)).body;
 }
 
 const enc = encodeURIComponent;
@@ -232,4 +240,89 @@ export async function tzktTokenTransfers(contract: string, tokenId: number): Pro
     amount: Number(row.amount) || 0,
     hash: typeof row.transactionId === "number" ? (hashes.get(row.transactionId) ?? null) : null,
   }));
+}
+
+/** An event a contract emitted (Michelson EMIT), as TzKT indexes it. */
+export type TzktEvent = {
+  id: number;
+  level: number;
+  timestamp: string;
+  contract: string;
+  tag: string;
+  payload: unknown;
+  /** The internal or external transaction that emitted it. */
+  transactionId: number | null;
+};
+
+function eventOf(entry: Record<string, unknown>): TzktEvent | null {
+  const contract = entry.contract && typeof entry.contract === "object" ? (entry.contract as { address?: unknown }).address : null;
+  if (typeof entry.id !== "number" || typeof entry.level !== "number" || typeof entry.timestamp !== "string") return null;
+  if (typeof contract !== "string" || typeof entry.tag !== "string") return null;
+  return {
+    id: entry.id,
+    level: entry.level,
+    timestamp: entry.timestamp,
+    contract,
+    tag: entry.tag,
+    payload: entry.payload ?? null,
+    transactionId: typeof entry.transactionId === "number" ? entry.transactionId : null,
+  };
+}
+
+/**
+ * The contracts' events after `afterId`, oldest first, and the chain level TzKT had indexed when it answered.
+ * TzKT doesn't wait for a block to be final: the caller keeps only the events deep enough.
+ */
+export async function tzktContractEvents(
+  contracts: string[],
+  afterId: number,
+  limit: number
+): Promise<{ events: TzktEvent[]; head: number }> {
+  const query = new URLSearchParams({ "contract.in": contracts.join(","), "id.gt": String(afterId), "sort.asc": "id", limit: String(limit) });
+  const { body, level } = await request(`/v1/contracts/events?${query}`);
+  const events = (Array.isArray(body) ? (body as Record<string, unknown>[]) : []).map(eventOf).filter((event): event is TzktEvent => event !== null);
+  return { events, head: level ?? (await tzktHeadLevel()) };
+}
+
+/** The newest event of the contracts at or below `maxLevel`: where a watch with no history starts. 0 when none. */
+export async function tzktNewestEventId(contracts: string[], maxLevel: number): Promise<number> {
+  const query = new URLSearchParams({ "contract.in": contracts.join(","), "level.le": String(maxLevel), "sort.desc": "id", limit: "1", select: "id,level" });
+  const body = await get(`/v1/contracts/events?${query}`);
+  const first = Array.isArray(body) ? (body[0] as { id?: unknown } | undefined) : undefined;
+  return typeof first?.id === "number" ? first.id : 0;
+}
+
+/** Each transaction's operation hash and the wallet that signed the operation (an internal call's initiator). */
+export async function tzktTransactionOrigins(ids: number[]): Promise<Map<number, { hash: string; signer: string | null }>> {
+  const out = new Map<number, { hash: string; signer: string | null }>();
+  const unique = [...new Set(ids)];
+  const address = (field: unknown) =>
+    field && typeof field === "object" && typeof (field as { address?: unknown }).address === "string"
+      ? (field as { address: string }).address
+      : null;
+  for (let start = 0; start < unique.length; start += 100) {
+    const batch = unique.slice(start, start + 100);
+    const query = new URLSearchParams({ "id.in": batch.join(","), select: "id,hash,sender,initiator", limit: String(batch.length) });
+    const body = await get(`/v1/operations/transactions?${query}`);
+    for (const entry of Array.isArray(body) ? (body as Record<string, unknown>[]) : []) {
+      if (typeof entry.id !== "number" || typeof entry.hash !== "string") continue;
+      out.set(entry.id, { hash: entry.hash, signer: address(entry.initiator) ?? address(entry.sender) });
+    }
+  }
+  return out;
+}
+
+/** Each address's balance in mutez. An address the chain has never seen is missing: it holds nothing. */
+export async function tzktBalances(addresses: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const unique = [...new Set(addresses)];
+  for (let start = 0; start < unique.length; start += 100) {
+    const batch = unique.slice(start, start + 100);
+    const query = new URLSearchParams({ "address.in": batch.join(","), select: "address,balance", limit: String(batch.length) });
+    const body = await get(`/v1/accounts?${query}`);
+    for (const entry of Array.isArray(body) ? (body as Record<string, unknown>[]) : []) {
+      if (typeof entry.address === "string" && typeof entry.balance === "number") out.set(entry.address, entry.balance);
+    }
+  }
+  return out;
 }

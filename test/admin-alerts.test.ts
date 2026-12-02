@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-const { sendAdminPush, sendInquiryNotification, sendTestimonialNotification, sendRemovalRequestNotification, after } =
+const { sendAdminPush, sendInquiryNotification, sendTestimonialNotification, sendRemovalRequestNotification, sendWatchNotification, after } =
   vi.hoisted(() => ({
     sendAdminPush: vi.fn(async () => ({ sent: 1, removed: 0, failed: 0 })),
-    sendInquiryNotification: vi.fn(async () => {}),
-    sendTestimonialNotification: vi.fn(async () => {}),
-    sendRemovalRequestNotification: vi.fn(async () => {}),
+    sendInquiryNotification: vi.fn(async () => true),
+    sendTestimonialNotification: vi.fn(async () => true),
+    sendRemovalRequestNotification: vi.fn(async () => true),
+    sendWatchNotification: vi.fn(async (_message: unknown, email: boolean) => email),
     after: vi.fn(),
   }));
 
@@ -14,6 +15,7 @@ vi.mock("@/lib/server/email", () => ({
   sendInquiryNotification,
   sendTestimonialNotification,
   sendRemovalRequestNotification,
+  sendWatchNotification,
 }));
 vi.mock("next/server", () => ({ after }));
 
@@ -101,11 +103,31 @@ describe("deliverAdminAlert", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     sendInquiryNotification.mockRejectedValueOnce(new Error("Resend rejected"));
 
-    await deliverAdminAlert(inquiry);
+    expect(await deliverAdminAlert(inquiry)).toEqual({ emailed: false, emailFailed: true, pushed: 1, pushFailed: false });
 
     expect(sendAdminPush).toHaveBeenCalledTimes(1);
     expect(error).toHaveBeenCalledWith("[admin-alert] inquiry email failed", expect.any(Error));
     error.mockRestore();
+  });
+
+  test("says what reached Hussain: the email, and how many devices the push reached", async () => {
+    expect(await deliverAdminAlert(removal)).toEqual({ emailed: true, emailFailed: false, pushed: 1, pushFailed: false });
+    sendRemovalRequestNotification.mockResolvedValueOnce(false);
+    sendAdminPush.mockResolvedValueOnce({ sent: 0, removed: 0, failed: 2 });
+    expect(await deliverAdminAlert(removal)).toEqual({ emailed: false, emailFailed: false, pushed: 0, pushFailed: true });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    sendAdminPush.mockRejectedValueOnce(new Error("database down"));
+    expect(await deliverAdminAlert(removal)).toMatchObject({ pushed: 0, pushFailed: true });
+    error.mockRestore();
+  });
+
+  test("a watch alert pushes its own title, text and page, and is emailed only when allowed", async () => {
+    const message = { title: "Payout vote", body: "The admin wallet voted.", lines: ["The admin wallet voted."], url: "/admin/nft" };
+    expect(adminAlertPush({ kind: "watch", message, email: true })).toEqual({ title: "Payout vote", body: "The admin wallet voted.", url: "/admin/nft" });
+
+    expect(await deliverAdminAlert({ kind: "watch", message, email: false })).toMatchObject({ emailed: false, pushed: 1 });
+    expect(sendWatchNotification).toHaveBeenLastCalledWith(message, false);
+    expect(await deliverAdminAlert({ kind: "watch", message, email: true })).toMatchObject({ emailed: true, pushed: 1 });
   });
 });
 

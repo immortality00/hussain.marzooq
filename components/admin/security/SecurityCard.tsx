@@ -12,6 +12,7 @@ import type { AdminPasskey } from "@/lib/server/passkeys";
 import { AddPasskeyDialog } from "./AddPasskeyDialog";
 import { PasskeyList } from "./PasskeyList";
 import { useAdminSecurity } from "./useAdminSecurity";
+import { WatchStatusLine } from "./WatchStatusLine";
 
 export function SecurityCard() {
   const security = useAdminData()?.security;
@@ -47,6 +48,8 @@ export function SecurityCard() {
             <span className="min-w-0 flex-1 wrap-anywhere">Sign-in waiting — {security.signIns[0]!.device}</span>
           </AdminLink>
         ) : null}
+
+        {security.watch ? <WatchStatusLine status={security.watch} /> : null}
 
         <PasskeyList passkeys={security.passkeys} busy={actions.busy} onRemove={remove} />
 

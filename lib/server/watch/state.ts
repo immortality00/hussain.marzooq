@@ -1,0 +1,105 @@
+import type { Db } from "mongodb";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { getDb } from "@/lib/server/db";
+import type { SourceState } from "@/lib/watch-findings";
+
+// The watch's own records in "watch_state", one document each: the lease that keeps two runs apart, where the contract
+// check got to, and what the domain and balance checks found. Nothing in it is an asset; the daily backup keeps it.
+
+export type CheckSource = "registry" | "dns" | "web" | "balances";
+
+export type LeaseDoc = { _id: "lease"; until: Date };
+
+export type ContractsWatchDoc = {
+  _id: string;
+  /** The last event handled; null until the first successful read. */
+  cursor: number | null;
+  /** The last time the events were read. */
+  checkedAt: Date | null;
+  failingSince: Date | null;
+  failingAlerted: boolean;
+  /** A security alert that reached nobody: the same events are checked again, up to `toId`, without resending what
+   * was delivered. */
+  retry: { toId: number; since: Date; delivered: string[] } | null;
+};
+
+export type ChecksWatchDoc = {
+  _id: "checks";
+  runAt: Date;
+  sources: Partial<Record<CheckSource, SourceState>>;
+};
+
+export function watchStates<T extends { _id: string }>(db: Db) {
+  return db.collection<T>("watch_state");
+}
+
+/** One record per network and collection, so a move to mainnet starts its own history. */
+export function contractsStateId(): string {
+  return `contracts:${TEZOS_CONTRACTS.network}:${TEZOS_CONTRACTS.collection}`;
+}
+
+const LEASE_MS = 90_000;
+
+/** Takes the run for 90 seconds (longer than a function may run), or returns false while another run holds it. */
+export async function claimLease(db: Db, now: Date): Promise<boolean> {
+  const leases = watchStates<LeaseDoc>(db);
+  await leases.updateOne({ _id: "lease" }, { $setOnInsert: { until: new Date(0) } }, { upsert: true });
+  const claimed = await leases.findOneAndUpdate(
+    { _id: "lease", until: { $lt: now } },
+    { $set: { until: new Date(now.getTime() + LEASE_MS) } }
+  );
+  return claimed !== null;
+}
+
+export async function releaseLease(db: Db): Promise<void> {
+  await watchStates<LeaseDoc>(db).updateOne({ _id: "lease" }, { $set: { until: new Date(0) } });
+}
+
+export type WatchStatus =
+  | { state: "unchecked" }
+  | { state: "ok" }
+  | { state: "attention"; contractsStoppedAt: string | null; checksStoppedAt: string | null; problems: string[] };
+
+const CONTRACTS_STALE_MS = 15 * 60_000;
+const CHECKS_STALE_MS = 30 * 60_000;
+
+export const SOURCE_LABELS: Record<CheckSource, string> = {
+  registry: "The domains' registry records",
+  dns: "The domains' DNS records",
+  web: "The site's addresses and certificate",
+  balances: "The wallets' balances",
+};
+
+/**
+ * The dashboard's line about the watch. It changes only when something changes — never with each run — so the admin
+ * data stays "unchanged" between checks.
+ */
+export function watchStatusOf(
+  contracts: ContractsWatchDoc | null,
+  checks: ChecksWatchDoc | null,
+  now: Date
+): WatchStatus {
+  if (!contracts?.checkedAt && !checks) return { state: "unchecked" };
+
+  const contractsStoppedAt =
+    contracts?.checkedAt && now.getTime() - contracts.checkedAt.getTime() > CONTRACTS_STALE_MS ? contracts.checkedAt.toISOString() : null;
+  const checksStoppedAt = checks && now.getTime() - checks.runAt.getTime() > CHECKS_STALE_MS ? checks.runAt.toISOString() : null;
+
+  const problems: string[] = [];
+  for (const [source, state] of Object.entries(checks?.sources ?? {}) as [CheckSource, SourceState][]) {
+    for (const finding of state.findings) if (finding.alertedAt) problems.push(finding.text);
+    if (state.uncheckedAlertedAt) problems.push(`${SOURCE_LABELS[source]} can't be checked.`);
+  }
+
+  if (!contractsStoppedAt && !checksStoppedAt && problems.length === 0) return { state: "ok" };
+  return { state: "attention", contractsStoppedAt, checksStoppedAt, problems };
+}
+
+export async function loadWatchStatus(now: Date = new Date()): Promise<WatchStatus> {
+  const db = await getDb();
+  const [contracts, checks] = await Promise.all([
+    watchStates<ContractsWatchDoc>(db).findOne({ _id: contractsStateId() }),
+    watchStates<ChecksWatchDoc>(db).findOne({ _id: "checks" }),
+  ]);
+  return watchStatusOf(contracts, checks, now);
+}

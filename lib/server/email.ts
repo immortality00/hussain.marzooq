@@ -1,7 +1,8 @@
 import { Resend } from "resend";
 import { getBaseUrl } from "@/lib/server/get-base-url";
 import { SITE_EMAIL, SITE_EMAIL_DOMAIN, type SiteEmailKey } from "@/lib/site-emails";
-import { inquiryAlert, removalAlert, reviewAlert, signInRefusedAlert } from "@/lib/server/alert-emails";
+import { inquiryAlert, removalAlert, reviewAlert, signInRefusedAlert, watchAlert } from "@/lib/server/alert-emails";
+import type { WatchMessage } from "@/lib/watch-message";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -98,30 +99,46 @@ export async function sendVisitorEmail(inbox: SiteEmailKey, to: string, content:
   }
 }
 
-export async function sendInquiryNotification(data: Parameters<typeof inquiryAlert>[0]) {
+// Each alert returns true once Resend accepted it, false when alert emails are off (no NOTIFICATION_EMAIL).
+
+export async function sendInquiryNotification(data: Parameters<typeof inquiryAlert>[0]): Promise<boolean> {
   const delivery = alertDelivery("inquiries");
-  if (!delivery) return;
+  if (!delivery) return false;
   const baseUrl = await getBaseUrl();
   await sendAdminEmail(delivery, inquiryAlert(data, baseUrl), data.email);
+  return true;
 }
 
-export async function sendTestimonialNotification(data: Parameters<typeof reviewAlert>[0]) {
+export async function sendTestimonialNotification(data: Parameters<typeof reviewAlert>[0]): Promise<boolean> {
   const delivery = alertDelivery("hussain");
-  if (!delivery) return;
+  if (!delivery) return false;
   const baseUrl = await getBaseUrl();
   await sendAdminEmail(delivery, reviewAlert(data, baseUrl), data.email);
+  return true;
 }
 
-export async function sendRemovalRequestNotification(data: Parameters<typeof removalAlert>[0]) {
+export async function sendRemovalRequestNotification(data: Parameters<typeof removalAlert>[0]): Promise<boolean> {
   const delivery = alertDelivery("privacy");
-  if (!delivery) return;
+  if (!delivery) return false;
   const baseUrl = await getBaseUrl();
   await sendAdminEmail(delivery, removalAlert(data, baseUrl), data.email);
+  return true;
 }
 
-export async function sendSignInRefusedNotification(data: Parameters<typeof signInRefusedAlert>[0]) {
+export async function sendSignInRefusedNotification(data: Parameters<typeof signInRefusedAlert>[0]): Promise<boolean> {
   const delivery = alertDelivery("hussain");
-  if (!delivery) return;
+  if (!delivery) return false;
   const baseUrl = await getBaseUrl();
   await sendAdminEmail(delivery, signInRefusedAlert(data, baseUrl));
+  return true;
+}
+
+/** A watch alert (contracts, domains, balances) to hussain@. `email` false: this one goes by push alone. */
+export async function sendWatchNotification(message: WatchMessage, email: boolean): Promise<boolean> {
+  if (!email) return false;
+  const delivery = alertDelivery("hussain");
+  if (!delivery) return false;
+  const baseUrl = await getBaseUrl();
+  await sendAdminEmail(delivery, watchAlert(message, baseUrl));
+  return true;
 }

@@ -61,6 +61,7 @@ const routes: [string, () => Promise<Response>][] = [
   ["admin passkey answer", async () => (await import("@/app/admin/login/passkey/route")).POST(new Request("http://l/x", json({ id: "cred" })))],
   ["admin approval start", async () => (await import("@/app/admin/login/approval/route")).POST(new Request("http://l/x", { method: "POST" }))],
   ["admin approval check", async () => (await import("@/app/admin/login/approval/route")).GET(new Request("http://l/x"))],
+  ["watch", async () => (await import("@/app/api/watch/route")).POST(new Request("http://l/x", { method: "POST", headers: { authorization: `Bearer ${(await import("@/lib/server/watch-key")).watchKey()}` } }))],
 ];
 
 describe("public API routes when the database is down", () => {

@@ -1,6 +1,7 @@
 import type { EmailContent } from "@/lib/server/email";
 import { frame, headline, paragraph, pill, plainLink, quote, SIGN_OFF } from "@/lib/server/email-frame";
 import { adminInquiryHref, adminReviewHref } from "@/lib/admin-links";
+import type { WatchMessage } from "@/lib/watch-message";
 
 // The admin alerts, in the same layout as the visitor emails. iCloud sent the old bare alert to Junk every time
 // (score 4.33) while the same alert in this layout, from the same address to the same inbox, reached the Inbox (U1).
@@ -77,5 +78,15 @@ export function signInRefusedAlert(data: { device: string; reason: "rejected" | 
     heading: "Admin sign-in refused",
     lines: [`Device: ${data.device}`, `${why} The password was right, so change it if this was not you.`],
     action: { href: `${baseUrl}/admin/dashboard`, label: "Open admin" },
+  });
+}
+
+export function watchAlert(message: WatchMessage, baseUrl: string): EmailContent {
+  return alertEmail({
+    subject: message.title,
+    heading: message.title,
+    lines: message.lines,
+    link: message.link,
+    action: { href: `${baseUrl}${message.url}`, label: "Open admin" },
   });
 }

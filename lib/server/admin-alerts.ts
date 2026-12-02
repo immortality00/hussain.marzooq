@@ -4,9 +4,11 @@ import {
   sendRemovalRequestNotification,
   sendSignInRefusedNotification,
   sendTestimonialNotification,
+  sendWatchNotification,
 } from "@/lib/server/email";
 import { sendAdminPush } from "@/lib/server/push";
 import type { PushPayload } from "@/lib/push-subscription";
+import type { WatchMessage } from "@/lib/watch-message";
 import { ADMIN_APPROVE_SIGN_IN_PATH } from "@/lib/auth/admin-next-path";
 import { adminInquiryHref, adminReviewHref } from "@/lib/admin-links";
 
@@ -42,6 +44,13 @@ export type AdminAlert =
       kind: "sign-in-refused";
       device: string;
       reason: "rejected" | "wrong-number";
+    }
+  | {
+      // The scheduled watch (lib/server/watch): the contracts, the domains, the wallets' balances. `email` false
+      // sends the push alone (routine alerts past the day's email budget).
+      kind: "watch";
+      message: WatchMessage;
+      email: boolean;
     };
 
 const SNIPPET_LENGTH = 120;
@@ -81,6 +90,8 @@ export function adminAlertPush(alert: AdminAlert): PushPayload {
         body: `${alert.device} · ${alert.reason === "wrong-number" ? "wrong number picked" : "rejected"}`,
         url: "/admin/dashboard",
       };
+    case "watch":
+      return { title: alert.message.title, body: alert.message.body, url: alert.message.url };
   }
 }
 
@@ -94,10 +105,15 @@ function sendAlertEmail(alert: AdminAlert) {
       return sendRemovalRequestNotification(alert);
     case "sign-in-refused":
       return sendSignInRefusedNotification(alert);
+    case "watch":
+      return sendWatchNotification(alert.message, alert.email);
   }
 }
 
-export async function deliverAdminAlert(alert: AdminAlert) {
+/** What reached Hussain: an email (false when alert emails are off), and how many devices the push reached. */
+export type AlertOutcome = { emailed: boolean; emailFailed: boolean; pushed: number; pushFailed: boolean };
+
+export async function deliverAdminAlert(alert: AdminAlert): Promise<AlertOutcome> {
   const [email, push] = await Promise.allSettled([
     sendAlertEmail(alert),
     sendAdminPush(adminAlertPush(alert)),
@@ -109,6 +125,12 @@ export async function deliverAdminAlert(alert: AdminAlert) {
   if (push.status === "rejected") {
     console.error(`[admin-alert] ${alert.kind} push failed`, push.reason);
   }
+  return {
+    emailed: email.status === "fulfilled" && email.value === true,
+    emailFailed: email.status === "rejected",
+    pushed: push.status === "fulfilled" ? push.value.sent : 0,
+    pushFailed: push.status === "rejected" || push.value.failed > 0,
+  };
 }
 
 export function queueAdminAlert(alert: AdminAlert) {
