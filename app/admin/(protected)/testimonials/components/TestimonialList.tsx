@@ -1,6 +1,7 @@
 import { AdminProcessingPill } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { countOf } from "@/lib/plural";
+import { PlaceBadge } from "@/components/admin/alerts/place";
 import {
   type TestimonialItem,
   identityLine,
@@ -65,7 +66,8 @@ export function ReviewRow({
           </div>
         </button>
 
-        <div className="flex flex-wrap gap-2 lg:justify-end">
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          <PlaceBadge page="/admin/testimonials" row={item.id} />
           <button
             type="button"
             onClick={() => onInspect(item)}

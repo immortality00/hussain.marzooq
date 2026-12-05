@@ -1,0 +1,90 @@
+@layer utilities {
+  /* An icon-only control's name (components/admin/HoverLabel.tsx): on hover after 400 ms, as tooltips go, at once on
+     keyboard focus, never while the control is pressed (a drag handle being dragged). Drawn in the foreground colour, so
+     it reads in both themes. Not laid out while hidden (display: none): a hidden label at a card's edge would otherwise
+     make the card scrollable sideways, and focus or a "bring into view" would shift its contents. Where it shows, its
+     side keeps it inside the card: left of a control at a row's end, right of one at a row's start. */
+  .hm-tip {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .hm-tip-label {
+    position: absolute;
+    z-index: 40;
+    left: 50%;
+    bottom: calc(100% + 6px);
+    translate: -50% 0;
+    display: none;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      opacity 150ms ease,
+      display 150ms;
+    transition-behavior: allow-discrete;
+  }
+
+  .hm-tip[data-tip-side="bottom"] > .hm-tip-label {
+    bottom: auto;
+    top: calc(100% + 6px);
+  }
+
+  .hm-tip[data-tip-side="left"] > .hm-tip-label,
+  .hm-tip[data-tip-side="right"] > .hm-tip-label {
+    bottom: 50%;
+    translate: 0 50%;
+  }
+
+  .hm-tip[data-tip-side="left"] > .hm-tip-label {
+    left: auto;
+    right: calc(100% + 8px);
+  }
+
+  .hm-tip[data-tip-side="right"] > .hm-tip-label {
+    left: calc(100% + 8px);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .hm-tip:hover > .hm-tip-label {
+      display: block;
+      opacity: 1;
+      transition-delay: 400ms;
+    }
+
+    @starting-style {
+      .hm-tip:hover > .hm-tip-label {
+        opacity: 0;
+      }
+    }
+  }
+
+  .hm-tip:has(:focus-visible) > .hm-tip-label {
+    display: block;
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  @starting-style {
+    .hm-tip:has(:focus-visible) > .hm-tip-label {
+      opacity: 0;
+    }
+  }
+
+  .hm-tip:active > .hm-tip-label {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hm-tip-label {
+      transition: none;
+    }
+  }
+}

@@ -1,68 +1,101 @@
 "use client";
 
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
+import { AdminCard } from "@/components/admin/AdminCard";
 import { AdminLink } from "@/components/admin/AdminLink";
+import { SEVERITY_TEXT } from "@/components/admin/alerts/alert-view";
+import { RollingNumber } from "@/components/shared/RollingNumber";
+import type { AlertSeverity } from "@/lib/alerts";
+import { cn } from "@/lib/utils";
 
-export function AttentionRow({
-  icon: Icon,
-  label,
-  count,
-  href,
-}: {
-  icon: LucideIcon;
-  label: string;
-  count: number;
-  href: string;
-}) {
-  const active = count > 0;
+/** A row: how many unread alerts of one kind (or, for pages switched off, how many), coloured by the most serious of
+ * them — red, yellow, or none for news alone — and grey at 0. */
+export type AttentionItem = { icon: LucideIcon; label: string; count: number; href: string; tone?: AlertSeverity };
+
+/** Every kind of alert in two columns — the watch's, then what waits on the site — each with its number, 0 included,
+ * and "All clear." in the title row when every one is 0. */
+export function NeedsAttention({ columns }: { columns: AttentionItem[][] }) {
+  const clear = columns.every((column) => column.every((item) => item.count === 0));
+  return (
+    <AdminCard
+      title="Needs attention"
+      action={
+        clear ? (
+          <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Check className="size-4" aria-hidden="true" />
+            All clear.
+          </span>
+        ) : null
+      }
+    >
+      <div className="grid p-1.5 sm:grid-cols-2">
+        {columns.map((column, index) => (
+          <div key={index}>
+            {column.map((item) => (
+              <AttentionRow key={item.label} {...item} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </AdminCard>
+  );
+}
+
+function AttentionRow({ icon: Icon, label, count, href, tone: severity = "warning" }: AttentionItem) {
+  const tone = count ? SEVERITY_TEXT[severity] : "text-muted-foreground";
   return (
     <AdminLink
       href={href}
-      className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-accent/40"
+      className="group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition-colors hover:bg-accent/40"
     >
-      <span
-        className={`inline-flex size-9 shrink-0 items-center justify-center rounded-xl border ${
-          active ? "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400" : "text-muted-foreground"
-        }`}
-      >
-        <Icon className="size-4" />
-      </span>
-      <span className="flex-1 text-sm">{label}</span>
-      <span
-        className={`font-mono text-2xl font-semibold tabular-nums ${
-          active ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground/60"
-        }`}
-      >
-        {count}
-      </span>
-      {active ? (
-        <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-      ) : (
-        <Check className="size-4 text-muted-foreground/50" />
-      )}
+      <Icon className={cn("size-4 shrink-0", tone)} aria-hidden="true" />
+      <span className={cn("min-w-0 flex-1 wrap-anywhere", count ? null : "text-muted-foreground")}>{label}</span>
+      <RollingNumber value={count} className={cn("font-mono text-base font-semibold", tone)} />
+      <ChevronRight
+        className={cn(
+          "size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5",
+          count ? null : "invisible"
+        )}
+        aria-hidden="true"
+      />
     </AdminLink>
   );
 }
 
-export function LibraryTile({
-  icon: Icon,
-  label,
-  value,
-  href,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number;
-  href: string;
-}) {
+export type LibraryCount = { label: string; value: number; href: string };
+export type LibraryCategory = LibraryCount & { icon: LucideIcon };
+
+/** The library in two lines: every list's size, each opening its list, then the media by category with how many are
+ * public, scheduled and hidden. */
+export function Library({ counts, categories, visibility }: { counts: LibraryCount[]; categories: LibraryCategory[]; visibility: string }) {
   return (
-    <AdminLink
-      href={href}
-      className="rounded-2xl border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-accent/40"
-    >
-      <Icon className="size-4 text-muted-foreground" />
-      <div className="mt-3 font-mono text-2xl font-semibold tabular-nums tracking-tight">{value}</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">{label}</div>
-    </AdminLink>
+    <AdminCard title="Library">
+      <div className="grid grid-cols-3 lg:grid-cols-6">
+        {counts.map((count) => (
+          <AdminLink
+            key={count.label}
+            href={count.href}
+            className="min-w-0 px-2 py-3 text-center transition-colors hover:bg-accent/40"
+          >
+            <RollingNumber value={count.value} className="flex justify-center font-mono text-xl font-semibold tracking-tight" />{" "}
+            <span className="block text-xs text-muted-foreground wrap-anywhere">{count.label}</span>
+          </AdminLink>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t px-5 py-2.5 text-sm">
+        {categories.map(({ icon: Icon, ...category }) => (
+          <AdminLink
+            key={category.label}
+            href={category.href}
+            className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Icon className="size-3.5" aria-hidden="true" />
+            <span>{category.label}</span>{" "}
+            <RollingNumber value={category.value} className="font-mono text-foreground" />
+          </AdminLink>
+        ))}
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground sm:ml-auto">{visibility}</span>
+      </div>
+    </AdminCard>
   );
 }

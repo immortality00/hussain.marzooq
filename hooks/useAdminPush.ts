@@ -12,6 +12,7 @@ import {
   sendTestPush,
 } from "@/lib/client/admin-push-api";
 import { runAfterAdminData } from "@/lib/client/admin-store";
+import { useConfirmIdentity } from "@/components/admin/security/useConfirmIdentity";
 import { endpointHash, pushDeviceState, type PushDevice } from "@/lib/push-subscription";
 import { countOf } from "@/lib/plural";
 
@@ -32,6 +33,7 @@ export function useAdminPush(publicKey: string | null, devices: PushDevice[]) {
   const [blocked, setBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const { feedback, notify, run } = useAdminAction({ autoDismiss: true });
+  const identity = useConfirmIdentity();
 
   const state = pushDeviceState({
     endpoint: local?.subscription.endpoint ?? null,
@@ -71,9 +73,10 @@ export function useAdminPush(publicKey: string | null, devices: PushDevice[]) {
     );
   }, [state, local, notify]);
 
-  async function act(fn: () => Promise<void>, successText?: string) {
+  async function act(fn: () => Promise<void | "cancelled">, successText?: string) {
     setBusy(true);
-    await run(fn, { successText });
+    const result = await run(fn);
+    if (result !== null && result !== "cancelled" && successText) notify("ok", successText);
     setBusy(false);
   }
 
@@ -105,11 +108,14 @@ export function useAdminPush(publicKey: string | null, devices: PushDevice[]) {
     }, "Notifications are on for this device.");
   };
 
+  // Turning notifications off — here or for another device — carries Face ID / Touch ID (or the password).
   const disable = () =>
     act(async () => {
       const subscription = await registrationRef.current?.pushManager.getSubscription();
       if (subscription) {
-        await deletePushDevice({ endpoint: subscription.endpoint });
+        const answer = await identity.answer();
+        if (!answer) return "cancelled";
+        await deletePushDevice({ endpoint: subscription.endpoint }, answer);
         await subscription.unsubscribe();
       }
       forgetSavedPushDevice();
@@ -127,8 +133,21 @@ export function useAdminPush(publicKey: string | null, devices: PushDevice[]) {
 
   const removeDevice = (id: string) =>
     act(async () => {
-      await deletePushDevice({ id });
+      const answer = await identity.answer();
+      if (!answer) return "cancelled";
+      await deletePushDevice({ id }, answer);
     }, "Device removed.");
 
-  return { support, subscribed: state !== "off", blocked, busy, feedback, enable, disable, sendTest, removeDevice };
+  return {
+    support,
+    subscribed: state !== "off",
+    blocked,
+    busy,
+    feedback,
+    enable,
+    disable,
+    sendTest,
+    removeDevice,
+    identityDialog: identity.dialog,
+  };
 }

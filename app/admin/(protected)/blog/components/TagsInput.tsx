@@ -3,6 +3,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { adminFieldShellClasses } from "@/components/admin/admin-input";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 
 export function TagsInput({
   value,
@@ -40,14 +41,16 @@ export function TagsInput({
           className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
         >
           {tag}
-          <button
-            type="button"
-            aria-label={`Remove ${tag}`}
-            onClick={() => onChange(value.filter((t) => t !== tag))}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-3" />
-          </button>
+          <HoverLabel label={`Remove ${tag}`}>
+            <button
+              type="button"
+              aria-label={`Remove ${tag}`}
+              onClick={() => onChange(value.filter((t) => t !== tag))}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3" />
+            </button>
+          </HoverLabel>
         </span>
       ))}
       <input

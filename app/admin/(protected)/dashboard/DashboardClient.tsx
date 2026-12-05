@@ -1,32 +1,47 @@
 "use client";
 
-import { AdminLink } from "@/components/admin/AdminLink";
 import {
-  Star,
-  Inbox,
-  ImageOff,
-  EyeOff,
-  UserX,
-  Camera,
-  Video,
-  Clapperboard,
   Bitcoin,
-  Palette,
-  Users,
-  Briefcase,
-  GalleryHorizontalEnd,
+  Camera,
+  Clapperboard,
+  EyeOff,
+  Globe,
+  Hourglass,
+  ImageOff,
+  Inbox,
+  KeyRound,
   NotebookPen,
+  Palette,
+  Radar,
+  ScrollText,
+  Star,
+  UserPen,
+  UserX,
+  Video,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { AlertPlaceProvider } from "@/components/admin/alerts/place";
+import { DashboardCopy } from "@/components/admin/DashboardCopy";
 import { PushNotificationsCard } from "@/components/admin/push/PushNotificationsCard";
 import { SecurityCard } from "@/components/admin/security/SecurityCard";
-import { DashboardCopy } from "@/components/admin/DashboardCopy";
-import { useAdminPreview } from "@/hooks/useAdminData";
-import { AttentionRow, LibraryTile } from "./DashboardParts";
-import { adminBlogHref, adminInquiriesHref, adminTestimonialsHref } from "@/lib/admin-links";
+import { useAddressValues } from "@/hooks/useAddressValues";
+import { useAdminData, useAdminPreview } from "@/hooks/useAdminData";
+import { useRevealFocus } from "@/hooks/useRevealFocus";
+import {
+  adminAlertsHref,
+  adminBlogHref,
+  adminDashboardHref,
+  adminInquiriesHref,
+  adminNftHref,
+  adminTestimonialsHref,
+  DASHBOARD_PARAMS,
+} from "@/lib/admin-links";
+import { countSeverity, totalOf, type AlertSource } from "@/lib/alerts";
 import { mediaListHref } from "../media/lib/media-list-address";
 import { NO_FILTERS } from "../media/lib/media-pages";
+import { Library, NeedsAttention, type AttentionItem } from "./DashboardParts";
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   photography: Camera,
@@ -36,116 +51,76 @@ const CATEGORY_ICONS: Record<string, LucideIcon> = {
   art: Palette,
 };
 
+/** The dashboard: what needs attention, the library, notifications and security. A card an alert is about (Security,
+ * Notifications) carries its badge; one an alert's link opened is outlined. */
 export default function DashboardClient() {
   const snapshot = useAdminPreview();
+  const loaded = Boolean(useAdminData());
+  const [address] = useAddressValues(DASHBOARD_PARAMS);
+  useRevealFocus(address.focus, loaded);
   if (!snapshot) return null;
-  const { stats, missingImage, hidden } = snapshot.dashboard;
-
-  const attention = [
-    { icon: Star, label: "Testimonials to review", count: stats.testimonials.pending, href: adminTestimonialsHref("pending") },
-    { icon: Inbox, label: "New inquiries", count: stats.inquiries.new, href: adminInquiriesHref("new") },
-    { icon: UserX, label: "Removal requests", count: stats.removalRequests, href: "/admin/removal-requests" },
-    { icon: NotebookPen, label: "Blog drafts waiting", count: stats.blogDrafts ?? 0, href: adminBlogHref("waiting") },
-    { icon: ImageOff, label: "Pages missing an image", count: missingImage, href: "/admin/pages" },
-    { icon: EyeOff, label: "Pages hidden from the site", count: hidden, href: "/admin/pages" },
+  const { stats, hidden } = snapshot.dashboard;
+  const { alerts } = snapshot;
+  const { media } = stats;
+  // Each kind's number by the one rule — its unread alerts, so reading one lowers it here as everywhere — in the
+  // colour of the most serious of them; the pages switched off are his choice, not an alert.
+  const kind = (source: AlertSource, icon: LucideIcon, label: string, href: string): AttentionItem => {
+    const counts = alerts.sources[source];
+    return { icon, label, href, count: counts ? totalOf(counts) : 0, tone: counts ? countSeverity(counts) : undefined };
+  };
+  const columns: AttentionItem[][] = [
+    [
+      kind("contracts", ScrollText, "Contracts", adminNftHref("contracts")),
+      kind("wallets", Wallet, "Wallets", adminNftHref("wallets")),
+      kind("domains", Globe, "Domains", adminAlertsHref()),
+      kind("sign-in", KeyRound, "Sign-ins", adminDashboardHref("security")),
+      kind("watch", Radar, "Watch checks", adminAlertsHref()),
+      kind("you", UserPen, "Your changes", adminAlertsHref()),
+    ],
+    [
+      kind("inquiries", Inbox, "New inquiries", adminInquiriesHref("new")),
+      kind("reviews", Star, "Testimonials to review", adminTestimonialsHref("pending")),
+      kind("privacy", UserX, "Removal requests", "/admin/removal-requests"),
+      kind("blog", NotebookPen, "Blog drafts waiting", adminBlogHref("waiting")),
+      kind("minting", Hourglass, "Unfinished mints", adminNftHref("unfinished")),
+      kind("pages", ImageOff, "Pages missing an image", "/admin/pages"),
+      { icon: EyeOff, label: "Pages hidden from the site", count: hidden, href: "/admin/pages" },
+    ],
   ];
 
-  const categoryTotal = stats.media.byCategory.reduce((sum, c) => sum + c.count, 0);
+  const hiddenMedia = media.total - media.public - (media.scheduled ?? 0);
+  const visibility = [`${media.public} public`, media.scheduled ? `${media.scheduled} scheduled` : null, `${hiddenMedia} hidden`]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <>
-      <div className="space-y-10">
+    <AlertPlaceProvider page="/admin/dashboard" focus={address.focus}>
+      <div className="space-y-4">
         <DashboardCopy />
         <AdminPageHeader title="Dashboard" />
-
-        <section className="overflow-hidden rounded-2xl border">
-          <div className="border-b px-5 py-3">
-            <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-              Needs attention
-            </h2>
-          </div>
-          <div className="divide-y">
-            {attention.map((item) => (
-              <AttentionRow key={item.label} {...item} />
-            ))}
-          </div>
-        </section>
-
-        <section className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          <div className="rounded-2xl border bg-card p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="font-mono text-4xl font-semibold tabular-nums tracking-tight">
-                  {stats.media.total}
-                </div>
-                <div className="mt-1 text-sm text-muted-foreground">Total media</div>
-              </div>
-              <div className="text-right font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                <div>
-                  <span className="tabular-nums text-foreground">{stats.media.public}</span> public
-                </div>
-                {stats.media.scheduled ? (
-                  <div className="mt-1">
-                    <span className="tabular-nums text-foreground">{stats.media.scheduled}</span> scheduled
-                  </div>
-                ) : null}
-                <div className="mt-1">
-                  <span className="tabular-nums text-foreground">
-                    {stats.media.total - stats.media.public - (stats.media.scheduled ?? 0)}
-                  </span>{" "}
-                  hidden
-                </div>
-              </div>
-            </div>
-
-            {categoryTotal > 0 && (
-              <div className="mt-5 flex h-2 overflow-hidden rounded-full bg-muted">
-                {stats.media.byCategory
-                  .filter((c) => c.count > 0)
-                  .map((c, i) => (
-                    <div
-                      key={c.key}
-                      className="h-full"
-                      style={{
-                        width: `${(c.count / categoryTotal) * 100}%`,
-                        backgroundColor: `color-mix(in oklch, var(--foreground) ${90 - i * 15}%, transparent)`,
-                      }}
-                    />
-                  ))}
-              </div>
-            )}
-
-            <div className="mt-5 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-              {stats.media.byCategory.map((c) => {
-                const Icon = CATEGORY_ICONS[c.key] ?? Camera;
-                return (
-                  <AdminLink
-                    key={c.key}
-                    href={mediaListHref({ ...NO_FILTERS, category: c.key })}
-                    className="flex items-center gap-2.5 rounded-lg py-1 text-sm transition-colors hover:text-foreground"
-                  >
-                    <Icon className="size-4 text-muted-foreground" />
-                    <span className="flex-1 text-muted-foreground">{c.label}</span>
-                    <span className="font-mono tabular-nums">{c.count}</span>
-                  </AdminLink>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 content-start">
-            <LibraryTile icon={Users} label="People" value={stats.people} href="/admin/people" />
-            <LibraryTile icon={Briefcase} label="Services" value={stats.services} href="/admin/services" />
-            <LibraryTile icon={GalleryHorizontalEnd} label="Galleries" value={stats.privateGalleries} href="/admin/private-galleries" />
-            <LibraryTile icon={Star} label="Testimonials" value={stats.testimonials.total} href="/admin/testimonials" />
-            <LibraryTile icon={Inbox} label="Active inquiries" value={stats.inquiries.active} href="/admin/inquiries" />
-          </div>
-        </section>
-
-        <PushNotificationsCard publicKey={snapshot.push.publicKey} devices={snapshot.push.devices} />
-
-        <SecurityCard />
+        <NeedsAttention columns={columns} />
+        <Library
+          counts={[
+            { label: "Media", value: media.total, href: "/admin/media/list" },
+            { label: "People", value: stats.people, href: "/admin/people" },
+            { label: "Services", value: stats.services, href: "/admin/services" },
+            { label: "Galleries", value: stats.privateGalleries, href: "/admin/private-galleries" },
+            { label: "Testimonials", value: stats.testimonials.total, href: "/admin/testimonials" },
+            { label: "Inquiries", value: stats.inquiries.active, href: "/admin/inquiries" },
+          ]}
+          categories={media.byCategory.map((category) => ({
+            icon: CATEGORY_ICONS[category.key] ?? Camera,
+            label: category.label,
+            value: category.count,
+            href: mediaListHref({ ...NO_FILTERS, category: category.key }),
+          }))}
+          visibility={visibility}
+        />
+        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <PushNotificationsCard publicKey={snapshot.push.publicKey} devices={snapshot.push.devices} />
+          <SecurityCard />
+        </div>
       </div>
-    </>
+    </AlertPlaceProvider>
   );
 }

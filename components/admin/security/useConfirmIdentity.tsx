@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { confirmIdentity } from "@/lib/client/admin-security-api";
+import { confirmIdentity, identityAnswer } from "@/lib/client/admin-security-api";
 import { PasswordDialog } from "./PasswordDialog";
 
 type Pending = { resolve: (password: string | null) => void };
 
 /**
- * "Confirm it's you" before a guarded action: Face ID / Touch ID, else the password in a dialog.
- * `check()` resolves true once the server accepted it, false when cancelled, and throws its reason.
+ * "Confirm it's you": Face ID / Touch ID, else the password in a dialog. `answer()` gets the answer a guarded change
+ * carries for the server to check (null when cancelled); `check()` has the server check it on its own, for an action it
+ * can't check itself — true once accepted, false when cancelled; it throws the server's reason.
  */
 export function useConfirmIdentity() {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -31,5 +32,5 @@ export function useConfirmIdentity() {
     />
   ) : null;
 
-  return { check: () => confirmIdentity(askPassword), dialog };
+  return { check: () => confirmIdentity(askPassword), answer: () => identityAnswer(askPassword), dialog };
 }

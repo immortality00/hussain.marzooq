@@ -32,9 +32,7 @@ export function AdminSidebarNav() {
                 )}
               >
                 <span>{item.label}</span>
-                {item.href === "/admin/dashboard" ? (
-                  <AdminNavBadge />
-                ) : null}
+                <AdminNavBadge href={item.href} />
               </AdminLink>
             );
           })}

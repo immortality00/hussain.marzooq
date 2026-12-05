@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { ADMIN_BUILD, pendingCount } from "@/lib/admin-data";
+import { ADMIN_BUILD } from "@/lib/admin-data";
 import { getDb } from "./db";
-import { getAdminDashboardStats, type AdminDashboardStats } from "./admin-dashboard";
+import { getAdminDashboardStats } from "./admin-dashboard";
 import { listAdminBlogCategories, listAdminMediaTags, listAdminServiceCatalog } from "./admin-catalog";
 import {
   listAdminInquiries,
@@ -15,8 +15,9 @@ import { getVapidPublicKey, listPushDevices } from "./push";
 import { getRemovalRequestHistory, getRemovalRequestQueue } from "./removal-requests";
 import { loadAdminSecurity } from "./admin-security-state";
 import { loadAdminNft } from "./nft-admin";
-import { pageFlags } from "@/app/admin/(protected)/pages/lib/rows";
+import { loadAdminAlerts } from "./alerts/read";
 import { loadAdminBlog } from "@/app/admin/(protected)/blog/lib/server";
+import { hiddenPageCount } from "@/app/admin/(protected)/pages/lib/rows";
 
 export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number }) {
   const db = await getDb();
@@ -37,6 +38,7 @@ export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number })
     removalHistory,
     security,
     nft,
+    alerts,
   ] = await Promise.all([
     getAdminDashboardStats(),
     loadAdminPages(),
@@ -54,17 +56,12 @@ export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number })
     getRemovalRequestHistory(),
     loadAdminSecurity(),
     loadAdminNft(db),
+    loadAdminAlerts(db),
   ]);
-
-  const dashboardStats: AdminDashboardStats = {
-    ...stats,
-    blogDrafts: blog.posts.filter((post) => post.waiting).length,
-  };
 
   return {
     build: ADMIN_BUILD,
-    dashboard: { stats: dashboardStats, ...pageFlags(pages) },
-    notificationCount: pendingCount(stats),
+    dashboard: { stats, hidden: hiddenPageCount(pages.settings) },
     push: { publicKey: getVapidPublicKey(), devices: pushDevices },
     pages,
     inquiries,
@@ -80,6 +77,7 @@ export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number })
     removal: { items: removalItems, history: removalHistory },
     security,
     nft,
+    alerts,
   };
 }
 

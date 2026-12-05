@@ -7,6 +7,7 @@ import { AdminToggle } from "@/components/admin/AdminToggle";
 import { adminInputClasses } from "@/components/admin/admin-input";
 import { useSortableRow } from "@/components/admin/sortable/SortableList";
 import type { BlogCategory } from "../lib/api";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 
 export function BlogCategoryRow({
   cat,
@@ -26,14 +27,16 @@ export function BlogCategoryRow({
 
   return (
     <div ref={setNodeRef} style={style} className="flex flex-wrap items-center gap-3 rounded-2xl border p-3">
-      <button
-        type="button"
-        {...handleProps}
-        aria-label="Drag to reorder"
-        className="cursor-grab text-muted-foreground hover:text-foreground"
-      >
-        <GripVertical className="size-4" />
-      </button>
+      <HoverLabel label="Drag to reorder" side="right">
+        <button
+          type="button"
+          {...handleProps}
+          aria-label="Drag to reorder"
+          className="cursor-grab text-muted-foreground hover:text-foreground"
+        >
+          <GripVertical className="size-4" />
+        </button>
+      </HoverLabel>
 
       <input value={name} onChange={(e) => setName(e.target.value)} className={adminInputClasses("md", "w-auto min-w-40 flex-1")} />
       <input value={slug} onChange={(e) => setSlug(e.target.value)} className={adminInputClasses("md", "w-auto min-w-40 flex-1 font-mono md:text-xs")} />

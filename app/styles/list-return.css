@@ -23,3 +23,10 @@
     box-shadow: inset 0 0 0 2px var(--foreground);
   }
 }
+
+/* The row or card an alert's link opened (`?focus=`, components/admin/alerts/place.tsx): outlined for as long as the
+   address points at it, so arriving from an alert always shows where to look. */
+[data-focus-shown] {
+  box-shadow: inset 0 0 0 2px var(--foreground);
+  background-color: color-mix(in oklch, var(--foreground) 5%, transparent);
+}

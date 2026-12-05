@@ -11,8 +11,7 @@ export function mediaItems(count: number) {
 export function snapshot(inquiryNames: string[], media = 2, build = ADMIN_BUILD) {
   return {
     build,
-    dashboard: { stats: { media: { total: 0 }, inquiries: { new: 0, active: 0 } }, missingImage: 0, hidden: 0 },
-    notificationCount: inquiryNames.length,
+    dashboard: { stats: { media: { total: 0 }, inquiries: { active: 0 }, testimonials: { total: 0 }, people: 0, services: 0, privateGalleries: 0 }, hidden: 0 },
     push: { publicKey: null, devices: [] },
     inquiries: inquiryNames.map((name, i) => ({ id: String(i), name, status: "new", isArchived: false })),
     testimonials: [] as { id: string; isApproved: boolean }[],
@@ -23,6 +22,9 @@ export function snapshot(inquiryNames: string[], media = 2, build = ADMIN_BUILD)
     removal: { items: [], history: [] },
     pages: { settings: {}, seo: {}, sections: {}, sectionsUpdatedAt: {} },
     media: { items: mediaItems(media), nextCursor: "next", full: {} },
+    security: { passkeys: [], signIns: [] },
+    nft: { mintingOpen: false, unfinished: [] },
+    alerts: { open: [] as import("@/lib/alerts").AlertItem[], archive: [] as import("@/lib/alerts").AlertItem[] },
   };
 }
 

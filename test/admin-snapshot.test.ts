@@ -62,10 +62,10 @@ describe("admin snapshot", () => {
     expect(second).toBe(first);
   });
 
-  it("does not count archived inquiries as new or active", async () => {
+  it("does not count archived inquiries as active", async () => {
     await buildAdminSnapshot({ mediaCount: 60 });
     const facet = (pipelines.inquiries?.[0] as { $facet: Record<string, [{ $match: Record<string, unknown> }]> }).$facet;
-    expect(facet.new[0].$match.isArchived).toEqual({ $ne: true });
+    expect(Object.keys(facet)).toEqual(["active"]);
     expect(facet.active[0].$match.isArchived).toEqual({ $ne: true });
   });
 

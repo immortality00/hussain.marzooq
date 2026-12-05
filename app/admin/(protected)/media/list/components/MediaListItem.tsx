@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { MouseEvent } from "react";
 import type { AdminMediaListItem } from "@/lib/server/media-serializers";
 import { AdminLink } from "@/components/admin/AdminLink";
+import { PlaceBadge } from "@/components/admin/alerts/place";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { formatPublishAt, isScheduled } from "@/lib/media-schedule";
 import { mediaEditHref } from "../../lib/media-list-address";
@@ -79,7 +80,8 @@ export function MediaListItem({
               </div>
             </div>
 
-            <div className="flex shrink-0 gap-2">
+            <div className="flex shrink-0 items-center gap-2">
+              <PlaceBadge page="/admin/media/list" row={item.id} />
               <AdminLink
                 href={mediaEditHref(item.id)}
                 onClick={(event) => onOpen(item.id, event)}

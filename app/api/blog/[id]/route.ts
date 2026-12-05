@@ -21,6 +21,8 @@ import { savedBlogPost } from "@/app/admin/(protected)/blog/lib/server";
 import { changedSinceOpened, recordChangedResponse } from "@/app/api/_lib/record-version";
 import { publishedAtWithMedia } from "@/lib/server/media-drafts";
 
+import { readRowAlerts } from "@/app/api/_lib/alert-reads";
+
 export const dynamic = "force-dynamic";
 
 function asDate(v: unknown): Date | null {
@@ -121,6 +123,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const nextImageUrl = typeof patch.coverImageUrl === "string" ? patch.coverImageUrl : previousImageUrl;
 
   await db.collection("blog_posts").updateOne({ _id: oid }, { $set: patch });
+  await readRowAlerts(req, db, "/admin/blog", String(oid));
 
   if (previousImageUrl && previousImageUrl !== nextImageUrl) {
     await deleteManagedCloudinaryAsset({ url: previousImageUrl }, [CLOUDINARY_BLOG_FOLDER]);
@@ -132,7 +135,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   return noStoreJson({ ok: true, ...(saved ? await savedBlogPost(saved) : {}) });
 }
 
-export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const gate = await requireAdminObjectId(ctx);
   if (gate instanceof Response) return gate;
   const { oid } = gate;
@@ -145,6 +148,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   const imageUrl = typeof post.coverImageUrl === "string" ? post.coverImageUrl : "";
 
   await db.collection("blog_posts").deleteOne({ _id: oid });
+  await readRowAlerts(req, db, "/admin/blog", String(oid));
 
   if (imageUrl) {
     await deleteManagedCloudinaryAsset({ url: imageUrl }, [CLOUDINARY_BLOG_FOLDER]);

@@ -10,6 +10,7 @@ const DAY_MS = 24 * 60 * 60_000;
 export type WatchAlertKind = "security" | "routine";
 export type WatchDelivery = { reached: boolean; failed: boolean };
 
+/** Sends one alert by push and email; it is kept on the Alerts screen first (./alerting.ts), so its link opens it. */
 export async function deliverWatchAlert(message: WatchMessage, kind: WatchAlertKind, now: Date = new Date()): Promise<WatchDelivery> {
   let email = true;
   if (kind === "routine") {

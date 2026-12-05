@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 import { AdminStickyPortal } from "@/components/admin/AdminStickyStack";
 
 export type BulkAction = {
@@ -26,14 +27,16 @@ export function BulkActionBar({
   return (
     <AdminStickyPortal>
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
-        <button
-          type="button"
-          onClick={onClear}
-          aria-label="Clear selection"
-          className={adminButtonClasses("default", "xs", "size-7")}
-        >
-          <X className="size-4" />
-        </button>
+        <HoverLabel label="Clear selection" side="bottom">
+          <button
+            type="button"
+            onClick={onClear}
+            aria-label="Clear selection"
+            className={adminButtonClasses("default", "xs", "size-7")}
+          >
+            <X className="size-4" />
+          </button>
+        </HoverLabel>
 
         <span className="font-mono text-sm tabular-nums">{count} selected</span>
 

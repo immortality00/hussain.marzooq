@@ -86,7 +86,7 @@ describe("with hussain.art verified", () => {
   });
 
   test("a refused sign-in goes to hussain@ with no Reply-To", async () => {
-    await sendSignInRefusedNotification({ device: "Windows · Chrome", reason: "rejected" });
+    await sendSignInRefusedNotification({ device: "Windows · Chrome", reason: "rejected", url: "/admin/alerts?alert=a1" });
     expect(sent()).toMatchObject({ to: "hussain@hussain.art" });
     expect(sent()).not.toHaveProperty("replyTo");
   });
@@ -104,7 +104,7 @@ describe("with hussain.art verified", () => {
 
   test("each alert says whether it was sent", async () => {
     expect(await sendInquiryNotification(inquiry)).toBe(true);
-    expect(await sendSignInRefusedNotification({ device: "Mac · Safari", reason: "wrong-number" })).toBe(true);
+    expect(await sendSignInRefusedNotification({ device: "Mac · Safari", reason: "wrong-number", url: "/admin/alerts" })).toBe(true);
   });
 
   test("a watch alert goes to hussain@ in the alert layout, its button opening the admin page it names", async () => {

@@ -57,9 +57,7 @@ export function AdminMobileNav() {
                   )}
                 >
                   <span>{item.label}</span>
-                  {item.href === "/admin/dashboard" ? (
-                    <AdminNavBadge />
-                  ) : null}
+                  <AdminNavBadge href={item.href} />
                 </AdminLink>
               );
             })}
@@ -88,9 +86,7 @@ export function AdminMobileNav() {
             >
               <Icon className="h-5 w-5" />
               <span>{group.label}</span>
-              {group.label === "Overview" ? (
-                <AdminNavBadge variant="tab" />
-              ) : null}
+              <AdminNavBadge variant="tab" hrefs={group.items.map((item) => item.href)} />
             </button>
           );
         })}

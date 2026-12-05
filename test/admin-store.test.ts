@@ -174,7 +174,8 @@ describe("what stays on the phone", () => {
     await loaded();
     const saved = JSON.parse(localStorage.getItem("hm.admin.preview") ?? "{}");
     expect(saved.build).toBe(ADMIN_BUILD);
-    expect(Object.keys(saved.value).sort()).toEqual(["dashboard", "notificationCount", "push"]);
+    expect(Object.keys(saved.value).sort()).toEqual(["alerts", "dashboard", "push"]);
+    expect(saved.value.alerts).toEqual({ all: { serious: 0, warning: 0, news: 0 }, pages: {}, sources: {} });
     expect(JSON.stringify(saved)).not.toContain("Ada");
 
     store.forgetAdminData();
@@ -183,29 +184,48 @@ describe("what stays on the phone", () => {
   });
 
   it("ignores numbers saved by another build", async () => {
-    localStorage.setItem("hm.admin.preview", JSON.stringify({ build: "older", value: { notificationCount: 9 } }));
+    localStorage.setItem("hm.admin.preview", JSON.stringify({ build: "older", shape: 5, value: { alerts: { all: { serious: 9, warning: 0, news: 0 }, pages: {} } } }));
     expect(store.getAdminPreview()).toBeNull();
   });
 
-  it("counts what needs attention from the lists on the phone, so the badge follows a change at once", async () => {
-    const withReview = { ...snapshot(["Ada", "Grace"]), testimonials: [{ id: "t", isApproved: false }] };
-    fetchMock.mockImplementationOnce(() => reply({ ok: true, version: "v1", data: withReview }));
-    await store.refreshAdminData();
-    expect(store.getAdminPreview()?.notificationCount).toBe(3);
-
-    store.setAdminSlice("testimonials", (items) => items.map((item) => ({ ...item, isApproved: true })));
-    expect(store.getAdminPreview()?.notificationCount).toBe(2);
-    expect(store.getAdminPreview()?.dashboard.stats.testimonials).toEqual({ total: 1, pending: 0 });
-    expect(JSON.parse(localStorage.getItem("hm.admin.preview") ?? "{}").value.notificationCount).toBe(2);
+  it("ignores numbers saved in an older shape, even by the same build", async () => {
+    localStorage.setItem("hm.admin.preview", JSON.stringify({ build: ADMIN_BUILD, value: { notificationCount: 9 } }));
+    expect(store.getAdminPreview()).toBeNull();
+    localStorage.setItem("hm.admin.preview", JSON.stringify({ build: ADMIN_BUILD, shape: 5, value: { alerts: { all: { serious: 9, warning: 0, news: 0 }, pages: {} } } }));
+    expect(store.getAdminPreview()).toBeNull();
   });
 
-  it("does not count an archived inquiry as new", async () => {
-    const archived = snapshot(["Ada", "Grace"]);
-    archived.inquiries[1]!.isArchived = true;
-    fetchMock.mockImplementationOnce(() => reply({ ok: true, version: "v1", data: archived }));
+  it("counts the unread alerts from the list on the phone, so every badge follows a read at once", async () => {
+    const unread = (id: string) =>
+      ({
+        id,
+        severity: "warning",
+        state: "open",
+        readAt: null,
+        links: [{ label: "Open the inquiry", href: `/admin/inquiries?open=${id}` }],
+        place: { page: "/admin/inquiries", row: id, opens: true, href: `/admin/inquiries?open=${id}` },
+      }) as unknown as import("@/lib/alerts").AlertItem;
+    const withAlerts = { ...snapshot(["Ada", "Grace"]), alerts: { open: [unread("0"), unread("1")], archive: [] } };
+    fetchMock.mockImplementationOnce(() => reply({ ok: true, version: "v1", data: withAlerts }));
     await store.refreshAdminData();
-    expect(store.getAdminPreview()?.notificationCount).toBe(1);
-    expect(store.getAdminPreview()?.dashboard.stats.inquiries).toEqual({ new: 1, active: 1 });
+    expect(store.getAdminPreview()?.alerts.all).toEqual({ serious: 0, warning: 2, news: 0 });
+    expect(store.getAdminPreview()?.alerts.pages["/admin/inquiries"]).toEqual({ serious: 0, warning: 2, news: 0 });
+
+    store.setAdminSlice("alerts", (alerts) => ({
+      ...alerts,
+      open: alerts.open.map((alert) => (alert.id === "0" ? { ...alert, readAt: "2026-12-04T10:00:00.000Z" } : alert)),
+    }));
+    expect(store.getAdminPreview()?.alerts.all).toEqual({ serious: 0, warning: 1, news: 0 });
+    expect(JSON.parse(localStorage.getItem("hm.admin.preview") ?? "{}").value.alerts.all.warning).toBe(1);
+  });
+
+  it("does not count an archived, resolved or rejected inquiry as active", async () => {
+    const some = snapshot(["Ada", "Grace", "Lin"]);
+    some.inquiries[1]!.isArchived = true;
+    some.inquiries[2]!.status = "resolved";
+    fetchMock.mockImplementationOnce(() => reply({ ok: true, version: "v1", data: some }));
+    await store.refreshAdminData();
+    expect(store.getAdminPreview()?.dashboard.stats.inquiries).toEqual({ active: 1 });
   });
 });
 

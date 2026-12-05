@@ -16,6 +16,7 @@ import { useInquiryBulk } from "./lib/useInquiryBulk";
 import { useAdminSlice } from "@/hooks/useAdminData";
 import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
 import { refreshAdminData } from "@/lib/client/admin-store";
+import { useReadAlertsAt } from "@/hooks/useReadAlertsAt";
 
 export default function InquiriesAdminClient() {
   const [allItems, setItems] = useAdminSlice("inquiries");
@@ -24,6 +25,8 @@ export default function InquiriesAdminClient() {
   // An inquiry alert opens its inquiry (`?open=<id>`): expanded at once, and brought into view once it is in the
   // list (the alert can arrive before the phone's data has it), then the address lets it go.
   const [expandedId, setExpandedId] = useState<string>(address.open);
+  // Opening an inquiry reads its alert: its badge goes, and every count with it.
+  useReadAlertsAt("/admin/inquiries", expandedId);
   const { feedback: msg, setFeedback: setMsg, notify, run } = useAdminAction();
   const confirmation = useConfirmDialog(() => setMsg(null));
   const [showArchivedSection, setShowArchivedSection] = useState(false);

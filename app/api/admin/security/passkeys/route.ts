@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { verifyRegistrationResponse, type RegistrationResponseJSON } from "@simplewebauthn/server";
 import { requireAdminOr401, trustDevice } from "@/lib/auth/admin";
+import { requestDevice } from "@/app/api/_lib/admin-identity";
 import { noStoreJson } from "@/app/api/_lib/common";
 import { readJsonObject } from "@/app/api/_lib/json-body";
+import { SECURITY_PLACE } from "@/lib/alerts";
+import { cleanDeviceLabel } from "@/lib/push-subscription";
 import { readSessionGeneration, takeRegistrationChallenge } from "@/lib/server/admin-security";
 import { loadAdminSecurity } from "@/lib/server/admin-security-state";
+import { recordChange } from "@/lib/server/alerts/records";
+import { getDb } from "@/lib/server/db";
 import { relyingParty, savePasskey } from "@/lib/server/passkeys";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +54,10 @@ export async function POST(req: Request) {
     if ((error as { code?: number }).code === 11000) return refuse("This passkey is already added.", 409);
     throw error;
   }
+
+  const device = requestDevice(req);
+  const name = cleanDeviceLabel(body?.name) || "A passkey";
+  await recordChange(await getDb(), { title: "Passkey added", body: `“${name}” was added on ${device}.`, links: [SECURITY_PLACE], by: device }, new Date());
 
   const res = NextResponse.json({ ok: true, security: await loadAdminSecurity() }, { headers: { "Cache-Control": "no-store" } });
   trustDevice(res, await readSessionGeneration());

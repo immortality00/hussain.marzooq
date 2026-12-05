@@ -4,6 +4,8 @@ import type { MouseEvent } from "react";
 import { AdminLink } from "@/components/admin/AdminLink";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
+import { PlaceBadge } from "@/components/admin/alerts/place";
+import { adminBlogPostHref } from "@/lib/admin-links";
 import { STATUS_CLASSES, STATUS_LABELS, statusOf } from "../lib/post-status";
 import type { BlogListItem } from "../lib/types";
 
@@ -29,7 +31,7 @@ export function BlogPostRow({
   onDismiss: (post: BlogListItem) => void;
 }) {
   const status = statusOf(post);
-  const href = `/admin/blog/edit?id=${post.id}`;
+  const href = adminBlogPostHref(post.id);
 
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3" data-list-row={post.id}>
@@ -45,6 +47,7 @@ export function BlogPostRow({
       </AdminLink>
 
       <div className="ml-auto flex shrink-0 items-center gap-3">
+        <PlaceBadge page="/admin/blog" row={post.id} />
         <span className={`rounded-full border px-2.5 py-1 text-[11px] ${STATUS_CLASSES[status]}`}>
           {STATUS_LABELS[status]}
         </span>

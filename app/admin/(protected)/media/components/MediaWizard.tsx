@@ -24,8 +24,14 @@ type PanelDeps = ReturnType<typeof useMediaEditorController>["panelDeps"];
 
 const STEPS = ["Category", "Media", "Details", "Appearances", "Review"] as const;
 
-// An item being edited opens on Details; a new upload starts at Category.
-export const DETAILS_STEP = 2;
+// An item being edited opens on Details; a new upload starts at Category. A link can ask for the Media step, which
+// holds a minted artwork's token panel (`?step=media`, lib/admin-links.ts).
+const DETAILS_STEP = 2;
+const MEDIA_STEP = 1;
+
+export function openingStep(asked: string): number {
+  return asked === "media" ? MEDIA_STEP : DETAILS_STEP;
+}
 
 export default function MediaWizard({
   editor,

@@ -24,6 +24,8 @@ const COLLECTIONS_WITHOUT_ASSETS = [
   "nft_collections",
   // The scheduled watch's lease, where the contract check got to, and the domain and balance findings.
   "watch_state",
+  // The Alerts screen's alerts: text, links to admin pages and explorers, and their history.
+  "admin_alerts",
 ];
 
 function sourceFiles(dir: string): string[] {

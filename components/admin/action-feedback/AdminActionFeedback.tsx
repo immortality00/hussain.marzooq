@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 import { X } from "lucide-react";
 import { AdminStickyPortal } from "@/components/admin/AdminStickyStack";
 import { SuccessCheck } from "@/components/shared/SuccessCheck";
@@ -70,14 +71,16 @@ export function AdminActionFeedback({
           ) : null}
           {feedback.drawn ? <SuccessCheck className="size-5 text-green-600 dark:text-green-400" /> : null}
           <span className="min-w-0 flex-1">{feedback.text}</span>
-          <button
-            type="button"
-            onClick={() => setDismissed(feedback)}
-            aria-label="Dismiss message"
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <X className="size-4" />
-          </button>
+          <HoverLabel label="Dismiss message" side="left" className="shrink-0">
+            <button
+              type="button"
+              onClick={() => setDismissed(feedback)}
+              aria-label="Dismiss message"
+              className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="size-4" />
+            </button>
+          </HoverLabel>
         </div>
       </div>
     </AdminStickyPortal>

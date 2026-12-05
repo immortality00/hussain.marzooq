@@ -1,10 +1,10 @@
 import type { Db } from "mongodb";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { getDb } from "@/lib/server/db";
 import type { SourceState } from "@/lib/watch-findings";
 
 // The watch's own records in "watch_state", one document each: the lease that keeps two runs apart, where the contract
-// check got to, and what the domain and balance checks found. Nothing in it is an asset; the daily backup keeps it.
+// check got to, and what the domain and balance checks found. Its alerts are kept on the Alerts screen ("admin_alerts",
+// lib/server/alerts). Nothing in it is an asset; the daily backup keeps it.
 
 export type CheckSource = "registry" | "dns" | "web" | "balances";
 
@@ -71,8 +71,9 @@ export const SOURCE_LABELS: Record<CheckSource, string> = {
 };
 
 /**
- * The dashboard's line about the watch. It changes only when something changes — never with each run — so the admin
- * data stays "unchanged" between checks.
+ * How the watch is doing: a check that hasn't run for a while (no contract check for 15 minutes, no domain and wallet
+ * check for 30), and the findings it alerted. The admin's data check turns a stopped check into an alert
+ * (lib/server/alerts/attention.ts) — the watch can't say so itself when it isn't running.
  */
 export function watchStatusOf(
   contracts: ContractsWatchDoc | null,
@@ -95,8 +96,7 @@ export function watchStatusOf(
   return { state: "attention", contractsStoppedAt, checksStoppedAt, problems };
 }
 
-export async function loadWatchStatus(now: Date = new Date()): Promise<WatchStatus> {
-  const db = await getDb();
+export async function readWatchStatus(db: Db, now: Date): Promise<WatchStatus> {
   const [contracts, checks] = await Promise.all([
     watchStates<ContractsWatchDoc>(db).findOne({ _id: contractsStateId() }),
     watchStates<ChecksWatchDoc>(db).findOne({ _id: "checks" }),

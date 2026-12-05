@@ -32,10 +32,10 @@ const contracts: ContractsState = {
 };
 const guardian = roleViews(contracts, NOW).find((view) => view.role === "guardian")!;
 
-function setup(me: string | null) {
+function setup(me: string | null, balance?: number) {
   const run = vi.fn(async () => true);
   const action: ChainAction = { busy: false, run };
-  render(createElement(RoleRow, { view: guardian, me, now: NOW, action }));
+  render(createElement(RoleRow, { view: guardian, me, now: NOW, action, balance }));
   return run;
 }
 
@@ -78,5 +78,33 @@ describe("the guardian row", () => {
     expect(question).toMatchObject({ heading: "Vote for this wallet as the guardian?", detail: NEW });
     expect(done).toBe("Vote cast for tz1cmeU…RgLWq as the guardian.");
     expect((await calls()).map((call) => call.entrypoint)).toEqual(["propose_guardian", "propose_guardian", "propose_guardian"]);
+  });
+});
+
+describe("what a wallet row shows", () => {
+  const voted = (vote: { candidate: string | null }): ContractsState => ({
+    ...contracts,
+    payout: { ...contracts.payout, payoutVotes: { byAdmin: { ...vote, at: new Date(NOW - 3_600_000).toISOString(), epoch: 0 }, byGuardian: null } },
+  });
+  const payoutRow = (state: ContractsState) => {
+    const view = roleViews(state, NOW).find((entry) => entry.role === "payout")!;
+    render(createElement(RoleRow, { view, me: null, now: NOW, action: { busy: false, run: vi.fn(async () => true) } }));
+  };
+
+  test("its balance, marked under 1 tez; an alert's link finds the row by its role", () => {
+    setup(null, 844_584_168);
+    expect(screen.getByText("844.58 tez")).toBeTruthy();
+    cleanup();
+    setup(null, 420_000);
+    expect(screen.getByText("0.42 tez — under 1 tez")).toBeTruthy();
+    expect(document.querySelector('[data-focus-target="guardian"]')).not.toBeNull();
+  });
+
+  test("a vote for a wallet is red while it can pass; an objection alone is not", () => {
+    payoutRow(voted({ candidate: NEW }));
+    expect(screen.getByRole("list").className).toContain("destructive");
+    cleanup();
+    payoutRow(voted({ candidate: null }));
+    expect(screen.getByRole("list").className).not.toContain("destructive");
   });
 });

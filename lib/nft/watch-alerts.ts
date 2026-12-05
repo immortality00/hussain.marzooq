@@ -1,3 +1,4 @@
+import { adminMediaCategoryHref, adminMediaStepHref, adminNftHref, type NftFocus } from "@/lib/admin-links";
 import { capitalize, cut, dubaiTime, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
 import { FREE_MUTEZ } from "./mint-fields";
 import { priceText } from "./purchase";
@@ -7,6 +8,7 @@ import { explorerUrl, NETWORK_LABEL, shortWallet, TEZOS_CONTRACTS } from "./tezo
 // collection.py, sale.py). Who controls the contracts — votes, objections, new wallets, minters, pausing every
 // sale — is one alert per operation; anything else changed on an artwork is one summary per check, and so are sales.
 // An event this file doesn't know is treated as a control event: better a strange alert than a silent change.
+// Each alert opens the place that shows it: the wallet's row, the contract's row, or the artwork's token panel.
 
 /** An event as the watch reads it from TzKT. */
 export type ContractEvent = {
@@ -26,6 +28,8 @@ export type WatchAlertContext = {
   names: Map<string, string>;
   /** Each artwork's title, by token id. */
   titles: Map<string, string>;
+  /** Each artwork's item in the media library, by token id. */
+  mediaIds?: Map<string, string>;
 };
 
 export type WatchAlerts = { security: KeyedMessage[]; routine: KeyedMessage[] };
@@ -40,7 +44,6 @@ const APPROVAL_OPEN_MS = 7 * 24 * HOUR_MS;
 /** At most this many alerts for control operations in one check; the rest share the last one. */
 export const MAX_SECURITY_ALERTS = 5;
 const HISTORY_TEXT_MAX = 120;
-const ADMIN_PAGE = "/admin/nft";
 
 const record = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -66,7 +69,8 @@ export function decodeHistoryText(hex: unknown): string {
   return cut(decoded.replace(/[\u0000-\u001f\u007f]/g, " "), HISTORY_TEXT_MAX);
 }
 
-type Described = { title: string; sentence: string; kind: "control" | "artwork" | "sale" };
+/** `place`: where a control event shows on the Collections page. */
+type Described = { title: string; sentence: string; kind: "control" | "artwork" | "sale"; place?: NftFocus };
 
 function describer(ctx: WatchAlertContext) {
   const who = namer(ctx);
@@ -87,6 +91,7 @@ function describer(ctx: WatchAlertContext) {
     const noun = role === "payout" ? "payout wallet" : role === "admin" ? "admin wallet" : "guardian";
     const suffix = role === "payout" ? "" : ` — ${place.replace(/^the /, "")}`;
     const payload = record(event.payload);
+    const shown = role as "admin" | "guardian" | "payout";
 
     if (action === "vote") {
       const byAdmin = payload.by_admin === true;
@@ -96,7 +101,7 @@ function describer(ctx: WatchAlertContext) {
         payload.approved === true
           ? `Both wallets voted for ${candidate} as ${label}. It can take over until ${later(event.timestamp, APPROVAL_OPEN_MS)}.`
           : `${startSentence(voter(byAdmin))} voted for ${candidate} as ${label}. Unless ${otherVoter(byAdmin)} objects, it can take over from ${later(event.timestamp, ALONE_AFTER_MS)}.`;
-      return { title, sentence, kind: "control" };
+      return { title, sentence, kind: "control", place: shown };
     }
     if (action === "objection") {
       const byAdmin = event.payload === true;
@@ -104,6 +109,7 @@ function describer(ctx: WatchAlertContext) {
         title: `${role === "payout" ? "Payout" : role === "admin" ? "Admin wallet" : "Guardian"} objection${suffix}`,
         sentence: `${startSentence(voter(byAdmin))} objected to a new ${noun}, or cancelled its own vote. Until ${later(event.timestamp, VOTE_COUNTS_MS)}, no new ${noun} can take over on ${otherVoter(byAdmin)}'s vote alone.`,
         kind: "control",
+        place: shown,
       };
     }
     if (action === "changed") {
@@ -115,6 +121,7 @@ function describer(ctx: WatchAlertContext) {
             ? `${address} is now the payout wallet: every sale and royalty goes to it.`
             : `${address} is now ${label}.`,
         kind: "control",
+        place: shown,
       };
     }
     return null;
@@ -133,6 +140,7 @@ function describer(ctx: WatchAlertContext) {
               ? `Both wallets voted to add ${candidate} as a minter.`
               : `${startSentence(voter(byAdmin))} voted to add ${candidate} as a minter. Unless ${otherVoter(byAdmin)} objects, either wallet can add it from ${later(event.timestamp, ALONE_AFTER_MS)}.`,
           kind: "control",
+          place: "minters",
         };
       }
       case "minter_objection":
@@ -140,15 +148,16 @@ function describer(ctx: WatchAlertContext) {
           title: "Minter objection",
           sentence: `${startSentence(voter(payload.by_admin === true))} objected to adding ${who(text(payload.minter))} as a minter, or cancelled its own vote.`,
           kind: "control",
+          place: "minters",
         };
       case "minter_added":
-        return { title: "Minter added", sentence: `${startSentence(who(text(event.payload)))} can now mint copies.`, kind: "control" };
+        return { title: "Minter added", sentence: `${startSentence(who(text(event.payload)))} can now mint copies.`, kind: "control", place: "minters" };
       case "minter_removed":
-        return { title: "Minter removed", sentence: `${startSentence(who(text(event.payload)))} can no longer mint.`, kind: "control" };
+        return { title: "Minter removed", sentence: `${startSentence(who(text(event.payload)))} can no longer mint.`, kind: "control", place: "minters" };
       case "all_paused":
         return event.payload === true
-          ? { title: "All sales paused", sentence: "Every sale is paused.", kind: "control" }
-          : { title: "All sales resumed", sentence: "Sales are open again.", kind: "control" };
+          ? { title: "All sales paused", sentence: "Every sale is paused.", kind: "control", place: "sale" }
+          : { title: "All sales resumed", sentence: "Sales are open again.", kind: "control", place: "sale" };
       default:
         return null;
     }
@@ -262,9 +271,26 @@ function describer(ctx: WatchAlertContext) {
         title: "Unknown contract event",
         sentence: `${startSentence(contract(event.contract))} emitted “${cut(event.tag, 40)}”, an event this site doesn't know.`,
         kind: "control",
+        place: contractPlace(event.contract),
       }
     );
   };
+}
+
+/** The Contracts section's row of a contract. */
+function contractPlace(address: string): NftFocus {
+  if (address === TEZOS_CONTRACTS.collection) return "collection";
+  if (address === TEZOS_CONTRACTS.sale) return "sale";
+  if (address === TEZOS_CONTRACTS.payout) return "payout-contract";
+  return "contracts";
+}
+
+/** One artwork's token panel, its contract's row when the site doesn't have it, or the NFT list for several. */
+function artworkPlace(events: ContractEvent[], ctx: WatchAlertContext): string {
+  const tokens = new Set(events.map(tokenIdOf).filter((id): id is string => id !== null));
+  if (tokens.size !== 1) return adminMediaCategoryHref("nft");
+  const mediaId = ctx.mediaIds?.get([...tokens][0]!);
+  return mediaId ? adminMediaStepHref(mediaId, "media") : adminNftHref("collection");
 }
 
 const CONTROL_ROLES = new Set(["admin", "guardian", "payout"]);
@@ -341,7 +367,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
         `${signer ? `Signed by ${namer(ctx)(signer)}, at` : "At"} ${dubaiTime(first.timestamp)} on ${network}.`,
       ],
       link: hash.startsWith("event-") ? undefined : { lead: "The operation on TzKT:", href: explorerUrl(hash) },
-      url: ADMIN_PAGE,
+      url: adminNftHref(operation.described[operation.described.length - 1]!.place ?? "contracts"),
     };
     security.push({ key: `op:${hash}`, message });
   }
@@ -354,7 +380,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
         title: `${rest.length} more contract changes`,
         body: cut(lines.join(" · ")),
         lines: [...lines, `On ${network}. Each one is on TzKT under the contracts' addresses.`],
-        url: ADMIN_PAGE,
+        url: adminNftHref("wallets"),
       },
     });
   }
@@ -363,12 +389,12 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
   if (artwork.length) {
     const sentences = artwork.map((entry) => entry.described.sentence);
     routine.push({
-      key: "artwork",
+      key: `artwork:${artwork[0]!.event.id}`,
       message: {
         title: artwork.length === 1 ? artwork[0]!.described.title : `${artwork.length} artwork changes`,
         body: cut(sentences.join(" ")),
         lines: [...sentences, `On ${network}, ${dubaiTime(artwork[artwork.length - 1]!.event.timestamp)}.`],
-        url: ADMIN_PAGE,
+        url: artworkPlace(artwork.map((entry) => entry.event), ctx),
       },
     });
   }
@@ -376,7 +402,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
     const sentences = sales.map((entry) => entry.described.sentence);
     const total = sales.reduce((sum, entry) => sum + paidOf(entry.event), 0);
     routine.push({
-      key: "sales",
+      key: `sales:${sales[0]!.event.id}`,
       message: {
         title: sales.length === 1 ? sales[0]!.described.title : `${sales.length} sales`,
         body: cut(sales.length === 1 ? sentences[0]! : `${sales.length} sales${total ? `, ${priceText(total)} in all` : ""}. ${sentences.join(" ")}`),
@@ -385,7 +411,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
           ...(sales.length > 1 && total ? [`${priceText(total)} in all.`] : []),
           `On ${network}, ${dubaiTime(sales[sales.length - 1]!.event.timestamp)}.`,
         ],
-        url: ADMIN_PAGE,
+        url: artworkPlace(sales.map((entry) => entry.event), ctx),
       },
     });
   }

@@ -1,18 +1,21 @@
 import type { Db } from "mongodb";
+import { adminAlertsHref, adminNftHref } from "@/lib/admin-links";
 import { findingsMessage, updateSource, type SourceResult, type SourceUpdate } from "@/lib/watch-findings";
+import { alertsAddress, keepFindings } from "./alerting";
 import { checkBalances } from "./balances";
 import { deliverWatchAlert, undelivered } from "./deliver";
 import { checkDns, checkRegistry, checkWeb } from "./domains";
 import { SOURCE_LABELS, watchStates, type CheckSource, type ChecksWatchDoc } from "./state";
 
 // The checks that run every 10 minutes (every fifth run of the watch): the domains and the wallets' balances. Each
-// source keeps its findings (lib/watch-findings.ts); each area sends at most one alert a run.
+// source keeps its findings (lib/watch-findings.ts), each finding its own alert on the Alerts screen; each area sends
+// at most one push and email a run, opening the alert it is about (the Alerts screen when several).
 
 const CHECK_EVERY_MS = 9.5 * 60_000;
 
 const AREAS: { sources: CheckSource[]; url: string }[] = [
-  { sources: ["registry", "dns", "web"], url: "/admin/dashboard" },
-  { sources: ["balances"], url: "/admin/nft" },
+  { sources: ["registry", "dns", "web"], url: adminAlertsHref() },
+  { sources: ["balances"], url: adminNftHref("wallets") },
 ];
 
 async function settle(check: () => Promise<SourceResult>): Promise<SourceResult> {
@@ -41,10 +44,14 @@ export async function runPeriodicChecks(db: Db, now: Date): Promise<void> {
 
   const sources: ChecksWatchDoc["sources"] = {};
   for (const area of AREAS) {
-    const message = findingsMessage(
-      area.sources.map((source) => ({ label: SOURCE_LABELS[source], update: updates[source] })),
-      area.url
-    );
+    const ids: string[] = [];
+    const shown: { label: string; update: SourceUpdate }[] = [];
+    for (const source of area.sources) {
+      const kept = await keepFindings(db, source, updates[source], now);
+      ids.push(...kept.ids);
+      shown.push({ label: SOURCE_LABELS[source], update: kept.update });
+    }
+    const message = findingsMessage(shown, alertsAddress(ids, area.url));
     const reached = message ? !undelivered(await deliverWatchAlert(message, "security", now)) : true;
     for (const source of area.sources) sources[source] = reached ? updates[source].state : updates[source].unmarked;
   }

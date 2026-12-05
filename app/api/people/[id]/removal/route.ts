@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { revalidateMediaSurfaces } from "@/app/api/_lib/revalidate";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
+import { readRowAlerts } from "@/app/api/_lib/alert-reads";
 import { asNullableString, isRecord, noStoreJson } from "@/app/api/_lib/common";
 import { getDb } from "@/lib/server/db";
 import { MIN_PERSON_PASSWORD_LENGTH, hashPassword, makeAccessToken } from "@/lib/password-gate";
@@ -12,11 +13,14 @@ import {
   syncPersonMediaDelivery,
 } from "@/app/api/people/_lib/person-media";
 
+/** A request decided — approved or dismissed — reads its alert, and answers with the queue as it is now. */
 async function decided(
+  req: Request,
   db: Awaited<ReturnType<typeof getDb>>,
   oid: Parameters<typeof storedPerson>[1],
   deliveryError: string | null = null
 ) {
+  await readRowAlerts(req, db, "/admin/removal-requests", String(oid));
   const [items, history, person] = await Promise.all([
     getRemovalRequestQueue(),
     getRemovalRequestHistory(),
@@ -64,7 +68,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .updateMany({ personId: id, status: "pending" }, { $set: { status: "dismissed", decidedAt: now } });
 
     revalidatePath("/admin/removal-requests");
-    return decided(db, oid);
+    return decided(req, db, oid);
   }
 
   const password = (asNullableString(body.password) ?? "").trim();
@@ -106,5 +110,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   revalidateMediaSurfaces();
   if (slug) revalidatePath(`/people/${slug}`);
 
-  return decided(db, oid, deliveryError);
+  return decided(req, db, oid, deliveryError);
 }

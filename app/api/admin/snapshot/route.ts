@@ -1,6 +1,8 @@
 import { requireAdminOr401 } from "@/lib/auth/admin";
 import { noStoreJson } from "@/app/api/_lib/common";
 import { buildAdminSnapshot, snapshotVersion } from "@/lib/server/admin-snapshot";
+import { ensureAttentionAlertsIfDue } from "@/lib/server/alerts/attention";
+import { getDb } from "@/lib/server/db";
 import { scheduleNftDraftSweep } from "@/lib/server/nft-draft-sweep";
 import { scheduleNftChainSync } from "@/lib/server/nft-sync";
 import { scheduleUploadSweep } from "@/lib/server/upload-ledger";
@@ -21,6 +23,8 @@ export async function GET(req: Request) {
   const startedAt = performance.now();
 
   try {
+    // Everything still waiting has its alert before the badges are counted (lib/server/alerts/attention.ts).
+    await ensureAttentionAlertsIfDue(await getDb());
     const data = await buildAdminSnapshot({ mediaCount: adminMediaCount(req.headers.get(MEDIA_COUNT_HEADER)) });
     const version = snapshotVersion(data);
     const unchanged = req.headers.get(KNOWN_VERSION_HEADER) === version;

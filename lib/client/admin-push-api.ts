@@ -1,5 +1,6 @@
 import { pushDeviceLabel } from "@/lib/client/push-support";
 import { adminWrite, type AdminSlice } from "@/lib/client/admin-store";
+import type { IdentityAnswer } from "@/lib/client/admin-security-api";
 
 const SW_URL = "/admin-sw.js";
 const SW_SCOPE = "/admin/";
@@ -55,8 +56,9 @@ export function forgetSavedPushDevice() {
   writeSaved(null);
 }
 
-export function deletePushDevice(target: { endpoint: string } | { id: string }) {
-  return pushRequest("DELETE", PUSH_API, ["push"], target);
+/** Turns notifications off for a device, with Face ID / Touch ID (or the password) for the server to check. */
+export function deletePushDevice(target: { endpoint: string } | { id: string }, identity: IdentityAnswer) {
+  return pushRequest("DELETE", PUSH_API, ["push", "alerts"], { ...target, identity });
 }
 
 export function sendTestPush() {

@@ -45,7 +45,7 @@ describe("control events: one alert per operation, always security", () => {
     ]);
     expect(message.body).toBe(message.lines[0]);
     expect(message.link).toEqual({ lead: "The operation on TzKT:", href: "https://shadownet.tzkt.io/opVote" });
-    expect(message.url).toBe("/admin/nft");
+    expect(message.url).toBe("/admin/nft?chain=tezos&focus=payout");
   });
 
   test("an objection (or a cancelled vote) says how long it blocks a change", () => {
@@ -125,7 +125,7 @@ describe("sales: one summary a check", () => {
     expect(alerts.security).toEqual([]);
     expect(alerts.routine).toHaveLength(1);
     const { key, message } = alerts.routine[0]!;
-    expect(key).toBe("sales");
+    expect(key).toBe(`sales:${events[1]!.id}`);
     expect(message.title).toBe("Sold — “Muse”");
     expect(message.lines[0]).toBe("“Muse” sold for 3 XTZ with its commercial rights, to tz1cmeU…RgLWq, paid by the admin wallet (tz1YQYn…dEsAP).");
   });
@@ -174,7 +174,7 @@ describe("artwork changes: one summary a check", () => {
     const alerts = buildWatchAlerts(events, context());
     expect(alerts.security).toEqual([]);
     const { key, message } = alerts.routine[0]!;
-    expect(key).toBe("artwork");
+    expect(key).toBe(`artwork:${events[0]!.id}`);
     expect(message.title).toBe("9 artwork changes");
     expect(message.lines).toEqual([
       "“Muse” registered as token #0: a 1/1, floor 1 XTZ, commercial rights from 2 XTZ.",
@@ -194,6 +194,42 @@ describe("artwork changes: one summary a check", () => {
     const { routine } = buildWatchAlerts([event(collection, "commercial_rights_added", { paid: "2000000", holder: COLLECTOR, token_id: "0" }, 50)], context({ 50: "lone" }));
     expect(routine[0]!.message.title).toBe("Commercial rights added — “Muse”");
     expect(routine[0]!.message.lines[0]).toBe("tz1cmeU…RgLWq received the commercial rights of “Muse” for 2 XTZ.");
+  });
+});
+
+describe("each alert opens the place that shows it", () => {
+  const urlOf = (events: ContractEvent[], mediaIds?: Map<string, string>) => {
+    const alerts = buildWatchAlerts(events, { ...context({ 1: "op1", 2: "op2", 3: "op3", 4: "op4" }), mediaIds });
+    return [...alerts.security, ...alerts.routine].map(({ message }) => message.url);
+  };
+
+  test("a wallet's vote opens that wallet's row; a minter the Collection contract; all sales the Sale contract", () => {
+    expect(urlOf([event(collection, "admin_vote", { candidate: COLLECTOR, by_admin: false, approved: false }, 1)])).toEqual([
+      "/admin/nft?chain=tezos&focus=admin",
+    ]);
+    expect(urlOf([event(sale, "guardian_objection", true, 1)])).toEqual(["/admin/nft?chain=tezos&focus=guardian"]);
+    expect(urlOf([event(collection, "minter_added", sale, 1)])).toEqual(["/admin/nft?chain=tezos&focus=minters"]);
+    expect(urlOf([event(sale, "all_paused", true, 1)])).toEqual(["/admin/nft?chain=tezos&focus=sale"]);
+  });
+
+  test("an event the site doesn't know opens the row of the contract that emitted it", () => {
+    expect(urlOf([event(payout, "mystery", "1", 1)])).toEqual(["/admin/nft?chain=tezos&focus=payout-contract"]);
+  });
+
+  test("one artwork opens its token panel; one the site doesn't have, the Collection contract; several, the NFT list", () => {
+    const ids = new Map([["0", "66f1c0ffee0000000000aa01"]]);
+    expect(urlOf([event(sale, "sale_removed", "0", 1)], ids)).toEqual(["/admin/media?edit=66f1c0ffee0000000000aa01&step=media"]);
+    expect(urlOf([event(sale, "sold", { token_id: "0", quantity: "1", recipient: COLLECTOR, buyer: COLLECTOR, paid: "2000000", commercial: false }, 1)], ids)).toEqual([
+      "/admin/media?edit=66f1c0ffee0000000000aa01&step=media",
+    ]);
+    expect(urlOf([event(collection, "retired", "7", 1)], ids)).toEqual(["/admin/nft?chain=tezos&focus=collection"]);
+    expect(urlOf([event(sale, "sale_removed", "0", 1), event(sale, "sale_removed", "2", 2)], ids)).toEqual(["/admin/media/list?category=nft"]);
+  });
+
+  test("the alert for the operations past the first four opens the Wallets section", () => {
+    const votes = [1, 2, 3, 4, 5, 6].map((n) => event(payout, "payout_objection", true, 100 + n));
+    const alerts = buildWatchAlerts(votes, context(Object.fromEntries(votes.map((vote, n) => [vote.transactionId!, `op${n}`]))));
+    expect(alerts.security.at(-1)!.message.url).toBe("/admin/nft?chain=tezos&focus=wallets");
   });
 });
 

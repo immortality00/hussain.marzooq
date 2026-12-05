@@ -62,7 +62,7 @@ test.describe("admin speed", () => {
 
   test("a screen never visited before shows its data without waiting for the server", async ({ page }) => {
     await signIn(page);
-    await expect(page.getByText("New inquiries")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 
     await page.route(/\/api\//, async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 5_000));

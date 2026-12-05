@@ -74,6 +74,7 @@ function satisfies(value: unknown, cond: unknown): boolean {
     if ("$nin" in ops) return !(ops.$nin as unknown[]).some((option) => satisfies(value, option));
     if ("$ne" in ops) return !satisfies(value, ops.$ne);
     if ("$gt" in ops) return (compare(value, ops.$gt) ?? -1) > 0;
+    if ("$gte" in ops) return (compare(value, ops.$gte) ?? -1) >= 0;
     if ("$lt" in ops) return (compare(value, ops.$lt) ?? 1) < 0;
     if ("$type" in ops) return matchesType(value, ops.$type);
     if ("$lte" in ops) return (compare(value, ops.$lte) ?? 1) <= 0;

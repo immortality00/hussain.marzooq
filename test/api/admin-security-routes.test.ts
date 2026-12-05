@@ -20,7 +20,10 @@ vi.mock("next/headers", () => ({
   }),
 }));
 vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
-vi.mock("@/lib/server/request-guards", () => ({ consumeFixedWindowRateLimit: async () => ({ limited: false }) }));
+vi.mock("@/lib/server/request-guards", () => ({
+  consumeFixedWindowRateLimit: async () => ({ limited: false }),
+  clearFixedWindowRateLimit: async () => {},
+}));
 vi.mock("@/lib/server/admin-alerts", () => ({ queueAdminAlert }));
 vi.mock("@simplewebauthn/server", () => ({
   generateAuthenticationOptions: async () => ({ challenge: "approve-challenge" }),
@@ -36,6 +39,7 @@ import { POST as savePasskey } from "@/app/api/admin/security/passkeys/route";
 import { DELETE as removePasskey } from "@/app/api/admin/security/passkeys/[id]/route";
 import { POST as approvalOptions } from "@/app/api/admin/security/sign-ins/[id]/options/route";
 import { POST as decide } from "@/app/api/admin/security/sign-ins/[id]/route";
+import { POST as identityOptions } from "@/app/api/admin/security/confirm-identity/options/route";
 
 const SECRET = "security-routes-secret";
 const passkey = (name: string) => ({
@@ -57,6 +61,14 @@ const post = (body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const remove = (body?: unknown) =>
+  new Request("https://hussain.art/api/admin/security/passkeys/x", {
+    method: "DELETE",
+    headers: { "content-type": "application/json", "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const BY_PASSWORD = { identity: { password: E2E.adminPassword } };
+const changes = () => (memory.collections.admin_alerts ?? []) as { title: string; severity: string; source: string; state: string }[];
 
 async function signInAs(generation: number) {
   jar.clear();
@@ -84,8 +96,20 @@ beforeEach(async () => {
 });
 
 describe("sign out everywhere", () => {
+  it("needs Face ID / Touch ID or the password with it", async () => {
+    expect((await signOutEverywhere(post())).status).toBe(400);
+    expect((await signOutEverywhere(post({ identity: { password: "wrong" } }))).status).toBe(403);
+    expect((await signOutEverywhere(post({ identity: { response: { id: "iphone", ok: true } } }))).status).toBe(400);
+    expect(memory.collections.admin_security?.[0]).toMatchObject({ generation: 1 });
+
+    await identityOptions();
+    expect((await signOutEverywhere(post({ identity: { response: { id: "iphone", ok: true } } }))).status).toBe(200);
+    expect(memory.collections.admin_security?.[0]).toMatchObject({ generation: 2 });
+    expect(changes()).toEqual([expect.objectContaining({ title: "Signed out everywhere", severity: "news", source: "you", state: "open" })]);
+  });
+
   it("refuses every session from before, and keeps the device that pressed it signed in and trusted", async () => {
-    const res = await signOutEverywhere();
+    const res = await signOutEverywhere(post(BY_PASSWORD));
     expect(res.status).toBe(200);
     expect(memory.collections.admin_security?.[0]).toMatchObject({ generation: 2 });
 
@@ -133,6 +157,7 @@ describe("adding and removing passkeys", () => {
     expect(memory.collections.admin_passkeys?.[1]).toMatchObject({ credentialId: "mac", name: "Mac · Safari", synced: true });
     const trust = (res as unknown as { cookies: { get(n: string): { value: string } } }).cookies.get(TRUSTED_DEVICE_COOKIE);
     expect(isTrustedDevice(trust.value, SECRET, 1)).toBe(true);
+    expect(changes()).toEqual([expect.objectContaining({ title: "Passkey added", severity: "news" })]);
 
     expect((await savePasskey(post({ response: { id: "mac" } }))).status).toBe(400);
 
@@ -142,16 +167,21 @@ describe("adding and removing passkeys", () => {
     expect(memory.collections.admin_passkeys).toHaveLength(2);
   });
 
-  it("never removes the last passkey", async () => {
+  it("removes a passkey only with Face ID / Touch ID or the password, and never the last", async () => {
     const only = memory.collections.admin_passkeys![0]!._id as ObjectId;
-    const last = await removePasskey(new Request("https://hussain.art"), ctx(String(only)));
-    expect(last.status).toBe(409);
+    expect((await removePasskey(remove(BY_PASSWORD), ctx(String(only)))).status).toBe(409);
 
     memory.collections.admin_passkeys!.push(passkey("mac"));
-    const res = await removePasskey(new Request("https://hussain.art"), ctx(String(only)));
+    expect((await removePasskey(remove(), ctx(String(only)))).status).toBe(400);
+    expect((await removePasskey(remove({ identity: { password: "wrong" } }), ctx(String(only)))).status).toBe(403);
+    expect(memory.collections.admin_passkeys).toHaveLength(2);
+
+    const res = await removePasskey(remove(BY_PASSWORD), ctx(String(only)));
     expect(res.status).toBe(200);
     expect((await res.json()).security.passkeys.map((p: { name: string }) => p.name)).toEqual(["mac"]);
-    expect((await removePasskey(new Request("https://hussain.art"), ctx(String(only)))).status).toBe(404);
+    expect(changes()).toEqual([expect.objectContaining({ title: "Passkey removed" })]);
+    expect((changes()[0] as unknown as { lines: string[] }).lines[0]).toBe("“iphone” was removed on Mac · Safari.");
+    expect((await removePasskey(remove(BY_PASSWORD), ctx(String(only)))).status).toBe(404);
   });
 });
 
@@ -161,7 +191,14 @@ describe("approving a sign-in from this device", () => {
     const res = await decide(post({ decision: "reject" }), ctx(id));
     expect(res.status).toBe(200);
     expect(memory.collections.admin_auth_requests?.[0]).toMatchObject({ approval: { status: "rejected" } });
-    expect(queueAdminAlert).toHaveBeenCalledWith({ kind: "sign-in-refused", device: "Windows · Chrome", reason: "rejected" });
+    const [alert] = changes() as unknown as { _id: ObjectId; title: string; severity: string; source: string }[];
+    expect(alert).toMatchObject({ title: "Sign-in refused — Windows · Chrome", severity: "serious", source: "sign-in" });
+    expect(queueAdminAlert).toHaveBeenCalledWith({
+      kind: "sign-in-refused",
+      device: "Windows · Chrome",
+      reason: "rejected",
+      url: `/admin/alerts?alert=${String(alert!._id)}`,
+    });
     expect((await decide(post({ decision: "reject" }), ctx(id))).status).toBe(404);
   });
 
@@ -190,6 +227,7 @@ describe("approving a sign-in from this device", () => {
     expect(good.status).toBe(200);
     expect(memory.collections.admin_auth_requests?.[0]).toMatchObject({ approval: { status: "approved" } });
     expect(queueAdminAlert).not.toHaveBeenCalled();
+    expect(changes()).toEqual([expect.objectContaining({ title: "Sign-in approved — Windows · Chrome", severity: "news" })]);
   });
 
   it("answers an unknown, malformed or expired request plainly", async () => {

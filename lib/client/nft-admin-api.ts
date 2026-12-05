@@ -1,4 +1,5 @@
 import { adminWrite, type AdminSlice } from "@/lib/client/admin-store";
+import type { IdentityAnswer } from "@/lib/client/admin-security-api";
 import { expectVersion, throwIfRecordChanged } from "@/lib/record-changed";
 import type { CollectionSettings } from "@/lib/nft/collection-settings";
 import type { Registration } from "@/lib/nft/registration";
@@ -51,11 +52,18 @@ export async function discardMintDraft(id: string, notSent: boolean) {
   await post(`${NFT_API}/drafts/${id}/discard`, { notSent }, ["nft"]);
 }
 
-export async function readContracts(): Promise<ContractsState> {
+/** The three contracts as the chain holds them now, and the tez (in mutez) each wallet of the collection holds. */
+/** The contracts and the wallets' balances as the chain holds them now. */
+export async function readChain(): Promise<{ contracts: ContractsState; balances: Record<string, number> }> {
   const res = await fetch(`${NFT_API}/chain`, { cache: "no-store" });
   const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
   if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The chain could not be read (${res.status}).`);
-  return body.contracts as ContractsState;
+  const balances = body.balances && typeof body.balances === "object" ? (body.balances as Record<string, number>) : {};
+  return { contracts: body.contracts as ContractsState, balances };
+}
+
+export async function readContracts(): Promise<ContractsState> {
+  return (await readChain()).contracts;
 }
 
 export type TokenRefresh = SavedMedia & { chain: TokenChainState };
@@ -76,11 +84,12 @@ export async function saveHistoryRecord(mediaId: string, operationHash: string) 
   };
 }
 
-export async function saveCollectionSettings(form: Record<string, string>, expected: string | null) {
+/** The collection's prices, with Face ID / Touch ID (or the password) for the server to check. */
+export async function saveCollectionSettings(form: Record<string, string>, expected: string | null, identity: IdentityAnswer) {
   const reply = await call(
     `${NFT_API}/collection`,
-    { method: "PATCH", body: JSON.stringify(form), headers: expectVersion(expected) },
-    ["nft"]
+    { method: "PATCH", body: JSON.stringify({ ...form, identity }), headers: expectVersion(expected) },
+    ["nft", "alerts"]
   );
   return reply.settings as CollectionSettings;
 }

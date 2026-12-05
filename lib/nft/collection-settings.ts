@@ -73,6 +73,27 @@ export function collectionSettingsForSave(input: unknown): Result<StoredCollecti
   };
 }
 
+/** What a save set, in words: "Minimum price 12 tez · absolute minimum 1 tez · commercial rights minimum 20 tez · royalty
+ * 10%". */
+export function settingsSummary(value: StoredCollectionSettings): string {
+  return [
+    `Minimum price ${mutezToTez(value.minimumPriceMutez)} tez`,
+    `absolute minimum ${mutezToTez(value.absoluteMinimumMutez)} tez`,
+    `commercial rights minimum ${mutezToTez(value.commercialMinimumMutez)} tez`,
+    `royalty ${value.royaltyPercent}%`,
+  ].join(" · ");
+}
+
+/** Whether a save sets what is already stored: nothing changed, so nothing to keep as news. */
+export function sameSettings(stored: CollectionSettings, value: StoredCollectionSettings): boolean {
+  return (
+    stored.royaltyPercent === value.royaltyPercent &&
+    stored.minimumPriceMutez === value.minimumPriceMutez &&
+    stored.absoluteMinimumMutez === value.absoluteMinimumMutez &&
+    stored.commercialMinimumMutez === value.commercialMinimumMutez
+  );
+}
+
 /** The form's starting values (tez strings). */
 export function collectionSettingsForm(settings: CollectionSettings) {
   const tez = (mutez: number | null) => (mutez === null ? "" : mutezToTez(mutez));

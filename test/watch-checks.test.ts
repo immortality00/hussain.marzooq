@@ -99,9 +99,15 @@ describe("runPeriodicChecks", () => {
     expect(sent).toEqual([]);
 
     await runPeriodicChecks(db, at(10));
+    const kept = (memory.collections.admin_alerts ?? []) as { _id: unknown; key: string; severity: string; source: string }[];
+    expect(kept.map(({ key, severity, source }) => [key, severity, source])).toEqual([
+      ["finding:registry:hussain.art:lock", "serious", "domains"],
+      ["finding:balance:tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", "warning", "wallets"],
+    ]);
+    // Each area's push and email open the alert it is about.
     expect(sent.map((message) => [message.title, message.url])).toEqual([
-      ["Transfer lock off — hussain.art", "/admin/dashboard"],
-      ["Low balance — the guardian and payout wallet", "/admin/nft"],
+      ["Transfer lock off — hussain.art", `/admin/alerts?alert=${String(kept[0]!._id)}`],
+      ["Low balance — the guardian and payout wallet", `/admin/alerts?alert=${String(kept[1]!._id)}`],
     ]);
     expect(checks()!.sources.registry!.findings[0]!.alertedAt).toBe(at(10).toISOString());
 

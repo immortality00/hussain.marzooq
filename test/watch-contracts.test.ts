@@ -134,7 +134,7 @@ describe("checkContracts", () => {
     delivery.next = [{ reached: false, failed: true }];
     await checkContracts(db, minutes(2));
     expect(sent.map((alert) => alert.title)).toEqual(["Payout vote", "Sold — token #0"]);
-    expect(state()).toMatchObject({ cursor: before, retry: { delivered: ["sales"] } });
+    expect(state()).toMatchObject({ cursor: before, retry: { delivered: [expect.stringMatching(/^sales:\d+$/)] } });
 
     emit("all_paused", true, 991); // arrives while retrying: waits its turn
     await checkContracts(db, minutes(4));

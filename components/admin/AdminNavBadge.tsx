@@ -1,24 +1,14 @@
 "use client";
 
 import { useAdminPreview } from "@/hooks/useAdminData";
+import { groupBadge, navBadges } from "@/lib/client/nav-badges";
+import { CountBadge, type CountBadgeVariant } from "./CountBadge";
 
-const BADGE_CLASSES = {
-  item: "inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums text-white",
-  tab: "absolute left-1/2 top-2 ml-2 inline-flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 font-mono text-[10px] font-semibold leading-none text-white",
-};
-
-type BadgeVariant = keyof typeof BADGE_CLASSES;
-
-export function AdminNavBadge({ variant = "item" }: { variant?: BadgeVariant }) {
-  const value = useAdminPreview()?.notificationCount ?? 0;
-  if (value <= 0) return null;
-
-  const text = value > 99 ? "99+" : value;
-  if (variant === "tab") return <span className={BADGE_CLASSES.tab}>{text}</span>;
-
-  return (
-    <span aria-label={`${value} pending`} className={BADGE_CLASSES.item}>
-      {text}
-    </span>
-  );
+/** A menu item's badge (`href`), or a menu group's on the phone's bottom bar (`hrefs`): nothing when nothing waits. */
+export function AdminNavBadge({ href, hrefs, variant = "item" }: { href?: string; hrefs?: string[]; variant?: CountBadgeVariant }) {
+  const preview = useAdminPreview();
+  if (!preview) return null;
+  const badges = navBadges(preview);
+  const badge = href ? badges[href] : groupBadge(badges, hrefs ?? []);
+  return badge ? <CountBadge {...badge} variant={variant} /> : null;
 }

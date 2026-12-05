@@ -1,5 +1,6 @@
 import { KeyRound, Trash2 } from "lucide-react";
 import { AdminButton } from "@/components/admin/AdminButton";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 import type { AdminPasskey } from "@/lib/server/passkeys";
 
 function formatDate(iso: string | null) {
@@ -24,7 +25,7 @@ export function PasskeyList({
   return (
     <div className="divide-y rounded-xl border">
       {passkeys.map((passkey) => (
-        <div key={passkey.id} className="flex items-center gap-3 px-4 py-2.5">
+        <div key={passkey.id} className="flex items-center gap-3 px-3 py-1.5">
           <KeyRound className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 wrap-anywhere">
             {passkey.name}
@@ -33,15 +34,17 @@ export function PasskeyList({
           <span className="shrink-0 font-mono text-xs text-muted-foreground">
             {formatDate(passkey.lastUsedAt ?? passkey.createdAt)}
           </span>
-          <AdminButton
-            size="xs"
-            variant="ghost"
-            aria-label={`Remove ${passkey.name}`}
-            onClick={() => onRemove(passkey)}
-            disabled={busy || last}
-          >
-            <Trash2 className="size-3.5" />
-          </AdminButton>
+          <HoverLabel label={`Remove ${passkey.name}`} side="left" className="shrink-0">
+            <AdminButton
+              size="xs"
+              variant="ghost"
+              aria-label={`Remove ${passkey.name}`}
+              onClick={() => onRemove(passkey)}
+              disabled={busy || last}
+            >
+              <Trash2 className="size-3.5" />
+            </AdminButton>
+          </HoverLabel>
         </div>
       ))}
     </div>

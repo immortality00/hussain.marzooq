@@ -9,6 +9,7 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: LayoutDashboard,
     items: [
       { href: "/admin/dashboard", label: "Dashboard" },
+      { href: "/admin/alerts", label: "Alerts" },
       { href: "/admin/analytics", label: "Analytics" },
     ],
   },

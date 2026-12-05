@@ -16,12 +16,3 @@ export function adminMediaCount(value: unknown) {
   return Math.min(Math.max(count, ADMIN_MEDIA_PAGE), ADMIN_MEDIA_MAX);
 }
 
-export type AttentionCounts = {
-  testimonials: { pending: number };
-  inquiries: { new: number };
-  removalRequests: number;
-};
-
-export function pendingCount(counts: AttentionCounts) {
-  return counts.testimonials.pending + counts.inquiries.new + counts.removalRequests;
-}

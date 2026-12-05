@@ -15,4 +15,22 @@
   .cursor-ring-inner {
     border: 1px solid rgba(255, 255, 255, 0.75);
   }
+
+  /* While the custom cursor runs (CustomCursor adds `cursor-none` to <html>: public pages, a fine pointer, motion
+     allowed) it is the only cursor. Without this the browser's own hand still showed over links and its arrow over
+     buttons, each set on the element itself, which `cursor: none` on <html> doesn't reach. Text fields keep the I-beam
+     (the custom cursor hides there) — the same list as TEXT_FIELDS in CustomCursor.tsx. */
+  html.cursor-none,
+  html.cursor-none * {
+    cursor: none !important;
+  }
+
+  html.cursor-none
+    :is(
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"]),
+      textarea,
+      [contenteditable]:not([contenteditable="false"])
+    ) {
+    cursor: text !important;
+  }
 }

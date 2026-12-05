@@ -4,6 +4,7 @@ import { asNullableString, isRecord, noStoreJson } from "@/app/api/_lib/common";
 import { getClientAddress, isValidEmail } from "@/app/api/_lib/public-form-security";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
 import { queueAdminAlert } from "@/lib/server/admin-alerts";
+import { keepAlert, removalAlertInput } from "@/lib/server/alerts/attention";
 import { withRouteErrors } from "@/app/api/_lib/route-errors";
 import { formTokenRefusal } from "@/lib/server/form-token";
 
@@ -84,7 +85,7 @@ async function handlePost(req: Request) {
     }
   );
 
-  await db.collection("removal_requests").insertOne({
+  const request = await db.collection("removal_requests").insertOne({
     personId: String(doc._id),
     personName: name,
     slug,
@@ -96,6 +97,11 @@ async function handlePost(req: Request) {
   });
 
   revalidatePath("/admin/removal-requests");
+  await keepAlert(
+    db,
+    removalAlertInput({ requestId: String(request.insertedId), personId: String(doc._id), personName: name, reason }),
+    now
+  );
 
   queueAdminAlert({ kind: "removal-request", personName: name, slug, email, reason });
 

@@ -5,6 +5,7 @@ import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import type { Tag, TagPatch } from "../lib/types";
 import { adminCheckboxClasses, adminInputClasses } from "@/components/admin/admin-input";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 
 export default function TagRow({
   tag,
@@ -38,14 +39,16 @@ export default function TagRow({
           label={`Select ${tag.label}`}
           className="mt-1"
         />
-        <button
-          type="button"
-          {...handleProps}
-          className="mt-1 shrink-0 cursor-grab rounded-lg border px-2 py-1 text-xs opacity-80 hover:opacity-100"
-          title="Drag"
-        >
-          ⠿
-        </button>
+        <HoverLabel label="Drag to reorder" side="right" className="mt-1 shrink-0">
+          <button
+            type="button"
+            {...handleProps}
+            aria-label="Drag to reorder"
+            className="cursor-grab rounded-lg border px-2 py-1 text-xs opacity-80 hover:opacity-100"
+          >
+            ⠿
+          </button>
+        </HoverLabel>
 
         <div className="min-w-0 flex-1 space-y-3">
           {/* Keyed on the stored value so a rename saved elsewhere replaces what the box

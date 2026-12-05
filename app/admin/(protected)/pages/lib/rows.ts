@@ -95,17 +95,17 @@ export function pageGroup(row: PageRow): PageGroup {
 
 type PageSettingsRecord = Record<string, { isActive?: boolean } | undefined>;
 
-export function pageFlags(pages: { settings: PageSettingsRecord; sections: Record<string, unknown> }) {
-  const missingImage = PAGE_ROWS.filter((row) =>
-    pageNeedsImage(row, row.sectionsSlug === "home" ? (pages.sections.home as HomeSections | undefined) : undefined)
-  ).length;
-  const hidden = PAGE_ROWS.filter((row) => row.settingsSlug && pages.settings[row.settingsSlug]?.isActive === false)
-    .length;
-  return { missingImage, hidden };
+/** How many pages are switched off on the site. */
+export function hiddenPageCount(settings: PageSettingsRecord): number {
+  return PAGE_ROWS.filter((row) => row.settingsSlug && settings[row.settingsSlug]?.isActive === false).length;
 }
 
-function pageNeedsImage(row: PageRow, homeSections: HomeSections | undefined): boolean {
-  if (row.sectionsSlug !== "home" || !homeSections) return false;
-  if (heroPhotosOf(homeSections.hero).length === 0) return true;
-  return homeSections.featuredCards.some((card) => !card.image?.url);
+/** What the homepage is missing: its hero photos, and each featured card without an image (a flat panel instead). */
+export function homeImageGaps(home: HomeSections | undefined): string[] {
+  if (!home) return [];
+  const gaps = heroPhotosOf(home.hero).length === 0 ? ["Hero photos"] : [];
+  home.featuredCards.forEach((card, index) => {
+    if (!card.image?.url) gaps.push(`Featured card ${index + 1}`);
+  });
+  return gaps;
 }

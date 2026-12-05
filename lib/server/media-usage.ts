@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { findAssetUsagesByPublicId } from "@/lib/server/asset-references";
 import { waitingDraftIdsByMedia } from "@/lib/server/waiting-drafts";
+import { syncPageImageAlert } from "@/lib/server/alerts/attention";
 import { editedValue, type UsageEdit } from "@/lib/asset-usage-edits";
 import { publicIdPattern, type AssetUsage } from "@/lib/asset-usage-locations";
 import type { MediaInUse } from "@/lib/media-in-use";
@@ -84,6 +85,8 @@ export async function applyUsageEdit(
   edit: UsageEdit
 ): Promise<string[]> {
   const results = await Promise.allSettled(usages.map((usage) => editOne(db, publicId, usage, edit)));
+  // A photo taken off the homepage can leave it without an image: that is an alert until it has one again.
+  if (usages.length) await syncPageImageAlert(db, new Date());
 
   return usages.flatMap((usage, i) => {
     const result = results[i]!;

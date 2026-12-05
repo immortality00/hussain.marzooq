@@ -15,6 +15,20 @@
     box-shadow: none !important;
   }
 
+  /* Everything that can be pressed shows the hand. Tailwind 4 no longer sets it on buttons, so the browser's arrow
+     showed on buttons while links had the hand. A `cursor-*` utility (a drag handle's grab) still wins, and the public
+     pages' custom cursor replaces both (app/styles/cursor.css). */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  [role="tab"],
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"], [type="submit"], [type="button"], [type="reset"]):not(:disabled),
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)) {
+    cursor: pointer;
+  }
+
   ::selection {
     background: color-mix(in oklab, var(--foreground) 14%, transparent);
   }

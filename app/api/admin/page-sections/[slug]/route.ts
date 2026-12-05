@@ -11,6 +11,8 @@ import { isRecord } from "@/app/api/_lib/common";
 import { normalizeSearchProfile, shownProfileLinks } from "@/lib/seo/search-profile";
 import { resolveLinkLogos } from "@/lib/server/link-logos";
 import { sectionsForSave } from "../_lib/sections-for-save";
+import { requestDevice } from "@/app/api/_lib/admin-identity";
+import { syncPageImageAlert } from "@/lib/server/alerts/attention";
 
 const SLUG_TO_PATH: Record<PageSectionsSlug, string> = {
   home: "/",
@@ -76,6 +78,7 @@ export async function PATCH(
   await db
     .collection("page_sections")
     .updateOne({ slug }, { $set: { data, updatedAt: new Date() } }, { upsert: true });
+  if (slug === "home") await syncPageImageAlert(db, new Date(), requestDevice(req));
 
   const path = SLUG_TO_PATH[slug as PageSectionsSlug];
   if (slug === "about" || slug === "contact") {

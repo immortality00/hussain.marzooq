@@ -15,7 +15,8 @@ import type { ChainAction } from "./useChainAction";
 type Props = { contracts: ContractsState; me: string | null; now: number; action: ChainAction };
 type Step = MinterStep | { kind: "change" } | { kind: "remove" };
 
-/** The contracts allowed to mint: removed at once by either wallet, added by vote. */
+/** The contracts allowed to mint on the Collection contract: removed at once by either wallet, added by vote. A vote
+ * under way is red. */
 export function MintersRow({ contracts, me, now, action }: Props) {
   const [adding, setAdding] = useState(false);
   const { collection } = contracts;
@@ -34,11 +35,11 @@ export function MintersRow({ contracts, me, now, action }: Props) {
   }
 
   return (
-    <ChainRow title="Minters">
+    <ChainRow title="Minters" focusId="minters">
       {collection.minters.length ? (
-        <ul className="space-y-2">
+        <ul className="space-y-1">
           {collection.minters.map((minter) => (
-            <li key={minter} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <li key={minter} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="min-w-0 flex-1">
                 <ChainAddress value={minter} label={minter === TEZOS_CONTRACTS.sale ? "Sale contract" : undefined} />
               </span>
@@ -56,9 +57,9 @@ export function MintersRow({ contracts, me, now, action }: Props) {
       {changes.map((change) => {
         const steps = minterSteps(change, voter, now);
         return (
-          <div key={change.minter} className="space-y-2 rounded-2xl border p-3">
+          <div key={change.minter} className="space-y-2">
             <ChainAddress value={change.minter} />
-            <ChainLines lines={minterLines(change, voter, now)} />
+            <ChainLines lines={minterLines(change, voter, now)} attention={change.votes.some((vote) => vote.candidate !== null)} />
             {steps.length ? (
               <div className="flex flex-wrap gap-2">
                 {steps.map((step) => (
@@ -78,7 +79,7 @@ export function MintersRow({ contracts, me, now, action }: Props) {
         );
       })}
       {voter && !adding ? (
-        <AdminButton size="sm" disabled={action.busy} onClick={() => setAdding(true)}>
+        <AdminButton size="xs" disabled={action.busy} onClick={() => setAdding(true)}>
           Add a minter
         </AdminButton>
       ) : null}

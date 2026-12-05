@@ -61,12 +61,35 @@ export function showListReturn(record: ListReturn): void {
   markRow(row);
 }
 
-// An item an alert opened (`?open=<id>`): brought into view and marked, once its row is on screen. False when the
-// row is not there yet.
+/** Where the top of a row or section taller than half the screen goes when brought into view. */
+const FOCUS_TOP = 24;
+
+/** Centred when it fits in half the screen, else its top just below the screen's top (an item opened in place can be
+ * tall), and marked like a row come back to. */
+function bringToView(element: Element, mark = true): void {
+  if (element.getBoundingClientRect().height <= window.innerHeight / 2) element.scrollIntoView({ block: "center" });
+  else placeElementAt(element, FOCUS_TOP);
+  if (mark) markRow(element);
+}
+
+// An item an alert opened (`?open=<id>`, `?alert=<id>`): brought into view and marked, once its row is on screen.
+// False when the row is not there yet.
 export function revealRow(rowId: string): boolean {
   const row = findRow(rowId);
   if (!row) return false;
-  row.scrollIntoView({ block: "center" });
-  markRow(row);
+  bringToView(row);
+  return true;
+}
+
+/** Marks the section or row an alert opens (`?focus=`); see components/admin/AdminCard.tsx. */
+export const FOCUS_ATTRIBUTE = "data-focus-target";
+
+// A section or row an alert opened (`?focus=<id>`), brought into view — it stays outlined while the address points at
+// it (components/admin/alerts/place.tsx); `mark`: the fading mark instead, for a section shown in place of a row that
+// isn't there. False when it is not on screen yet.
+export function revealFocus(id: string, { mark = false }: { mark?: boolean } = {}): boolean {
+  const target = [...document.querySelectorAll(`[${FOCUS_ATTRIBUTE}]`)].find((element) => element.getAttribute(FOCUS_ATTRIBUTE) === id);
+  if (!target) return false;
+  bringToView(target, mark);
   return true;
 }

@@ -1,3 +1,4 @@
+import { draftAlertInput, keepAlert } from "@/lib/server/alerts/attention";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { addedItemsContent, buildMediaDraft } from "@/lib/media-draft";
 import { slugifyTag } from "@/lib/server/media-tags";
@@ -52,6 +53,7 @@ async function insertDraft(db: Db, docs: Document[], batchKey: string | null) {
       updatedAt: now,
       draftBuiltAt: now,
     });
+    await keepAlert(db, draftAlertInput({ id: String(insertedId), title: draft.title }), now);
     return String(insertedId);
   } catch (error) {
     // Another request drafted the same item a moment earlier: one draft is the point.

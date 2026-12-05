@@ -5,6 +5,7 @@ import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import type { Category, CategoryPatch } from "../lib/types";
 import { adminCheckboxClasses, adminInputClasses } from "@/components/admin/admin-input";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 
 export default function CategoryRow({
   category,
@@ -31,14 +32,16 @@ export default function CategoryRow({
     >
       <div className="col-span-1 flex flex-col items-start gap-1.5">
         <BulkCheckbox checked={selected} onChange={onToggleSelect} label={`Select ${category.name}`} />
-        <button
-          type="button"
-          {...handleProps}
-          className="cursor-grab rounded-lg border px-2 py-1 text-xs opacity-80 hover:opacity-100"
-          title="Drag"
-        >
-          ⠿
-        </button>
+        <HoverLabel label="Drag to reorder" side="right">
+          <button
+            type="button"
+            {...handleProps}
+            aria-label="Drag to reorder"
+            className="cursor-grab rounded-lg border px-2 py-1 text-xs opacity-80 hover:opacity-100"
+          >
+            ⠿
+          </button>
+        </HoverLabel>
       </div>
 
       <div className="col-span-3">

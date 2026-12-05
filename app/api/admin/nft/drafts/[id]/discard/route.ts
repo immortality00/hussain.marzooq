@@ -1,3 +1,4 @@
+import { readKeyAlerts } from "@/app/api/_lib/alert-reads";
 import { noStoreJson } from "@/app/api/_lib/common";
 import { readJsonObject } from "@/app/api/_lib/json-body";
 import { withRouteErrors } from "@/app/api/_lib/route-errors";
@@ -22,6 +23,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
 
   try {
     const result = await discardDraft(db, draft, body.notSent === true);
+    if (result.ok) await readKeyAlerts(req, db, [`mint:${id}`]);
     return result.ok ? noStoreJson({ ok: true }) : refuse(result.status, result.error);
   } catch (error) {
     return upstreamError(error);

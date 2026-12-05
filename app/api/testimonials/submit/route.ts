@@ -2,6 +2,7 @@ import type { InsertOneResult } from "mongodb";
 import { getDb } from "@/lib/server/db";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
 import { queueAdminAlert } from "@/lib/server/admin-alerts";
+import { keepAlert, reviewAlertInput } from "@/lib/server/alerts/attention";
 import {
   resolveTestimonialLocationById,
   resolveTestimonialLocationByLabel,
@@ -282,6 +283,7 @@ async function handlePost(req: Request) {
     throw error;
   }
 
+  await keepAlert(db, reviewAlertInput({ id: String(inserted.insertedId), name, review, rating }), now);
   queueAdminAlert({
     kind: "testimonial",
     id: String(inserted.insertedId),

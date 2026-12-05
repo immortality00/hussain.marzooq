@@ -56,6 +56,13 @@ export async function savePushSubscription(subscription: PushSubscriptionInput, 
   );
 }
 
+/** The name of a device with notifications on, by its endpoint or id: what a removal is about. */
+export async function pushDeviceLabelOf(target: { endpoint: string } | { id: ObjectId }): Promise<string | null> {
+  const col = await subscriptions();
+  const doc = await col.findOne("endpoint" in target ? { endpoint: target.endpoint } : { _id: target.id }, { projection: { label: 1 } });
+  return doc ? cleanDeviceLabel(doc.label) || "A device" : null;
+}
+
 export async function removePushSubscription(endpoint: string) {
   const col = await subscriptions();
   await col.deleteOne({ endpoint });

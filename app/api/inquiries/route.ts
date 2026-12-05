@@ -9,6 +9,7 @@ import {
   releaseDuplicateWindow,
 } from "@/lib/server/request-guards";
 import { queueAdminAlert } from "@/lib/server/admin-alerts";
+import { inquiryAlertInput, keepAlert } from "@/lib/server/alerts/attention";
 import {
   asNullableString,
   isRecord,
@@ -188,6 +189,7 @@ async function handlePost(req: Request) {
   }
 
   const id = String(insertResult.insertedId);
+  await keepAlert(db, inquiryAlertInput({ id, name, message, serviceName, category }), now);
   queueAdminAlert({ kind: "inquiry", id, name, email, message, serviceName, category });
 
   return noStoreJson({ ok: true, id });

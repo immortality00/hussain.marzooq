@@ -1,20 +1,23 @@
 import type { Collection, Db } from "mongodb";
+import { adminAlertsHref } from "@/lib/admin-links";
 import { buildWatchAlerts, tokenIdOf, type ContractEvent } from "@/lib/nft/watch-alerts";
 import { FINAL_DEPTH, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { tzktContractEvents, tzktHeadLevel, tzktNewestEventId, tzktTransactionOrigins } from "@/lib/server/tzkt";
 import { dubaiTime, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
+import { keepChecksBack, keepChecksStopped, keepContractAlert } from "./alerting";
 import { deliverWatchAlert, undelivered, type WatchAlertKind } from "./deliver";
 import { contractsStateId, watchStates, type ContractsWatchDoc } from "./state";
 import { readWallets } from "./wallets";
 
 // Every run: the three contracts' events since the last one handled, once their block is final (two blocks on top —
-// TzKT itself doesn't wait), become alerts. A watch with no history starts at the newest final event, silently.
+// TzKT itself doesn't wait), become alerts — each kept on the Alerts screen before it is sent, so it opens there. A
+// watch with no history starts at the newest final event, silently.
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
 const RETRY_FOR_MS = 60 * 60_000;
 const FAILING_ALERT_AFTER_MS = 60 * 60_000;
-const STATUS_PAGE = "/admin/dashboard";
+const STATUS_PAGE = adminAlertsHref();
 
 function watched(): string[] {
   const { payout, collection, sale } = TEZOS_CONTRACTS;
@@ -38,20 +41,24 @@ export async function readFinalEvents(cursor: number, upTo: number | null): Prom
   return found;
 }
 
-async function artworkTitles(db: Db, events: ContractEvent[]): Promise<Map<string, string>> {
+/** Each artwork the events are about, by token id: its title, and its item in the media library. */
+async function artworks(db: Db, events: ContractEvent[]): Promise<{ titles: Map<string, string>; mediaIds: Map<string, string> }> {
   const ids = [...new Set(events.map(tokenIdOf).filter((id): id is string => id !== null))];
   const titles = new Map<string, string>();
-  if (!ids.length) return titles;
+  const mediaIds = new Map<string, string>();
+  if (!ids.length) return { titles, mediaIds };
   const docs = await db
     .collection("media")
     .find({ "nft.onchain.contract": TEZOS_CONTRACTS.collection, "nft.onchain.tokenId": { $in: ids.map(Number) } })
-    .project<{ title?: unknown; nft?: { onchain?: { tokenId?: unknown } } }>({ title: 1, "nft.onchain.tokenId": 1 })
+    .project<{ _id: unknown; title?: unknown; nft?: { onchain?: { tokenId?: unknown } } }>({ title: 1, "nft.onchain.tokenId": 1 })
     .toArray();
   for (const doc of docs) {
     const id = doc.nft?.onchain?.tokenId;
-    if (typeof id === "number" && typeof doc.title === "string" && doc.title.trim()) titles.set(String(id), doc.title.trim());
+    if (typeof id !== "number") continue;
+    mediaIds.set(String(id), String(doc._id));
+    if (typeof doc.title === "string" && doc.title.trim()) titles.set(String(id), doc.title.trim());
   }
-  return titles;
+  return { titles, mediaIds };
 }
 
 function stoppedMessage(since: Date, reason: string): WatchMessage {
@@ -77,17 +84,23 @@ function recoveredMessage(since: Date): WatchMessage {
 
 type States = Collection<ContractsWatchDoc>;
 
+async function sendRecovered(db: Db, since: Date, now: Date) {
+  await deliverWatchAlert(await keepChecksBack(db, recoveredMessage(since), now), "security", now);
+}
+
 async function save(states: States, fields: Omit<ContractsWatchDoc, "_id">) {
   await states.updateOne({ _id: contractsStateId() }, { $set: fields }, { upsert: true });
 }
 
-async function recordFailure(states: States, previous: ContractsWatchDoc | null, now: Date, error: unknown) {
+async function recordFailure(db: Db, previous: ContractsWatchDoc | null, now: Date, error: unknown) {
+  const states = watchStates<ContractsWatchDoc>(db);
   const reason = error instanceof Error ? error.message : String(error);
   console.error(`[watch] contract check failed: ${reason}`);
   const since = previous?.failingSince ?? now;
   let alerted = previous?.failingAlerted ?? false;
   if (!alerted && now.getTime() - since.getTime() >= FAILING_ALERT_AFTER_MS) {
-    alerted = !undelivered(await deliverWatchAlert(stoppedMessage(since, reason), "security", now));
+    const message = await keepChecksStopped(db, stoppedMessage(since, reason), now);
+    alerted = !undelivered(await deliverWatchAlert(message, "security", now));
   }
   await states.updateOne(
     { _id: contractsStateId() },
@@ -96,11 +109,13 @@ async function recordFailure(states: States, previous: ContractsWatchDoc | null,
   );
 }
 
-/** Sends what wasn't sent yet; true when a security alert reached nobody. */
-async function sendAll(entries: KeyedMessage[], kind: WatchAlertKind, delivered: Set<string>, now: Date): Promise<boolean> {
+/** Keeps and sends what wasn't sent yet; true when a security alert reached nobody. */
+async function sendAll(db: Db, entries: KeyedMessage[], kind: WatchAlertKind, delivered: Set<string>, now: Date): Promise<boolean> {
   let missed = false;
-  for (const { key, message } of entries) {
+  for (const entry of entries) {
+    const { key } = entry;
     if (delivered.has(key)) continue;
+    const message = await keepContractAlert(db, entry, kind === "security" ? "serious" : "news", now);
     const delivery = await deliverWatchAlert(message, kind, now);
     if (undelivered(delivery)) {
       missed ||= kind === "security";
@@ -123,7 +138,7 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
       const cursor = await tzktNewestEventId(watched(), (await tzktHeadLevel()) - FINAL_DEPTH);
       await save(states, { cursor, checkedAt: now, failingSince: null, failingAlerted: false, retry: null });
       console.info(`[watch] contracts watched from event ${cursor}`);
-      if (previous?.failingAlerted && previous.failingSince) await deliverWatchAlert(recoveredMessage(previous.failingSince), "security", now);
+      if (previous?.failingAlerted && previous.failingSince) await sendRecovered(db, previous.failingSince, now);
       return;
     }
     events = await readFinalEvents(previous.cursor, previous.retry?.toId ?? null);
@@ -134,23 +149,22 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
       names = wallets.names;
     }
   } catch (error) {
-    await recordFailure(states, previous, now, error);
+    await recordFailure(db, previous, now, error);
     return;
   }
 
-  if (previous.failingAlerted && previous.failingSince) {
-    await deliverWatchAlert(recoveredMessage(previous.failingSince), "security", now);
-  }
+  if (previous.failingAlerted && previous.failingSince) await sendRecovered(db, previous.failingSince, now);
 
   if (!events.length) {
     await save(states, { cursor: previous.cursor, checkedAt: now, failingSince: null, failingAlerted: false, retry: null });
     return;
   }
 
-  const alerts = buildWatchAlerts(events, { origins, names, titles: await artworkTitles(db, events) });
+  const known = await artworks(db, events);
+  const alerts = buildWatchAlerts(events, { origins, names, ...known });
   const delivered = new Set(previous.retry?.delivered ?? []);
-  const missedSecurity = await sendAll(alerts.security, "security", delivered, now);
-  await sendAll(alerts.routine, "routine", delivered, now);
+  const missedSecurity = await sendAll(db, alerts.security, "security", delivered, now);
+  await sendAll(db, alerts.routine, "routine", delivered, now);
 
   const lastId = events[events.length - 1]!.id;
   const retrySince = previous.retry?.since ?? now;

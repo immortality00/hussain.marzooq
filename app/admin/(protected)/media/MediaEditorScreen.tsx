@@ -5,10 +5,11 @@ import { LoadingScreen } from "@/components/shared/LoadingScreen";
 import { useAdminSlice } from "@/hooks/useAdminData";
 import { errorMessage } from "@/hooks/useAdminAction";
 import { useAddressValues } from "@/hooks/useAddressValues";
+import { useReadAlertsAt } from "@/hooks/useReadAlertsAt";
 import { returnToRow } from "@/lib/client/list-return";
 import MediaEditorClient from "./MediaEditorClient";
 import { MediaOptionsProvider } from "./components/MediaOptionsContext";
-import { DETAILS_STEP } from "./components/MediaWizard";
+import { openingStep } from "./components/MediaWizard";
 import { fetchMediaItem } from "./lib/editor-actions";
 import { keptFullItem } from "./lib/media-page-sets";
 import { MEDIA_EDITOR_PARAMS, MEDIA_LIST } from "./lib/media-list-address";
@@ -47,15 +48,26 @@ function useOpenedItem(editId: string): Opened | null {
 export function MediaEditorScreen() {
   const [address, setAddress] = useAddressValues(MEDIA_EDITOR_PARAMS);
   const editId = address.edit.trim();
+  // Opening an item reads the alerts about it (a minted artwork listed, sold, given history).
+  useReadAlertsAt("/admin/media/list", editId);
   const opened = useOpenedItem(editId);
 
   const editing = Boolean(editId);
-  const [step, setStep] = useState(editing ? DETAILS_STEP : 0);
+  const [step, setStep] = useState(editing ? openingStep(address.step) : 0);
   const [stepFor, setStepFor] = useState(editing);
   if (editing !== stepFor) {
     setStepFor(editing);
-    setStep(editing ? DETAILS_STEP : 0);
+    setStep(editing ? openingStep(address.step) : 0);
   }
+  // A link that asks for a step (an alert opening a minted artwork's token panel) is followed once, then let go.
+  const [stepAsked, setStepAsked] = useState(address.step);
+  if (address.step !== stepAsked) {
+    setStepAsked(address.step);
+    if (address.step && editing) setStep(openingStep(address.step));
+  }
+  useEffect(() => {
+    if (address.step) setAddress({ step: "" });
+  }, [address.step, setAddress]);
 
   const openItem = useCallback(
     (id: string) => {

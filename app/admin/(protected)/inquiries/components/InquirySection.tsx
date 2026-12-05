@@ -3,10 +3,11 @@
 import type { Inquiry } from "../lib/types";
 import { fmt, statusPill } from "../lib/utils";
 import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
-import IconButton from "./IconButton";
+import { IconButton } from "@/components/admin/IconButton";
 import { ArchiveIcon, DeleteIcon, RestoreIcon } from "./InquiryIcons";
 import InquiryExpandedCard from "./InquiryExpandedCard";
 import { countOf } from "@/lib/plural";
+import { PlaceBadge } from "@/components/admin/alerts/place";
 
 export default function InquirySection({
   title,
@@ -94,10 +95,11 @@ export default function InquirySection({
                 <div className="col-span-2 self-center font-medium wrap-anywhere">{it.name}</div>
                 <div className="col-span-3 self-center text-muted-foreground wrap-anywhere">{it.email}</div>
                 <div className="col-span-2 self-center wrap-anywhere">{it.serviceName ?? it.serviceId ?? "Other"}</div>
-                <div className="col-span-2 self-center">
+                <div className="col-span-2 flex items-center gap-2 self-center">
                   <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusPill(it.status)}`}>
                     {it.status}
                   </span>
+                  <PlaceBadge page="/admin/inquiries" row={it.id} />
                 </div>
               </button>
 

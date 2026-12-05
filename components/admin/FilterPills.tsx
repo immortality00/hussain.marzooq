@@ -1,10 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type FilterPill<V extends string> = { value: V; label: string };
+export type FilterPill<V extends string> = { value: V; label: string; badge?: ReactNode };
 
-// A row of admin filter pills (Testimonials' All / Pending / Approved, the blog's statuses): one is current.
+// A row of admin filter pills (Testimonials' All / Pending / Approved, the blog's statuses, the Collections page's
+// blockchains): one is current; `badge` counts what waits behind a pill.
 export function FilterPills<V extends string>({
   options,
   value,
@@ -29,10 +31,12 @@ export function FilterPills<V extends string>({
           onClick={() => onChange(option.value)}
           className={cn(
             "hm-press hm-press-quick rounded-full border px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60",
+            option.badge ? "inline-flex items-center gap-2" : null,
             value === option.value ? "border-foreground bg-foreground text-background" : "border-border/60 hover:bg-accent"
           )}
         >
           {option.label}
+          {option.badge}
         </button>
       ))}
     </div>

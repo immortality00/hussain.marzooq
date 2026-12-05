@@ -1,5 +1,5 @@
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { tzktBigMapEntries, tzktStorage } from "./tzkt";
+import { tzktBalances, tzktBigMapEntries, tzktStorage } from "./tzkt";
 
 // The three contracts as the Collections page shows them: who controls each one and the votes in flight.
 
@@ -87,4 +87,26 @@ export async function readContractsState(): Promise<ContractsState> {
     },
     readAt: new Date().toISOString(),
   };
+}
+
+/** The wallets of the collection — every admin wallet and guardian, and the payout wallet — in the order shown. */
+export function collectionWallets(contracts: ContractsState): string[] {
+  const { collection, sale, payout } = contracts;
+  const addresses = [
+    collection.administrator,
+    sale.administrator,
+    payout.administrator,
+    collection.guardian,
+    sale.guardian,
+    payout.guardian,
+    payout.wallet,
+  ];
+  return [...new Set(addresses.filter(Boolean))];
+}
+
+/** The tez each wallet of the collection holds, in mutez; a wallet the chain never saw holds 0. */
+export async function readWalletBalances(contracts: ContractsState): Promise<Record<string, number>> {
+  const addresses = collectionWallets(contracts);
+  const found = await tzktBalances(addresses);
+  return Object.fromEntries(addresses.map((address) => [address, found.get(address) ?? 0]));
 }

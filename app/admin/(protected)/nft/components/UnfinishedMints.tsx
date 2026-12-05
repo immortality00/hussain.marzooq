@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { AdminActionFeedbackState } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { AdminButton } from "@/components/admin/AdminButton";
+import { AdminCard } from "@/components/admin/AdminCard";
 import type { AskConfirm } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { useAdminSlice } from "@/hooks/useAdminData";
 import { confirmMintDraft, discardMintDraft, finishMintDraft } from "@/lib/client/nft-admin-api";
@@ -62,11 +63,10 @@ export function UnfinishedMints({ setFeedback, ask }: { setFeedback: (feedback: 
     });
 
   return (
-    <section className="space-y-3 rounded-3xl border p-5">
-      <p className="text-sm font-medium">Unfinished mints</p>
-      <ul className="divide-y">
+    <AdminCard title="Unfinished mints" focusId="unfinished">
+      <ul className="divide-y px-5">
         {nft.unfinished.map((mint) => (
-          <li key={mint.id} className="flex flex-wrap items-center gap-3 py-3">
+          <li key={mint.id} className="flex flex-wrap items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium wrap-anywhere">{mint.title || "Untitled"}</p>
               <p className="text-xs text-muted-foreground">
@@ -93,6 +93,6 @@ export function UnfinishedMints({ setFeedback, ask }: { setFeedback: (feedback: 
           </li>
         ))}
       </ul>
-    </section>
+    </AdminCard>
   );
 }

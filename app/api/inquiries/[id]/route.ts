@@ -6,6 +6,7 @@ import {
   wantsHardDelete,
 } from "@/app/api/_lib/admin-route";
 import { asString, isRecord, noStoreJson } from "@/app/api/_lib/common";
+import { readRowAlerts } from "@/app/api/_lib/alert-reads";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (nextArchived !== null) patch.isArchived = nextArchived;
 
   await db.collection("inquiries").updateOne({ _id: oid }, { $set: patch });
+  await readRowAlerts(req, db, "/admin/inquiries", String(oid));
 
   const serviceId = existing.serviceId;
   const prevArchived = existing.isArchived === true;
@@ -99,6 +101,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   if (found instanceof Response) return found;
   const inquiry = found.doc;
 
+  await readRowAlerts(req, db, "/admin/inquiries", String(oid));
   const serviceId = inquiry.serviceId;
   const alreadyArchived = inquiry.isArchived === true;
   const shouldDecrement = !alreadyArchived && hasValidServiceId(serviceId);

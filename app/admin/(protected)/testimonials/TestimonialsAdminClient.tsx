@@ -1,5 +1,6 @@
 "use client";
 
+import { useReadAlertsAt } from "@/hooks/useReadAlertsAt";
 import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
 import { BulkActionBar } from "@/components/admin/bulk/BulkActionBar";
@@ -41,6 +42,8 @@ export default function TestimonialsAdminClient() {
     confirmDialog,
     asking,
   } = useTestimonialActions();
+  // Opening a review's window reads its alert.
+  useReadAlertsAt("/admin/testimonials", active?.id);
 
   return (
     <main className="mx-auto max-w-7xl px-0 pb-10 pt-3 md:px-6 md:pt-4">

@@ -3,8 +3,14 @@
 import { useEffect, useRef } from "react";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
 
-const COLLAPSE = "button, .hm-btn, .hm-chip, [role='button'], input, textarea, select, label";
-const EXPAND = "img, [data-cursor-expand], figure";
+// What the ring does over what is under it: it shrinks over anything pressed (a control, or a link outside a picture)
+// and grows over pictures, a card's link included. Over a text field the custom cursor steps aside for the I-beam —
+// the same fields `app/styles/cursor.css` leaves it on.
+const CONTROLS = "button, .hm-btn, .hm-chip, [role='button'], [role='switch'], [role='tab'], summary, input, textarea, select, label";
+const PICTURES = "img, [data-cursor-expand], figure";
+const LINKS = "a[href]";
+export const TEXT_FIELDS =
+  "input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'], [type='reset'], [type='file'], [type='color'], [type='image']), textarea, [contenteditable]:not([contenteditable='false'])";
 
 const SPRING_K = 0.2;
 const SPRING_DAMP = 0.62;
@@ -30,6 +36,15 @@ export function stepSpring(
 ) {
   const nextVel = vel + (target - pos) * k - vel * damp;
   return { pos: pos + nextVel, vel: nextVel };
+}
+
+/** How large the ring is over `target`: smaller over what is pressed, larger over a picture, else its own size. */
+export function zoneFor(target: Element | null): number {
+  if (!target) return 1;
+  if (target.closest(CONTROLS)) return ZONE_COLLAPSE;
+  if (target.closest(PICTURES)) return ZONE_EXPAND;
+  if (target.closest(LINKS)) return ZONE_COLLAPSE;
+  return 1;
 }
 
 export function CustomCursor() {
@@ -77,12 +92,8 @@ export function CustomCursor() {
       mouseX = e.clientX;
       mouseY = e.clientY;
 
-      const target = e.target as Element | null;
-      zoneTarget = target?.closest(COLLAPSE)
-        ? ZONE_COLLAPSE
-        : target?.closest(EXPAND)
-          ? ZONE_EXPAND
-          : 1;
+      const target = e.target instanceof Element ? e.target : null;
+      zoneTarget = zoneFor(target);
 
       if (!visible) {
         visible = true;
@@ -90,9 +101,10 @@ export function CustomCursor() {
         prevY = mouseY;
         dotX = ringX = g1X = g2X = mouseX;
         dotY = ringY = g1Y = g2Y = mouseY;
-        dot.style.opacity = "1";
-        ring.style.opacity = "1";
       }
+      const shown = target?.closest(TEXT_FIELDS) ? "0" : "1";
+      dot.style.opacity = shown;
+      ring.style.opacity = shown;
     };
 
     const tick = () => {

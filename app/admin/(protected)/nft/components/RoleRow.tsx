@@ -6,15 +6,17 @@ import { addressChecksumError } from "@/lib/client/tezos-address";
 import { walletPublicKey } from "@/lib/client/tezos-wallet";
 import { ROLE_TITLE, roleAsk, roleLines, roleStepLabel } from "../lib/change-lines";
 import { roleCalls } from "../lib/step-calls";
+import { changePending } from "../lib/open-changes";
 import { candidateError, roleSteps, voterOf, type RoleStep, type RoleView } from "../lib/wallet-changes";
 import { AddressForm } from "./AddressForm";
-import { ChainAddress, ChainLines, ChainRow } from "./ChainRow";
+import { ChainAddress, ChainBalance, ChainLines, ChainRow } from "./ChainRow";
 import type { ChainAction } from "./useChainAction";
 
-type Props = { view: RoleView; me: string | null; now: number; action: ChainAction };
+type Props = { view: RoleView; me: string | null; now: number; action: ChainAction; balance?: number };
 
-/** One wallet role: who holds it, the change under way, and the steps the connected wallet can take. */
-export function RoleRow({ view, me, now, action }: Props) {
+/** One wallet role on one line: who holds it and what it holds; below, the change under way (red while it can still
+ * pass) and the steps the connected wallet can take. An alert about the role opens this row (`?focus=<role>`). */
+export function RoleRow({ view, me, now, action, balance }: Props) {
   const [choosing, setChoosing] = useState(false);
   const voter = voterOf(view, me);
   const steps = roleSteps(view, me, now);
@@ -24,6 +26,7 @@ export function RoleRow({ view, me, now, action }: Props) {
         ...roleLines(state, view.role, voter, now).map((line) => `${name} contract: ${line}`),
       ])
     : roleLines(view.state, view.role, voter, now);
+  const pending = Boolean(view.split) || changePending(view.state);
 
   function take(step: RoleStep, typed = "") {
     const candidate = step.kind === "agree" ? step.candidate : typed;
@@ -42,9 +45,9 @@ export function RoleRow({ view, me, now, action }: Props) {
   }
 
   return (
-    <ChainRow title={ROLE_TITLE[view.role]}>
+    <ChainRow title={ROLE_TITLE[view.role]} focusId={view.role} aside={<ChainBalance mutez={balance} />}>
       <ChainAddress value={view.holder} />
-      <ChainLines lines={lines} />
+      <ChainLines lines={lines} attention={pending} />
       {steps.length && !choosing ? (
         <div className="flex flex-wrap gap-2">
           {steps.map((step) => (

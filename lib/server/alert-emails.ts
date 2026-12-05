@@ -71,13 +71,13 @@ export function removalAlert(
   });
 }
 
-export function signInRefusedAlert(data: { device: string; reason: "rejected" | "wrong-number" }, baseUrl: string): EmailContent {
+export function signInRefusedAlert(data: { device: string; reason: "rejected" | "wrong-number"; url: string }, baseUrl: string): EmailContent {
   const why = data.reason === "wrong-number" ? "The wrong number was picked." : "It was rejected.";
   return alertEmail({
     subject: `Admin sign-in refused — ${data.device}`,
     heading: "Admin sign-in refused",
     lines: [`Device: ${data.device}`, `${why} The password was right, so change it if this was not you.`],
-    action: { href: `${baseUrl}/admin/dashboard`, label: "Open admin" },
+    action: { href: `${baseUrl}${data.url}`, label: "Open admin" },
   });
 }
 

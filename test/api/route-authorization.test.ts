@@ -54,6 +54,31 @@ const routes: Route[] = [
     load: () => import("@/app/api/admin/page-settings/[slug]/route"),
   },
   {
+    name: "POST /api/admin/alerts/[id]",
+    method: "POST",
+    path: `/api/admin/alerts/${OID}`,
+    params: { id: OID },
+    load: () => import("@/app/api/admin/alerts/[id]/route"),
+  },
+  {
+    name: "POST /api/admin/alerts/bulk",
+    method: "POST",
+    path: "/api/admin/alerts/bulk",
+    load: () => import("@/app/api/admin/alerts/bulk/route"),
+  },
+  {
+    name: "POST /api/admin/alerts/viewed",
+    method: "POST",
+    path: "/api/admin/alerts/viewed",
+    load: () => import("@/app/api/admin/alerts/viewed/route"),
+  },
+  {
+    name: "POST /api/admin/alerts/unread",
+    method: "POST",
+    path: "/api/admin/alerts/unread",
+    load: () => import("@/app/api/admin/alerts/unread/route"),
+  },
+  {
     name: "POST /api/admin/push",
     method: "POST",
     path: "/api/admin/push",

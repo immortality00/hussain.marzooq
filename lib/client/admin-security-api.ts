@@ -40,24 +40,26 @@ export async function addPasskey(password: string) {
   const start = await securityRequest("POST", `${SECURITY_API}/passkeys/options`, [], { password });
   const optionsJSON = start?.options as PublicKeyCredentialCreationOptionsJSON;
   const response = await passkeyAnswer(() => startRegistration({ optionsJSON }));
-  const saved = await securityRequest("POST", `${SECURITY_API}/passkeys`, ["security"], {
+  const saved = await securityRequest("POST", `${SECURITY_API}/passkeys`, ["security", "alerts"], {
     response,
     name: thisDeviceLabel(),
   });
   return saved?.security ?? null;
 }
 
-export async function removePasskey(id: string) {
-  const json = await securityRequest("DELETE", `${SECURITY_API}/passkeys/${encodeURIComponent(id)}`, ["security"]);
+export async function removePasskey(id: string, identity: IdentityAnswer) {
+  const json = await securityRequest("DELETE", `${SECURITY_API}/passkeys/${encodeURIComponent(id)}`, ["security", "alerts"], {
+    identity,
+  });
   return json?.security ?? null;
 }
 
-export function signOutEverywhere() {
-  return securityRequest("POST", `${SECURITY_API}/sign-out-everywhere`, []);
+export function signOutEverywhere(identity: IdentityAnswer) {
+  return securityRequest("POST", `${SECURITY_API}/sign-out-everywhere`, ["alerts"], { identity });
 }
 
 export async function rejectSignIn(id: string) {
-  const json = await securityRequest("POST", `${SECURITY_API}/sign-ins/${encodeURIComponent(id)}`, ["security"], {
+  const json = await securityRequest("POST", `${SECURITY_API}/sign-ins/${encodeURIComponent(id)}`, ["security", "alerts"], {
     decision: "reject",
   });
   return json?.security ?? null;
@@ -69,15 +71,18 @@ export async function approveSignIn(id: string, choice: number) {
   const start = await securityRequest("POST", `${url}/options`, []);
   const optionsJSON = start?.options as PublicKeyCredentialRequestOptionsJSON;
   const response = await passkeyAnswer(() => startAuthentication({ optionsJSON }));
-  const json = await securityRequest("POST", url, ["security"], { decision: "approve", choice, response });
+  const json = await securityRequest("POST", url, ["security", "alerts"], { decision: "approve", choice, response });
   return json?.security ?? null;
 }
 
+/** "It's me", sent with a guarded change for the server to check: a Face ID / Touch ID answer, or the password. */
+export type IdentityAnswer = { response: unknown } | { password: string };
+
 /**
- * Confirms it's you before a guarded action: Face ID / Touch ID when a passkey exists here, else (or if
- * the passkey isn't used) the password `askPassword` collects. Throws the server's reason ("Wrong password.").
+ * Asks for "it's me": Face ID / Touch ID when a passkey exists here, else (or if the passkey isn't used) the password
+ * `askPassword` collects. Null when he backs out. The answer is good for one change, within 5 minutes.
  */
-export async function confirmIdentity(askPassword: () => Promise<string | null>): Promise<boolean> {
+export async function identityAnswer(askPassword: () => Promise<string | null>): Promise<IdentityAnswer | null> {
   const start = (await securityRequest("POST", `${SECURITY_API}/confirm-identity/options`, [])) as
     | { method?: string; options?: unknown }
     | null;
@@ -85,13 +90,19 @@ export async function confirmIdentity(askPassword: () => Promise<string | null>)
     const response = await startAuthentication({ optionsJSON: start.options as PublicKeyCredentialRequestOptionsJSON }).catch(
       () => null
     );
-    if (response) {
-      await securityRequest("POST", `${SECURITY_API}/confirm-identity`, [], { response });
-      return true;
-    }
+    if (response) return { response };
   }
   const password = await askPassword();
-  if (!password) return false;
-  await securityRequest("POST", `${SECURITY_API}/confirm-identity`, [], { password });
+  return password ? { password } : null;
+}
+
+/**
+ * Confirms it's you before an action the server can't check itself (a listing the wallet sends to the chain).
+ * Throws the server's reason ("Wrong password.").
+ */
+export async function confirmIdentity(askPassword: () => Promise<string | null>): Promise<boolean> {
+  const answer = await identityAnswer(askPassword);
+  if (!answer) return false;
+  await securityRequest("POST", `${SECURITY_API}/confirm-identity`, [], answer);
   return true;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useReadAlertsAt } from "@/hooks/useReadAlertsAt";
 import { useState } from "react";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminButton } from "@/components/admin/AdminButton";
@@ -57,6 +58,8 @@ export function BlogPostEditor({
     back.goBack
   );
   const save = () => saveValues(values);
+  // Opening a draft reads its alert ("Blog draft waiting").
+  useReadAlertsAt("/admin/blog", id);
   // `initial` is the saved post (the shared data), so this is false again once a save lands.
   useUnsavedEdits(formChanged(values, initial ?? EMPTY));
 

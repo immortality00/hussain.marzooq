@@ -5,6 +5,7 @@ import { mentionsPublicId } from "@/lib/asset-usage-locations";
 import { CLOUDINARY_BLOG_FOLDER } from "@/lib/cloudinary-folders";
 import { deleteManagedCloudinaryAsset } from "@/lib/server/cloudinary-assets";
 import { draftFieldsFor } from "@/lib/server/draft-media";
+import { readAlertsByKey } from "@/lib/server/alerts/actions";
 
 // A draft made from new media (U7) waits until it is published. While it waits it follows its
 // items: when one is deleted or made private, the draft drops it, or goes when nothing is left.
@@ -57,6 +58,8 @@ async function deleteDraft(db: Db, post: Document) {
   const result = await db.collection("blog_posts").deleteOne({ _id: post._id, ...WAITING });
   const cover = typeof post.coverImageUrl === "string" ? post.coverImageUrl : "";
   if (result.deletedCount && cover) await deleteManagedCloudinaryAsset({ url: cover }, [CLOUDINARY_BLOG_FOLDER]);
+  // Gone with the media he deleted or hid: nothing is left to read.
+  if (result.deletedCount) await readAlertsByKey(db, [`draft:${String(post._id)}`], null, new Date());
 }
 
 async function retireOne(db: Db, post: Document, gone: Document[], goneIds: Set<string>) {

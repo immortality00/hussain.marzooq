@@ -9,7 +9,7 @@ describe("admin alert emails", () => {
       inquiryAlert({ id: "i1", name: "Sara", email: "sara@example.com", message: "Hi", serviceName: null, category: null }, BASE),
       reviewAlert({ id: "r1", name: "Lina", email: "lina@example.com", review: "Beautiful.", rating: 4, about: null }, BASE),
       removalAlert({ personName: "Omar", slug: "omar", email: "omar@example.com", reason: "Please hide." }, BASE),
-      signInRefusedAlert({ device: "Windows · Chrome", reason: "rejected" }, BASE),
+      signInRefusedAlert({ device: "Windows · Chrome", reason: "rejected", url: "/admin/alerts?alert=a1" }, BASE),
     ]) {
       expect(email.html).toContain("/brand/signature-white.png");
       expect(email.html).toContain("border:1px solid #ffffff;border-radius:999px");
@@ -52,6 +52,6 @@ describe("admin alert emails", () => {
     const removal = removalAlert({ personName: "", slug: "omar a", email: "o@x.co", reason: "Hide." }, BASE);
     expect(removal.subject).toBe("Removal request for omar a");
     expect(removal.html).toContain('href="https://hussain.art/people/omar%20a"');
-    expect(signInRefusedAlert({ device: "Mac · Safari", reason: "wrong-number" }, BASE).text).toContain("The wrong number was picked.");
+    expect(signInRefusedAlert({ device: "Mac · Safari", reason: "wrong-number", url: "/admin/alerts" }, BASE).text).toContain("The wrong number was picked.");
   });
 });

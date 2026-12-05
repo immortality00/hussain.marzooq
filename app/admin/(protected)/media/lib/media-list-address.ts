@@ -2,10 +2,11 @@ import { withAddressValues } from "@/lib/address-values";
 import type { MediaFilters } from "./media-pages";
 
 // The media list's search and filters in its address (`?q=&category=&type=&visibility=`), the editor's item
-// (`?edit=`), and the name the list's way back is kept under (lib/client/list-return.ts).
+// (`?edit=`, with `?step=` once when a link asks for a step), and the name the list's way back is kept under
+// (lib/client/list-return.ts).
 export const MEDIA_LIST_PATH = "/admin/media/list";
 export const MEDIA_LIST_PARAMS = ["q", "category", "type", "visibility"] as const;
-export const MEDIA_EDITOR_PARAMS = ["edit"] as const;
+export const MEDIA_EDITOR_PARAMS = ["edit", "step"] as const;
 export const MEDIA_LIST = "media";
 
 export type MediaListAddress = Record<(typeof MEDIA_LIST_PARAMS)[number], string>;

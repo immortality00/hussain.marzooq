@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/server/db";
 import { toAdminTestimonialItem } from "@/lib/server/testimonial-serializers";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
+import { readRowAlerts } from "@/app/api/_lib/alert-reads";
 import {
   asBooleanOrNull,
   asNumberOrNull,
@@ -208,6 +209,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (!result.matchedCount) {
     return noStoreJson({ ok: false, error: "Not found." }, { status: 404 });
   }
+  if (isApproved !== null) await readRowAlerts(req, db, "/admin/testimonials", String(oid));
 
   revalidatePath("/testimonials");
   revalidatePath("/");
@@ -215,7 +217,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   return noStoreJson({ ok: true });
 }
 
-export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const gate = await requireAdminObjectId(ctx);
   if (gate instanceof Response) return gate;
   const { oid } = gate;
@@ -242,6 +244,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   if (!result.deletedCount) {
     return noStoreJson({ ok: false, error: "Not found." }, { status: 404 });
   }
+  await readRowAlerts(req, db, "/admin/testimonials", String(oid));
 
   revalidatePath("/testimonials");
   revalidatePath("/");

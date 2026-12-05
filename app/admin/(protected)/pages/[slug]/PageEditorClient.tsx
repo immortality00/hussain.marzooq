@@ -5,6 +5,7 @@ import { BackToList } from "@/components/admin/BackToList";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { usePagesAdmin } from "../usePagesAdmin";
 import { PAGE_ROWS } from "../lib/rows";
+import { useReadAlertsAt } from "@/hooks/useReadAlertsAt";
 import { PageEditorBody } from "../components/PageEditorBody";
 import { RecordChangedDialog } from "@/components/admin/record-changed/RecordChangedDialog";
 import { ConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
@@ -22,6 +23,8 @@ export function PageEditorClient({ slug }: { slug: string }) {
   const leaveDialog = useUnsavedChangesGuard(admin.hasUnsavedChanges);
 
   const row = PAGE_ROWS.find((r) => r.key === slug)!;
+  // Opening a page reads the alerts about it (a homepage missing an image).
+  useReadAlertsAt("/admin/pages", slug);
 
   return (
     <div>

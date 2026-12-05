@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { KeyRound, LogOut, ShieldAlert } from "lucide-react";
 import { AdminButton } from "@/components/admin/AdminButton";
+import { AdminCard } from "@/components/admin/AdminCard";
 import { AdminLink } from "@/components/admin/AdminLink";
 import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { ConfirmDialog, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
@@ -12,7 +13,6 @@ import type { AdminPasskey } from "@/lib/server/passkeys";
 import { AddPasskeyDialog } from "./AddPasskeyDialog";
 import { PasskeyList } from "./PasskeyList";
 import { useAdminSecurity } from "./useAdminSecurity";
-import { WatchStatusLine } from "./WatchStatusLine";
 
 export function SecurityCard() {
   const security = useAdminData()?.security;
@@ -33,23 +33,17 @@ export function SecurityCard() {
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border">
-      <div className="border-b px-5 py-3">
-        <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">Security</h2>
-      </div>
-
-      <div className="space-y-4 px-5 py-4 text-sm">
+    <AdminCard title="Security" focusId="security">
+      <div className="space-y-3 px-5 py-3 text-sm">
         {security.signIns.length > 0 ? (
           <AdminLink
             href={ADMIN_APPROVE_SIGN_IN_PATH}
-            className="flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-amber-700 dark:text-amber-300"
+            className="flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-700 dark:text-amber-300"
           >
             <ShieldAlert className="size-4 shrink-0" />
             <span className="min-w-0 flex-1 wrap-anywhere">Sign-in waiting — {security.signIns[0]!.device}</span>
           </AdminLink>
         ) : null}
-
-        {security.watch ? <WatchStatusLine status={security.watch} /> : null}
 
         <PasskeyList passkeys={security.passkeys} busy={actions.busy} onRemove={remove} />
 
@@ -69,6 +63,7 @@ export function SecurityCard() {
 
       {adding ? <AddPasskeyDialog busy={actions.busy} onAdd={actions.add} onClose={() => setAdding(false)} /> : null}
       <ConfirmDialog dialog={confirmation.dialog} />
-    </section>
+      {actions.identityDialog}
+    </AdminCard>
   );
 }

@@ -13,6 +13,11 @@ import { MediaUsageDialog } from "@/components/admin/media-usage/MediaUsageDialo
 import { useMediaUsageDialog } from "@/components/admin/media-usage/useMediaUsageDialog";
 import { ConfirmDialog, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { decideWithUsageCheck } from "./decide";
+import { PlaceBadge, targetedProps } from "@/components/admin/alerts/place";
+import { useAddressValues } from "@/hooks/useAddressValues";
+import { useRevealFocus } from "@/hooks/useRevealFocus";
+import { REMOVAL_PARAMS } from "@/lib/admin-links";
+import { FOCUS_ATTRIBUTE } from "@/lib/client/list-return";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -21,6 +26,9 @@ export default function RemovalRequestsClient() {
   const [, setPeople] = useAdminSlice("people");
   const rows = removal.items;
   const historyRows = removal.history;
+  // A removal request's alert opens it (`?request=<person id>`): brought into view and outlined.
+  const [address] = useAddressValues(REMOVAL_PARAMS);
+  useRevealFocus(address.request, true);
   const [busyId, setBusyId] = useState("");
   const [approvingId, setApprovingId] = useState("");
   const [approvePassword, setApprovePassword] = useState("");
@@ -102,7 +110,12 @@ export default function RemovalRequestsClient() {
           </div>
         ) : (
           rows.map((item) => (
-            <article key={item.id} className="rounded-[2rem] border p-4">
+            <article
+              key={item.id}
+              {...{ [FOCUS_ATTRIBUTE]: item.id }}
+              {...targetedProps(address.request === item.id)}
+              className="rounded-[2rem] border p-4"
+            >
               <div className="flex flex-wrap items-start gap-4">
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-full border bg-muted">
                   {item.avatarUrl ? (
@@ -135,7 +148,8 @@ export default function RemovalRequestsClient() {
                   ) : null}
                 </div>
 
-                <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto sm:shrink-0">
+                <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:shrink-0">
+                  <PlaceBadge page="/admin/removal-requests" row={item.id} />
                   {approvingId === item.id ? null : (
                     <>
                       <button

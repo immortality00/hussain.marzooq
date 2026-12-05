@@ -8,6 +8,7 @@ import { DISCIPLINES, type DisciplineSlug } from "@/lib/disciplines";
 import { ImageField } from "@/components/admin/media-picker/ImageField";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { adminInputClasses } from "@/components/admin/admin-input";
+import { HoverLabel } from "@/components/admin/HoverLabel";
 
 function SortableRow({
   id,
@@ -22,15 +23,16 @@ function SortableRow({
 
   return (
     <div ref={setNodeRef} style={style} className="flex gap-3 rounded-2xl border p-3">
-      <button
-        type="button"
-        {...handleProps}
-        className="h-fit shrink-0 cursor-grab rounded-xl border px-2 py-1 text-xs opacity-80 hover:opacity-100"
-        aria-label="Drag"
-        title="Drag"
-      >
-        ⠿
-      </button>
+      <HoverLabel label="Drag to reorder" side="right" className="h-fit shrink-0">
+        <button
+          type="button"
+          {...handleProps}
+          className="cursor-grab rounded-xl border px-2 py-1 text-xs opacity-80 hover:opacity-100"
+          aria-label="Drag to reorder"
+        >
+          ⠿
+        </button>
+      </HoverLabel>
 
       <div className="min-w-0 flex-1 space-y-2">{children}</div>
 

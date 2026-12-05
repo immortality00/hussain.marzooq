@@ -3,6 +3,7 @@
 import { Bell, BellOff, Send } from "lucide-react";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
+import { AdminCard } from "@/components/admin/AdminCard";
 import { PushDeviceList } from "@/components/admin/push/PushDeviceList";
 import { useAdminPush } from "@/hooks/useAdminPush";
 import type { PushSupport } from "@/lib/client/push-support";
@@ -62,14 +63,8 @@ export function PushNotificationsCard({
   const push = useAdminPush(publicKey, devices);
 
   return (
-    <section className="overflow-hidden rounded-2xl border">
-      <div className="border-b px-5 py-3">
-        <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
-          Notifications
-        </h2>
-      </div>
-
-      <div className="space-y-4 px-5 py-4 text-sm">
+    <AdminCard title="Notifications" focusId="notifications">
+      <div className="space-y-3 px-5 py-3 text-sm">
         {!publicKey ? (
           <p className="text-muted-foreground">Push notifications are not configured yet.</p>
         ) : push.support === "supported" ? (
@@ -82,6 +77,7 @@ export function PushNotificationsCard({
       </div>
 
       <AdminActionFeedback feedback={push.feedback} />
-    </section>
+      {push.identityDialog}
+    </AdminCard>
   );
 }

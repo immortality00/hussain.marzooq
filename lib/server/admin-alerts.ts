@@ -44,6 +44,8 @@ export type AdminAlert =
       kind: "sign-in-refused";
       device: string;
       reason: "rejected" | "wrong-number";
+      // The alert kept for it on the Alerts screen, which the push and the email open.
+      url: string;
     }
   | {
       // The scheduled watch (lib/server/watch): the contracts, the domains, the wallets' balances. `email` false
@@ -88,7 +90,7 @@ export function adminAlertPush(alert: AdminAlert): PushPayload {
       return {
         title: "Sign-in refused",
         body: `${alert.device} · ${alert.reason === "wrong-number" ? "wrong number picked" : "rejected"}`,
-        url: "/admin/dashboard",
+        url: alert.url,
       };
     case "watch":
       return { title: alert.message.title, body: alert.message.body, url: alert.message.url };

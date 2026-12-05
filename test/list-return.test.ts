@@ -10,10 +10,10 @@ import {
   takeListReturn,
 } from "@/lib/client/list-return";
 
-function row(id: string, top: number) {
+function row(id: string, top: number, height = 100) {
   const element = document.createElement("div");
   element.setAttribute("data-list-row", id);
-  element.getBoundingClientRect = () => ({ top, bottom: top + 100 }) as DOMRect;
+  element.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
   element.scrollIntoView = vi.fn();
   document.body.append(element);
   return element;
@@ -85,5 +85,13 @@ describe("list return", () => {
     expect(revealRow("9")).toBe(true);
     expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "center" });
     expect(target.classList.contains("hm-row-returned")).toBe(true);
+  });
+
+  it("an item opened in place taller than half the screen shows its top instead", () => {
+    const tall = row("10", 900, window.innerHeight);
+    expect(revealRow("10")).toBe(true);
+    expect(tall.scrollIntoView).not.toHaveBeenCalled();
+    expect(window.scrollTo).toHaveBeenCalled();
+    expect(tall.classList.contains("hm-row-returned")).toBe(true);
   });
 });

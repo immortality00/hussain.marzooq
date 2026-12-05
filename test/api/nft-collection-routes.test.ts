@@ -15,12 +15,14 @@ vi.mock("@/lib/auth/admin", () => ({
 vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
 vi.mock("@/lib/server/request-guards", () => ({
   consumeFixedWindowRateLimit: async () => ({ limited: false, count: 1, resetAt: "" }),
+  clearFixedWindowRateLimit: async () => {},
 }));
 vi.mock("@/lib/server/nft-contracts-state", () => ({
   readContractsState: async () => {
     if (chainDown.on) throw new Error("TzKT answered 503.");
     return { collection: { administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP" } };
   },
+  readWalletBalances: async () => ({ tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP: 844_584_168 }),
 }));
 vi.mock("@/lib/server/passkeys", () => ({
   countPasskeys: async () => passkeys.count,
@@ -66,25 +68,45 @@ beforeEach(() => {
 });
 
 describe("collection settings", () => {
-  test("saved as mutez, and read back", async () => {
-    const json = await (await patch(form, "")).json();
+  const signed = { ...form, identity: { password: "right" } };
+
+  test("saved as mutez with Face ID / Touch ID or the password, read back, and kept as news", async () => {
+    expect((await patch(form, "")).status).toBe(400);
+    expect((await patch({ ...form, identity: { password: "wrong" } }, "")).status).toBe(403);
+    expect(memory.collections.nft_collections ?? []).toHaveLength(0);
+
+    const json = await (await patch(signed, "")).json();
     expect(json.settings).toMatchObject({ royaltyPercent: 10, minimumPriceMutez: 5_000_000, absoluteMinimumMutez: 2_000_000, commercialMinimumMutez: 20_000_000 });
     expect(memory.collections.nft_collections).toHaveLength(1);
+    expect(memory.collections.admin_alerts).toEqual([
+      expect.objectContaining({
+        title: "Collection prices changed",
+        severity: "news",
+        source: "you",
+        lines: ["Minimum price 5 tez · absolute minimum 2 tez · commercial rights minimum 20 tez · royalty 10%. Changed on Device · Browser."],
+      }),
+    ]);
+
+    const version = (memory.collections.nft_collections![0] as { updatedAt: Date }).updatedAt.toISOString();
+    expect((await patch(signed, version)).status).toBe(200);
+    expect(memory.collections.admin_alerts).toHaveLength(1);
   });
 
   test("refused with a reason; a change made on another device asks first", async () => {
-    const bad = await patch({ ...form, minimumPrice: "1" });
+    const bad = await patch({ ...signed, minimumPrice: "1" });
     expect(bad.status).toBe(400);
     expect((await bad.json()).error).toBe("Minimum price can't be below the absolute minimum.");
-    await patch(form, "");
-    const stale = await patch(form, "2026-01-01T00:00:00.000Z");
+    await patch(signed, "");
+    const stale = await patch(signed, "2026-01-01T00:00:00.000Z");
     expect(stale.status).toBe(409);
     expect((await stale.json()).code).toBe("RECORD_CHANGED");
   });
 });
 
-test("the contracts' state, or TzKT's failure as a 502", async () => {
-  expect((await (await readChain()).json()).contracts.collection.administrator).toBe("tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP");
+test("the contracts' state with each wallet's balance, or TzKT's failure as a 502", async () => {
+  const body = await (await readChain()).json();
+  expect(body.contracts.collection.administrator).toBe("tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP");
+  expect(body.balances).toEqual({ tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP: 844_584_168 });
   chainDown.on = true;
   expect((await readChain()).status).toBe(502);
 });
@@ -93,8 +115,8 @@ describe("confirm it's you", () => {
   test("the password, when no passkey exists", async () => {
     expect(await (await identityOptions()).json()).toEqual({ ok: true, method: "password" });
     expect((await post(confirmIdentity, { password: "right" })).status).toBe(200);
-    expect((await post(confirmIdentity, { password: "wrong" })).status).toBe(401);
-    expect((await post(confirmIdentity, {})).status).toBe(401);
+    expect((await post(confirmIdentity, { password: "wrong" })).status).toBe(403);
+    expect((await post(confirmIdentity, {})).status).toBe(400);
   });
 
   test("Face ID answers the stored challenge, once", async () => {
@@ -104,6 +126,6 @@ describe("confirm it's you", () => {
     expect((await post(confirmIdentity, { response: { id: "cred" } })).status).toBe(400);
     await identityOptions();
     verified.ok = false;
-    expect((await post(confirmIdentity, { response: { id: "cred" } })).status).toBe(401);
+    expect((await post(confirmIdentity, { response: { id: "cred" } })).status).toBe(403);
   });
 });

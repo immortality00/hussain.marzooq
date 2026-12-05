@@ -4,12 +4,10 @@ const calls: string[] = [];
 
 const facetRows: Record<string, unknown> = {
   media: { total: [{ n: 12 }], public: [{ n: 9 }], byCategory: [{ _id: "photography", count: 7 }, { _id: "nft", count: 2 }] },
-  testimonials: { total: [{ n: 5 }], pending: [{ n: 2 }] },
-  inquiries: { new: [{ n: 3 }], active: [{ n: 4 }] },
-  people_profiles: { total: [{ n: 6 }], removal: [] },
+  inquiries: { active: [{ n: 4 }] },
 };
 
-const counts: Record<string, number> = { services: 4, private_galleries: 1 };
+const counts: Record<string, number> = { services: 4, private_galleries: 1, testimonials: 5, people_profiles: 6 };
 
 vi.mock("@/lib/server/db", () => ({
   getDb: async () => ({
@@ -27,21 +25,21 @@ vi.mock("@/lib/server/db", () => ({
 }));
 
 import { getAdminDashboardStats } from "@/lib/server/admin-dashboard";
-import { pendingCount } from "@/lib/admin-data";
 
 beforeEach(() => {
   calls.length = 0;
 });
 
+// The library's sizes, one read per collection. What waits for him is counted by its alerts (test/alerts.test.ts), not
+// here.
 describe("admin dashboard counts", () => {
   it("reads each collection once and maps every figure the dashboard shows", async () => {
     const stats = await getAdminDashboardStats();
-    expect(stats).toMatchObject({
-      media: { total: 12, public: 9 },
-      testimonials: { total: 5, pending: 2 },
-      inquiries: { new: 3, active: 4 },
+    expect(stats).toEqual({
+      media: expect.objectContaining({ total: 12, public: 9 }),
+      testimonials: { total: 5 },
+      inquiries: { active: 4 },
       people: 6,
-      removalRequests: 0,
       services: 4,
       privateGalleries: 1,
     });
@@ -51,18 +49,11 @@ describe("admin dashboard counts", () => {
       [
         "aggregate:inquiries",
         "aggregate:media",
-        "aggregate:people_profiles",
-        "aggregate:testimonials",
+        "count:people_profiles",
+        "count:testimonials",
         "count:private_galleries",
         "count:services",
       ].sort()
     );
-  });
-
-  it("badge total = reviews to approve + new inquiries + removal requests, from the one set of counts", async () => {
-    const stats = await getAdminDashboardStats();
-    calls.length = 0;
-    expect(pendingCount(stats)).toBe(5);
-    expect(calls).toEqual([]);
   });
 });

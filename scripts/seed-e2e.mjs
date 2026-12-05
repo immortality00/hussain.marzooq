@@ -137,6 +137,9 @@ async function main() {
     "admin_passkeys",
     "admin_auth_requests",
     "admin_security",
+    "admin_alerts",
+    "watch_state",
+    "nft_drafts",
   ];
 
   for (const name of collections) {

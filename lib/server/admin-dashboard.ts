@@ -17,14 +17,11 @@ export type AdminDashboardStats = {
     scheduled: number;
     byCategory: { key: string; label: string; count: number }[];
   };
-  testimonials: { total: number; pending: number };
-  inquiries: { new: number; active: number };
+  testimonials: { total: number };
+  inquiries: { active: number };
   people: number;
-  removalRequests: number;
   services: number;
   privateGalleries: number;
-  /** Blog drafts made from new media, still waiting (U7); worked out from the blog list. */
-  blogDrafts: number;
 };
 
 const NOT_ARCHIVED = { isArchived: { $ne: true } };
@@ -76,30 +73,18 @@ async function getMediaCounts() {
   };
 }
 
-export async function getAdminDashboardStats(): Promise<Omit<AdminDashboardStats, "blogDrafts">> {
+/** The library's sizes. What waits for him — inquiries, reviews, removal requests — is counted by its alerts
+ * (lib/alerts.ts), not here. */
+export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
   const db = await getDb();
   const [testimonials, inquiries, people, media, services, privateGalleries] = await Promise.all([
-    facetCounts(db.collection("testimonials"), { total: {}, pending: { isApproved: { $ne: true } } }),
-    facetCounts(db.collection("inquiries"), {
-      new: { status: "new", ...NOT_ARCHIVED },
-      active: { status: { $nin: ["resolved", "rejected"] }, ...NOT_ARCHIVED },
-    }),
-    facetCounts(db.collection("people_profiles"), {
-      total: {},
-      removal: { removalRequestedAt: { $exists: true, $ne: null } },
-    }),
+    db.collection("testimonials").countDocuments({}),
+    facetCounts(db.collection("inquiries"), { active: { status: { $nin: ["resolved", "rejected"] }, ...NOT_ARCHIVED } }),
+    db.collection("people_profiles").countDocuments({}),
     getMediaCounts(),
     db.collection("services").countDocuments({}),
     db.collection("private_galleries").countDocuments({}),
   ]);
 
-  return {
-    media,
-    testimonials,
-    inquiries,
-    people: people.total,
-    removalRequests: people.removal,
-    services,
-    privateGalleries,
-  };
+  return { media, testimonials: { total: testimonials }, inquiries, people, services, privateGalleries };
 }

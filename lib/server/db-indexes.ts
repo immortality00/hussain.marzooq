@@ -97,6 +97,12 @@ export const DB_INDEXES: IndexRule[] = [
   { collection: "admin_passkeys", keys: { credentialId: 1 }, options: { unique: true } },
   { collection: "admin_auth_requests", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
 
+  // The Alerts screen: one open alert per key (`openKey` is held only while open), its two boxes, and a key's history.
+  uniqueString("openKey", "admin_alerts"),
+  { collection: "admin_alerts", keys: { key: 1 } },
+  { collection: "admin_alerts", keys: { state: 1, updatedAt: -1 } },
+  { collection: "admin_alerts", keys: { state: 1, closedAt: -1 } },
+
   { collection: "request_guards", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0 } },
   { collection: "request_guards", keys: { bucket: 1, type: 1, updatedAt: -1 } },
 ];
