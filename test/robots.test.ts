@@ -6,9 +6,18 @@ const result = robots();
 const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules;
 const disallow = [rule.disallow ?? []].flat();
 
-// Google matches a rule as a prefix of path + query, and the longest matching rule wins
-// over `Allow: /` — so a URL is blocked when any Disallow rule is a prefix of it.
-const blocked = (url: string) => disallow.some((prefix) => url.startsWith(prefix));
+// Google matches a rule against the start of path + query, where `*` is any run of
+// characters and a final `$` ends the match; the longest matching rule wins over
+// `Allow: /` — so a URL is blocked when any Disallow rule matches it.
+const ruleMatches = (pattern: string, url: string) => {
+  const anchored = pattern.endsWith("$");
+  const body = (anchored ? pattern.slice(0, -1) : pattern)
+    .split("*")
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
+  return new RegExp(`^${body}${anchored ? "$" : ""}`).test(url);
+};
+const blocked = (url: string) => disallow.some((pattern) => ruleMatches(pattern, url));
 
 describe("robots.txt", () => {
   test("keeps every public page crawlable", () => {
@@ -35,6 +44,21 @@ describe("robots.txt", () => {
       "/blog?category=notes",
     ]) {
       expect(blocked(url), url).toBe(true);
+    }
+  });
+
+  test("blocks Next's prefetch data and nothing else", () => {
+    for (const url of [
+      "/videography?_rsc=8beP30HoHeTT_i8p",
+      "/?_rsc=OAKJjdvKIHmfMyjQ",
+      "/people/moe-nablsi?_rsc=u8M6s7F5L0pc3jUo",
+      "/photography/fine-art?_rsc=w69dgqk71StAJM18",
+      "/nft?view=all&_rsc=abc",
+    ]) {
+      expect(blocked(url), url).toBe(true);
+    }
+    for (const path of ["/videography", "/videography/dancing", "/nft", "/people/rsc-fan"]) {
+      expect(blocked(path), path).toBe(false);
     }
   });
 
