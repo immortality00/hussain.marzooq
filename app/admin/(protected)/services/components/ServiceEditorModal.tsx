@@ -13,6 +13,7 @@ import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 import type { Service, ServiceCategory } from "../lib/types";
 import { draftChanged, serviceDraftOf, type ServiceDraft } from "../lib/service-draft";
 import { adminCheckboxClasses, adminInputClasses } from "@/components/admin/admin-input";
+import { WorkPageSelect } from "./WorkPageSelect";
 
 export default function ServiceEditorModal({
   open,
@@ -110,7 +111,7 @@ export default function ServiceEditorModal({
                 />
               </label>
 
-              <label className="text-sm">
+              <label className="col-span-2 text-sm sm:col-span-1">
                 <div className="mb-1 text-muted-foreground">Category</div>
                 <select
                   value={draft.categoryId}
@@ -124,6 +125,13 @@ export default function ServiceEditorModal({
                   ))}
                 </select>
               </label>
+
+              <WorkPageSelect
+                className="col-span-2 sm:col-span-1"
+                category={selectedCategory?.slug ?? "others"}
+                value={draft.workPage}
+                onChange={(value) => set("workPage", value)}
+              />
 
               <label className="text-sm">
                 <div className="mb-1 text-muted-foreground">Currency</div>
@@ -234,6 +242,7 @@ export default function ServiceEditorModal({
                       currency: draft.currency.trim() || "AED",
                       startingPrice: sp !== null && Number.isFinite(sp) ? sp : null,
                       imageUrl: draft.imageUrl.trim(),
+                      workPage: draft.workPage,
                       isActive: draft.isActive,
                     });
                   } finally {

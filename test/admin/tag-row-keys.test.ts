@@ -16,6 +16,7 @@ const tag = (label: string, slug: string): Tag => ({
   isActive: true,
   order: 0,
   mediaCount: 0,
+  pages: [],
 });
 
 describe("TagsTable", () => {

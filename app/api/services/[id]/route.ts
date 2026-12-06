@@ -12,7 +12,6 @@ import {
   asFiniteNumber,
   asNumberOrNull,
   asString,
-  isRecord,
   noStoreJson,
   normalizeSlug,
 } from "@/app/api/_lib/common";
@@ -23,6 +22,8 @@ import {
 import { CLOUDINARY_SERVICES_FOLDER } from "@/lib/cloudinary-folders";
 import { savedAdminService } from "@/lib/server/admin-catalog";
 import { changedSinceOpened, recordChangedResponse } from "@/app/api/_lib/record-version";
+import { readJsonObject } from "@/app/api/_lib/json-body";
+import { readWorkPage } from "../_lib/work-page";
 
 export const dynamic = "force-dynamic";
 
@@ -31,8 +32,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (gate instanceof Response) return gate;
   const { oid } = gate;
 
-  const bodyUnknown = (await req.json().catch(() => null)) as unknown;
-  const body = isRecord(bodyUnknown) ? bodyUnknown : {};
+  const body = await readJsonObject(req, 64 * 1024);
+  if (!body) return noStoreJson({ ok: false, error: "Invalid body" }, { status: 400 });
 
   const db = await getDb();
 
@@ -58,6 +59,12 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       );
     }
     patch.imageUrl = nextImageUrl;
+  }
+
+  if ("workPage" in body) {
+    const workPage = await readWorkPage(db, body.workPage);
+    if (!workPage.ok) return noStoreJson({ ok: false, error: workPage.error }, { status: 400 });
+    patch.workPage = workPage.value;
   }
 
   if (typeof body.isActive === "boolean") patch.isActive = body.isActive;

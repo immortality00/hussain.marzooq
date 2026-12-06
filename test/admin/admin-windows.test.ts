@@ -8,6 +8,11 @@ vi.mock("next/image", () => ({
 }));
 vi.mock("@/components/shared/upload/CloudinaryUploadButton", () => ({ CloudinaryUploadButton: () => null }));
 vi.mock("@/lib/client/cleanup-uploaded-asset", () => ({ cleanupUploadedAsset: vi.fn() }));
+// The service editor's gallery-page picker reads the tag list; these window tests don't need any tags.
+vi.mock("@/hooks/useAdminData", async () => ({
+  ...(await vi.importActual<object>("@/hooks/useAdminData")),
+  useAdminSlice: () => [[], () => undefined],
+}));
 vi.mock("@/components/admin/private-galleries/usePrivateGalleryMediaPicker", () => ({
   usePrivateGalleryMediaPicker: () => ({
     items: [],
@@ -60,6 +65,7 @@ const SERVICE: Service = {
   startingPrice: 1000,
   currency: "AED",
   imageUrl: "",
+  workPage: "",
   isActive: true,
   isArchived: false,
   order: 0,

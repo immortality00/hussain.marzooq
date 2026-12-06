@@ -6,7 +6,7 @@ import { getDb } from "@/lib/server/db";
 import { buildFallback } from "@/lib/server/public-read";
 import { getPageSeo } from "@/lib/server/page-seo";
 import { buildPublicMetadata } from "@/lib/seo/page-metadata";
-import { workLinkForCategory } from "@/lib/server/public-services";
+import { getServiceWorkLink } from "@/lib/server/public-services";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAllPageSettings } from "@/lib/server/page-settings";
 import { Button } from "@/components/shared/Button";
@@ -78,10 +78,11 @@ export default async function ServiceDetailPage({
   const startingPrice =
     typeof doc.startingPrice === "number" ? doc.startingPrice : null;
 
-  const workLink = workLinkForCategory(category);
+  const workPage = typeof doc.workPage === "string" ? doc.workPage : "";
+
   const [pageSettings, searchProfile] = await Promise.all([getAllPageSettings(), getSearchProfile()]);
-  const activeSet = new Set(pageSettings.filter((p) => p.isActive).map((p) => p.slug));
-  const workLinkActive = activeSet.has(workLink.href.replace("/", ""));
+  const activePages = new Set(pageSettings.filter((p) => p.isActive).map((p) => p.slug));
+  const workLink = await getServiceWorkLink(category, workPage, activePages);
 
   return (
     <>
@@ -124,9 +125,7 @@ export default async function ServiceDetailPage({
                 Book this service
               </Button>
 
-              {workLinkActive && (
-                <Button href={workLink.href}>{workLink.label}</Button>
-              )}
+              {workLink && <Button href={workLink.href}>{workLink.label}</Button>}
             </div>
           </div>
 

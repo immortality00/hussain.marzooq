@@ -17,7 +17,7 @@ export async function patchTag(id: string, patch: TagPatch) {
   const res = await adminWrite(
     `/api/media-tags/${id}`,
     { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) },
-    patch.slug === undefined ? ["mediaTags"] : ["mediaTags", "media"]
+    patch.slug === undefined ? ["mediaTags"] : ["mediaTags", "media", "services"]
   );
 
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
@@ -28,6 +28,7 @@ export async function deleteTagRequest(id: string, detach: boolean) {
   const res = await adminWrite(`/api/media-tags/${id}${detach ? "?detach=1" : ""}`, { method: "DELETE" }, [
     "mediaTags",
     "media",
+    "services",
   ]);
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; usedBy?: number };
 

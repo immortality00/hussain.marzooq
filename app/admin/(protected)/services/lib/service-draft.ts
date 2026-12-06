@@ -9,6 +9,7 @@ export type ServiceDraft = {
   startingPrice: string;
   currency: string;
   imageUrl: string;
+  workPage: string;
   isActive: boolean;
 };
 
@@ -28,6 +29,7 @@ export function serviceDraftOf(initial: Service | null, categories: ServiceCateg
       initial?.startingPrice === null || initial?.startingPrice === undefined ? "" : String(initial.startingPrice),
     currency: initial?.currency ?? "AED",
     imageUrl: initial?.imageUrl ?? "",
+    workPage: initial?.workPage ?? "",
     isActive: initial?.isActive ?? true,
   };
 }

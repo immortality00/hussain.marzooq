@@ -8,6 +8,8 @@ export type Service = {
   startingPrice: number | null;
   currency: string;
   imageUrl: string;
+  /** Where the gallery button goes: "" for the category's main page, or "<discipline>/<tag slug>". */
+  workPage: string;
   isActive: boolean;
   isArchived: boolean;
   order: number;

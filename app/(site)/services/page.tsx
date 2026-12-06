@@ -4,10 +4,8 @@ import { buildPublicMetadata } from "@/lib/seo/page-metadata";
 import { Suspense } from "react";
 import { PortfolioFallbackPanel } from "@/components/site/PortfolioFallbackPanel";
 import { ServiceCard } from "@/components/services/ServiceCard";
-import {
-  getPublicServicesData,
-  workLinkForCategory,
-} from "@/lib/server/public-services";
+import { getPublicServicesData } from "@/lib/server/public-services";
+import { workLinkForCategory } from "@/lib/service-work-page";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAllPageSettings } from "@/lib/server/page-settings";
 import { ServicesFilter, ServicesView } from "@/components/services/ServicesFilter";

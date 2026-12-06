@@ -1,19 +1,23 @@
 import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
 import { getDb } from "@/lib/server/db";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
-import { asFiniteNumber, isRecord, noStoreJson } from "@/app/api/_lib/common";
+import { readJsonObject } from "@/app/api/_lib/json-body";
+import { asFiniteNumber, noStoreJson } from "@/app/api/_lib/common";
 import {
   isReservedTagSlug,
   isValidTagSlug,
   slugifyTag,
 } from "@/lib/server/media-tags";
 import { workNameTakenMessage, workUsingName } from "@/lib/server/media-names";
+import { WORK_PAGE_DISCIPLINES, workPageOf, workPagesOfTag } from "@/lib/service-work-page";
 
 export const dynamic = "force-dynamic";
 
+// A service's gallery button can point at a tag page, so the service pages follow tag changes too.
 function revalidateTagSurfaces() {
   revalidatePublicTree("/photography");
   revalidatePublicTree("/videography");
+  revalidatePublicTree("/services");
 }
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -21,8 +25,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (gate instanceof Response) return gate;
   const { oid } = gate;
 
-  const bodyUnknown = (await req.json().catch(() => null)) as unknown;
-  const body = isRecord(bodyUnknown) ? bodyUnknown : {};
+  const body = await readJsonObject(req);
+  if (!body) return noStoreJson({ ok: false, error: "Invalid body" }, { status: 400 });
 
   const db = await getDb();
 
@@ -80,6 +84,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       { $set: { "tags.$[e]": nextSlug } },
       { arrayFilters: [{ e: existingSlug }] }
     );
+    for (const discipline of WORK_PAGE_DISCIPLINES) {
+      await db
+        .collection("services")
+        .updateMany(
+          { workPage: workPageOf(discipline, existingSlug) },
+          { $set: { workPage: workPageOf(discipline, nextSlug), updatedAt: new Date() } }
+        );
+    }
   }
 
   revalidateTagSurfaces();
@@ -112,6 +124,13 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   }
 
   await db.collection("media_tags").deleteOne({ _id: oid });
+
+  // A service whose gallery button opened this tag's page goes back to its category's main page.
+  if (slug) {
+    await db
+      .collection("services")
+      .updateMany({ workPage: { $in: workPagesOfTag(slug) } }, { $set: { workPage: "", updatedAt: new Date() } });
+  }
 
   revalidateTagSurfaces();
 

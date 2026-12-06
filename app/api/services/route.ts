@@ -14,6 +14,7 @@ import {
 } from "@/app/api/_lib/common";
 import { isAllowedCloudinaryUrl } from "@/lib/server/cloudinary-assets";
 import { CLOUDINARY_SERVICES_FOLDER } from "@/lib/cloudinary-folders";
+import { readWorkPage } from "./_lib/work-page";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,9 @@ export async function POST(req: Request) {
   }
 
   const db = await getDb();
+
+  const workPage = await readWorkPage(db, bodyUnknown.workPage);
+  if (!workPage.ok) return noStoreJson({ ok: false, error: workPage.error }, { status: 400 });
 
   const existing = await db.collection("services").findOne({ slug }, { projection: { _id: 1 } });
   if (existing) return noStoreJson({ ok: false, error: "Slug already exists" }, { status: 409 });
@@ -101,6 +105,7 @@ export async function POST(req: Request) {
     startingPrice,
     currency,
     imageUrl,
+    workPage: workPage.value,
     isActive: true,
     isArchived: false,
     order: nextOrder,

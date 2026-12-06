@@ -1,6 +1,7 @@
 import { getDb } from "@/lib/server/db";
-import { DISCIPLINE_HREF, disciplineForCategory } from "@/lib/disciplines";
 import { buildFallback } from "@/lib/server/public-read";
+import { getDisciplineTags } from "@/lib/server/public-media-tags";
+import { WORK_PAGE_MEDIA, parseWorkPage, pickWorkLink, workPageOf } from "@/lib/service-work-page";
 
 export type PublicServiceItem = {
   id: string;
@@ -36,18 +37,18 @@ function asBool(v: unknown, fallback = false): boolean {
   return typeof v === "boolean" ? v : fallback;
 }
 
-const WORK_LINK_LABEL: Record<string, string> = {
-  photography: "See photos",
-  videography: "See videos",
-  dancing: "See dancing",
-  nft: "See NFTs",
-  "web-development": "See web work",
-};
-
-export function workLinkForCategory(categorySlug: string): { href: string; label: string } {
-  const slug = disciplineForCategory(categorySlug);
-  if (!slug) return { href: "/photography", label: "See my work" };
-  return { href: DISCIPLINE_HREF[slug], label: WORK_LINK_LABEL[slug] };
+/**
+ * A service page's gallery button: the tag page chosen in Admin → Services while it shows work, else the
+ * category's main page (see pickWorkLink). Reads the chosen discipline's tag pages only when one is chosen.
+ */
+export async function getServiceWorkLink(category: string, workPage: string, activePages: ReadonlySet<string>) {
+  const chosen = parseWorkPage(workPage);
+  const tagPages = new Set<string>();
+  if (chosen && activePages.has(chosen.discipline)) {
+    const tags = await getDisciplineTags({ category: chosen.discipline, mediaMode: WORK_PAGE_MEDIA[chosen.discipline] });
+    for (const tag of tags) tagPages.add(workPageOf(chosen.discipline, tag.slug));
+  }
+  return pickWorkLink({ category, workPage, activePages, tagPages });
 }
 
 async function getActiveServicesForContactImpl() {

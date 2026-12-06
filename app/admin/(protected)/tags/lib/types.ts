@@ -1,3 +1,5 @@
+import type { WorkPageDiscipline } from "@/lib/service-work-page";
+
 export type Tag = {
   id: string;
   label: string;
@@ -6,6 +8,8 @@ export type Tag = {
   isActive: boolean;
   order: number;
   mediaCount: number;
+  /** The disciplines where public work carries the tag, so its tag page shows something. */
+  pages: WorkPageDiscipline[];
 };
 
 export type TagPatch = Partial<

@@ -1,5 +1,7 @@
 import type { Db, Document, ObjectId } from "mongodb";
 import { asIsoDate, asString as text } from "@/app/api/_lib/common";
+import { disciplineMatch } from "@/lib/server/public-media-tags";
+import { WORK_PAGE_DISCIPLINES, WORK_PAGE_MEDIA, type WorkPageDiscipline } from "@/lib/service-work-page";
 
 const orderOf = (value: unknown) => (typeof value === "number" ? value : 0);
 const activeOf = (value: unknown) => (typeof value === "boolean" ? value : true);
@@ -17,24 +19,43 @@ async function countBy(db: Db, collection: string, field: string, match: Record<
   return counts;
 }
 
-export async function listAdminMediaTags(db: Db) {
-  const [docs, rows] = await Promise.all([
-    db.collection("media_tags").find({}).sort({ order: 1, createdAt: -1, _id: -1 }).toArray(),
-    db
-      .collection("media")
-      .aggregate<{ _id: unknown; count: number }>([
-        { $unwind: "$tags" },
-        { $group: { _id: "$tags", count: { $sum: 1 } } },
-      ])
-      .toArray(),
-  ]);
-  const counts = new Map<string, number>();
-  for (const row of rows) if (typeof row._id === "string") counts.set(row._id, row.count);
+type TagRow = { _id: unknown; count?: number };
 
-  return docs.map((doc) => adminMediaTagOf(doc, counts.get(text(doc.slug)) ?? 0));
+/** Media counts per tag, and the disciplines where public work carries it (so its tag page shows something). */
+function tagFacets() {
+  const pages = Object.fromEntries(
+    WORK_PAGE_DISCIPLINES.map((discipline) => [
+      discipline,
+      [
+        { $match: disciplineMatch(discipline, WORK_PAGE_MEDIA[discipline]) },
+        { $unwind: "$tags" },
+        { $group: { _id: "$tags" } },
+      ],
+    ])
+  );
+  return [{ $facet: { all: [{ $unwind: "$tags" }, { $group: { _id: "$tags", count: { $sum: 1 } } }], ...pages } }];
 }
 
-export function adminMediaTagOf(doc: Document, mediaCount: number) {
+export async function listAdminMediaTags(db: Db) {
+  const [docs, facetRows] = await Promise.all([
+    db.collection("media_tags").find({}).sort({ order: 1, createdAt: -1, _id: -1 }).toArray(),
+    db.collection("media").aggregate<Record<string, TagRow[]>>(tagFacets()).toArray(),
+  ]);
+  const facets = facetRows[0] ?? {};
+  const counts = new Map<string, number>();
+  for (const row of facets.all ?? []) if (typeof row._id === "string") counts.set(row._id, row.count ?? 0);
+  const withPage = WORK_PAGE_DISCIPLINES.map(
+    (discipline) => [discipline, new Set((facets[discipline] ?? []).map((row) => row._id))] as const
+  );
+
+  return docs.map((doc) => {
+    const slug = text(doc.slug);
+    const pages = withPage.filter(([, slugs]) => slugs.has(slug)).map(([discipline]) => discipline);
+    return adminMediaTagOf(doc, counts.get(slug) ?? 0, pages);
+  });
+}
+
+export function adminMediaTagOf(doc: Document, mediaCount: number, pages: WorkPageDiscipline[] = []) {
   return {
     id: String(doc._id),
     label: text(doc.label),
@@ -43,6 +64,7 @@ export function adminMediaTagOf(doc: Document, mediaCount: number) {
     isActive: activeOf(doc.isActive),
     order: orderOf(doc.order),
     mediaCount,
+    pages,
   };
 }
 
@@ -92,6 +114,7 @@ export function adminServiceOf(doc: Document, inquiriesCount: number) {
     startingPrice: typeof doc.startingPrice === "number" ? doc.startingPrice : null,
     currency: typeof doc.currency === "string" ? doc.currency : "AED",
     imageUrl: text(doc.imageUrl),
+    workPage: text(doc.workPage),
     isActive: activeOf(doc.isActive),
     isArchived: typeof doc.isArchived === "boolean" ? doc.isArchived : false,
     order: orderOf(doc.order),
