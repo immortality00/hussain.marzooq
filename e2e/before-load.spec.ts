@@ -53,7 +53,7 @@ for (const how of ["tap", "Enter"] as const) {
 
     await release();
     await expect(page.getByText(CONFIRMATION)).toBeVisible();
-    expect(sent).toEqual([{ email: ADDRESS, website: "", formToken: expect.any(String) }]);
+    expect(sent).toEqual([{ email: ADDRESS, hm_extra: "", formToken: expect.any(String) }]);
     await expect(email).toHaveValue("");
     expect(new URL(page.url()).search).toBe("");
   });

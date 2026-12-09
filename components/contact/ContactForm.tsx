@@ -3,6 +3,8 @@
 import { Suspense, useRef } from "react";
 import ContactActions from "./ContactActions";
 import ContactCategorySelector from "./ContactCategorySelector";
+import ContactFoundVia from "./ContactFoundVia";
+import { SpamTrapField } from "@/components/shared/SpamTrapField";
 import ContactIdentityFields from "./ContactIdentityFields";
 import ContactMessageField from "./ContactMessageField";
 import ContactServiceSelector from "./ContactServiceSelector";
@@ -35,18 +37,7 @@ export function ContactForm({ services }: { services: ServiceItem[] }) {
         </div>
       ) : null}
 
-      <div className="sr-only" aria-hidden="true">
-        <label htmlFor="contact-website">Website</label>
-        <input
-          id="contact-website"
-          name="website"
-          type="text"
-          tabIndex={-1}
-          autoComplete="off"
-          value={form.website}
-          onChange={(e) => form.setWebsite(e.target.value)}
-        />
-      </div>
+      <SpamTrapField />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <ContactIdentityFields
@@ -84,6 +75,8 @@ export function ContactForm({ services }: { services: ServiceItem[] }) {
           setMessage={form.setMessage}
           contextMessage={form.lockedContextMessage}
         />
+
+        <ContactFoundVia value={form.foundVia} onChange={form.setFoundVia} />
       </div>
 
       <ContactActions

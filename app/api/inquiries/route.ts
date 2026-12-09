@@ -19,6 +19,8 @@ import {
 import { getClientAddress, isValidEmail } from "@/app/api/_lib/public-form-security";
 import { formTokenRefusal } from "@/lib/server/form-token";
 import { withRouteErrors } from "@/app/api/_lib/route-errors";
+import { trapFilled } from "@/lib/spam-trap";
+import { inquirySourceOf } from "@/lib/visit-source";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +42,10 @@ async function handlePost(req: Request) {
     return noStoreJson({ ok: false, error: "Name is required" }, { status: 400 });
   }
 
-  const honeypot = (asNullableString(bodyUnknown.website) ?? "").trim();
-  if (honeypot) {
-    return noStoreJson({ ok: true });
-  }
+  // A filled trap still goes through every check below, then is saved as suspected spam with no alert (LEAD1): an
+  // AI agent filling the form for a real visitor must not lose the lead.
+  const suspectedSpam = trapFilled(bodyUnknown);
+  const source = inquirySourceOf(bodyUnknown.source);
 
   const name = (asNullableString(bodyUnknown.name) ?? "").trim().slice(0, 120);
   const email = (asNullableString(bodyUnknown.email) ?? "")
@@ -171,6 +173,8 @@ async function handlePost(req: Request) {
       status: "new",
       adminNotes: "",
       isArchived: false,
+      ...(source ? { source } : {}),
+      ...(suspectedSpam ? { suspectedSpam: true } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -178,6 +182,9 @@ async function handlePost(req: Request) {
     await releaseDuplicateWindow(dedupeWindow);
     throw error;
   }
+
+  const id = String(insertResult.insertedId);
+  if (suspectedSpam) return noStoreJson({ ok: true, id });
 
   if (serviceId) {
     await db.collection("services").updateOne(
@@ -188,9 +195,8 @@ async function handlePost(req: Request) {
     );
   }
 
-  const id = String(insertResult.insertedId);
-  await keepAlert(db, inquiryAlertInput({ id, name, message, serviceName, category }), now);
-  queueAdminAlert({ kind: "inquiry", id, name, email, message, serviceName, category });
+  await keepAlert(db, inquiryAlertInput({ id, name, message, serviceName, category, source }), now);
+  queueAdminAlert({ kind: "inquiry", id, name, email, message, serviceName, category, source });
 
   return noStoreJson({ ok: true, id });
 }

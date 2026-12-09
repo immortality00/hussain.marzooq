@@ -11,7 +11,8 @@ import { INQUIRY_PARAMS } from "@/lib/admin-links";
 import { revealRow } from "@/lib/client/list-return";
 import InquirySection from "./components/InquirySection";
 import InquiriesToolbar from "./components/InquiriesToolbar";
-import { archiveInquiry, deleteInquiryForever, patchInquiry, restoreInquiry } from "./lib/api";
+import { archiveInquiry, deleteInquiryForever, markInquiryNotSpam, patchInquiry, restoreInquiry } from "./lib/api";
+import { inquiriesInView, SPAM_FILTER } from "./lib/utils";
 import { useInquiryBulk } from "./lib/useInquiryBulk";
 import { useAdminSlice } from "@/hooks/useAdminData";
 import { useUnsavedEdits } from "@/hooks/useUnsavedEdits";
@@ -37,10 +38,8 @@ export default function InquiriesAdminClient() {
     Object.entries(notesMap).some(([id, note]) => note !== (allItems.find((it) => it.id === id)?.adminNotes ?? ""))
   );
 
-  const items = useMemo(
-    () => (statusFilter ? allItems.filter((it) => it.status === statusFilter) : allItems),
-    [allItems, statusFilter],
-  );
+  const items = useMemo(() => inquiriesInView(allItems, statusFilter), [allItems, statusFilter]);
+  const spamView = statusFilter === SPAM_FILTER;
 
   async function load() {
     setMsg(null);
@@ -54,7 +53,7 @@ export default function InquiriesAdminClient() {
     return items.find((it) => it.id === id)?.name || "Unnamed";
   }
 
-  const { activeSel, archivedSel, bulkBusy, bulkArchive, bulkRestore, bulkDeleteForever } = useInquiryBulk(
+  const { activeSel, archivedSel, bulkBusy, bulkArchive, bulkNotSpam, bulkRestore, bulkDeleteForever } = useInquiryBulk(
     active,
     archived,
     setItems,
@@ -69,15 +68,18 @@ export default function InquiriesAdminClient() {
     if (openId && openListed && revealRow(openId)) setAddress({ open: "" });
   }, [openId, openListed, setAddress]);
 
-  const counts = useMemo(() => {
+  const { counts, spamCount } = useMemo(() => {
     const m = new Map<string, number>();
+    let spam = 0;
 
-    for (const it of active) {
-      m.set(it.status, (m.get(it.status) ?? 0) + 1);
+    for (const it of allItems) {
+      if (it.isArchived) continue;
+      if (it.suspectedSpam) spam += 1;
+      else m.set(it.status, (m.get(it.status) ?? 0) + 1);
     }
 
-    return m;
-  }, [active]);
+    return { counts: m, spamCount: spam };
+  }, [allItems]);
 
   function setNote(id: string, value: string) {
     setNotesMap((prev) => ({ ...prev, [id]: value }));
@@ -145,6 +147,19 @@ export default function InquiriesAdminClient() {
     );
   }
 
+  async function handleNotSpam(id: string) {
+    if (actionBusy) return;
+    await act(
+      async () => {
+        await markInquiryNotSpam(id);
+        setItems((prev) => prev.map((p) => (p.id === id ? { ...p, suspectedSpam: false, status: "new" } : p)));
+        collapse(id);
+      },
+      "Moving inquiry to New…",
+      "Moved to New.",
+    );
+  }
+
   async function handleSaveNotes(id: string) {
     if (actionBusy) return;
     const value = notesMap[id] ?? allItems.find((it) => it.id === id)?.adminNotes ?? "";
@@ -169,6 +184,7 @@ export default function InquiriesAdminClient() {
         statusFilter={statusFilter}
         setStatusFilter={(status) => setAddress({ status })}
         counts={counts}
+        spamCount={spamCount}
         onRefresh={load}
       />
 
@@ -188,6 +204,7 @@ export default function InquiriesAdminClient() {
         setNote={setNote}
         onSaveNotes={handleSaveNotes}
         onStatusChange={handleStatusChange}
+        onNotSpam={handleNotSpam}
         onArchive={handleArchive}
         onRestore={handleRestore}
         onDeleteForever={handleDeleteForever}
@@ -205,8 +222,9 @@ export default function InquiriesAdminClient() {
         busy={bulkBusy}
         onClear={activeSel.clear}
         actions={[
+          ...(spamView ? [{ label: "Not spam", onRun: bulkNotSpam }] : []),
           { label: "Archive", onRun: bulkArchive },
-          { label: "Delete forever", tone: "danger", onRun: () => bulkDeleteForever("active") },
+          { label: "Delete forever", tone: "danger" as const, onRun: () => bulkDeleteForever("active") },
         ]}
       />
 
@@ -237,6 +255,7 @@ export default function InquiriesAdminClient() {
             setNote={setNote}
             onSaveNotes={handleSaveNotes}
             onStatusChange={handleStatusChange}
+            onNotSpam={handleNotSpam}
             onArchive={handleArchive}
             onRestore={handleRestore}
             onDeleteForever={handleDeleteForever}

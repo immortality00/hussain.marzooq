@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/shared/Button";
 import { ModalPortal } from "@/components/shared/ModalPortal";
+import { SpamTrapField } from "@/components/shared/SpamTrapField";
 import { ReviewFormFields } from "./review-form/ReviewFormFields";
 import { ReviewSubmitPanel } from "./review-form/ReviewSubmitPanel";
 import { useModalVisibilityEvents } from "./review-form/useModalVisibilityEvents";
@@ -47,15 +48,7 @@ export default function PublicReviewForm() {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6" data-lenis-prevent>
-              <input
-                tabIndex={-1}
-                autoComplete="off"
-                value={form.values.website}
-                onChange={(event) => form.set.setWebsite(event.target.value)}
-                className="sr-only"
-                name="website"
-                aria-hidden="true"
-              />
+              <SpamTrapField value={form.values.trap} onChange={form.set.setTrap} />
 
               <div className="grid gap-6 lg:grid-cols-[1fr_0.95fr]">
                 <ReviewFormFields form={form} />

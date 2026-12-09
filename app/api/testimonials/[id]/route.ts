@@ -4,6 +4,7 @@ import { getDb } from "@/lib/server/db";
 import { toAdminTestimonialItem } from "@/lib/server/testimonial-serializers";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
 import { readRowAlerts } from "@/app/api/_lib/alert-reads";
+import { keepAlert, reviewAlertInput } from "@/lib/server/alerts/attention";
 import {
   asBooleanOrNull,
   asNumberOrNull,
@@ -176,12 +177,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   const isApproved = asBooleanOrNull(body.isApproved);
   const sortOrder = asNumberOrNull(body.sortOrder);
+  // Only ever `false`: "Not spam" moves a suspected-spam review to Pending (LEAD1).
+  const notSpam = body.suspectedSpam === false;
 
-  if (isApproved === null && sortOrder === null) {
+  if (isApproved === null && sortOrder === null && !notSpam) {
     return noStoreJson(
       {
         ok: false,
-        error: "Only approval status and sort order can be changed for testimonials.",
+        error: "Only approval, spam and sort order can be changed for testimonials.",
       },
       { status: 400 }
     );
@@ -193,6 +196,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     set.isApproved = isApproved;
     set.approvedAt = isApproved ? new Date() : null;
   }
+  // Approving a review is judging it real, so it leaves Suspected spam too.
+  if (notSpam || isApproved === true) set.suspectedSpam = false;
 
   if (sortOrder !== null) {
     if (!Number.isFinite(sortOrder)) {
@@ -203,13 +208,33 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
 
   const db = await getDb();
+  const previous = notSpam
+    ? await db
+        .collection("testimonials")
+        .findOne({ _id: oid }, { projection: { name: 1, review: 1, rating: 1, suspectedSpam: 1, createdAt: 1 } })
+    : null;
+
+  const unflagged = previous?.suspectedSpam === true && isApproved !== true;
 
   const result = await db.collection("testimonials").updateOne({ _id: oid }, { $set: set });
 
   if (!result.matchedCount) {
     return noStoreJson({ ok: false, error: "Not found." }, { status: 404 });
   }
-  if (isApproved !== null) await readRowAlerts(req, db, "/admin/testimonials", String(oid));
+  // Moved out of Suspected spam while still waiting: its alert is kept now, already read — he is looking at it.
+  if (previous && unflagged) {
+    await keepAlert(
+      db,
+      reviewAlertInput({
+        id: String(oid),
+        name: typeof previous.name === "string" ? previous.name : "",
+        review: typeof previous.review === "string" ? previous.review : "",
+        rating: previous.rating,
+      }),
+      previous.createdAt instanceof Date ? previous.createdAt : new Date()
+    );
+  }
+  if (isApproved !== null || notSpam) await readRowAlerts(req, db, "/admin/testimonials", String(oid));
 
   revalidatePath("/testimonials");
   revalidatePath("/");

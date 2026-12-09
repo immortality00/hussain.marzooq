@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { SPAM_TRAP_FIELD } from "@/lib/spam-trap";
 import type { FormStatusState } from "@/components/shared/FormStatus";
 import { tokenWaitMs } from "@/hooks/useFormToken";
 import { discardUpload } from "./discardUpload";
@@ -22,7 +23,7 @@ export function useReviewForm(open: boolean, setOpen: (open: boolean) => void) {
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [hasPendingUploads, setHasPendingUploads] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [website, setWebsite] = useState("");
+  const [trap, setTrap] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<FormStatusState>(null);
 
@@ -41,7 +42,7 @@ export function useReviewForm(open: boolean, setOpen: (open: boolean) => void) {
     setPhotoUrls([]);
     setHasPendingUploads(false);
     setConsent(false);
-    setWebsite("");
+    setTrap("");
     setSubmitting(false);
     setBanner(null);
     session.reset();
@@ -107,7 +108,7 @@ export function useReviewForm(open: boolean, setOpen: (open: boolean) => void) {
           profilePhotoUrl,
           photoUrls,
           consent,
-          website,
+          [SPAM_TRAP_FIELD]: trap,
           formToken: formToken?.token ?? null,
         }),
       });
@@ -139,8 +140,8 @@ export function useReviewForm(open: boolean, setOpen: (open: boolean) => void) {
   }
 
   return {
-    values: { name, email, about, selectedLocation, review, rating, profilePhotoUrl, photoUrls, consent, website },
-    set: { setName, setEmail, setAbout, setSelectedLocation, setReview, setRating, setConsent, setWebsite },
+    values: { name, email, about, selectedLocation, review, rating, profilePhotoUrl, photoUrls, consent, trap },
+    set: { setName, setEmail, setAbout, setSelectedLocation, setReview, setRating, setConsent, setTrap },
     folders: session.folders,
     banner,
     submitting,

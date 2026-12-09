@@ -1,5 +1,6 @@
 import { AdminProcessingPill } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
+import { ReviewDecisionButtons } from "./ReviewDecisionButtons";
 import { countOf } from "@/lib/plural";
 import { PlaceBadge } from "@/components/admin/alerts/place";
 import {
@@ -17,6 +18,7 @@ export function ReviewRow({
   deleting,
   onInspect,
   onSetApproval,
+  onNotSpam,
   onDelete,
 }: {
   item: TestimonialItem;
@@ -24,6 +26,7 @@ export function ReviewRow({
   deleting: boolean;
   onInspect: (item: TestimonialItem) => void;
   onSetApproval: (id: string, value: boolean) => void;
+  onNotSpam: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
   const metaLine = identityLine(item);
@@ -42,7 +45,7 @@ export function ReviewRow({
             <div className="min-w-0 flex-1 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <div className="text-sm font-medium">{item.name}</div>
-                <StatusPill approved={item.isApproved} />
+                <StatusPill item={item} />
                 {actionBusy ? (
                   <AdminProcessingPill text={deleting ? "Deleting" : "Processing"} />
                 ) : null}
@@ -76,33 +79,14 @@ export function ReviewRow({
           >
             Inspect
           </button>
-          {item.isApproved ? (
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => onSetApproval(item.id, false)}
-              className={adminButtonClasses("warning", "md")}
-            >
-              {updating ? "Unapproving…" : "Unapprove"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => onSetApproval(item.id, true)}
-              className={adminButtonClasses("solid", "md")}
-            >
-              {updating ? "Approving…" : "Approve"}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={actionBusy}
-            onClick={() => onDelete(item.id)}
-            className={adminButtonClasses("danger", "md")}
-          >
-            {deleting ? "Deleting…" : "Delete"}
-          </button>
+          <ReviewDecisionButtons
+            item={item}
+            updating={updating}
+            deleting={deleting}
+            onSetApproval={onSetApproval}
+            onNotSpam={onNotSpam}
+            onDelete={onDelete}
+          />
         </div>
       </div>
     </article>

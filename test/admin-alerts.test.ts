@@ -35,6 +35,7 @@ const inquiry: AdminAlert = {
   message: "Hi,\n\nwe'd like a wedding film in March.",
   serviceName: "Wedding Film",
   category: "videography",
+  source: null,
 };
 
 const removal: AdminAlert = {

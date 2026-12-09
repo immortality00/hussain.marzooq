@@ -1,3 +1,5 @@
+import type { InquirySource } from "@/lib/visit-source";
+
 export type Inquiry = {
   id: string;
   name: string;
@@ -9,6 +11,8 @@ export type Inquiry = {
   status: string;
   adminNotes: string;
   isArchived: boolean;
+  suspectedSpam: boolean;
+  source: InquirySource | null;
   createdAt: string | null;
 };
 

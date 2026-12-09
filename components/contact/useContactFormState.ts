@@ -5,6 +5,8 @@ import { useFormToken } from "@/hooks/useFormToken";
 import type { FormStatusState } from "@/components/shared/FormStatus";
 import type { CategoryMode, ContactPrefill, ServiceChoice, ServiceItem, ServiceMode } from "./types";
 import { getServiceCategories, isValidEmail, NO_PREFILL, safeTrim, samePrefill, startingChoice } from "./utils";
+import { SPAM_TRAP_FIELD } from "@/lib/spam-trap";
+import { visitSource } from "@/lib/client/visit-source";
 
 function typedValue(data: FormData, key: string) {
   const value = data.get(key);
@@ -29,7 +31,7 @@ export function useContactFormState(services: ServiceItem[], formRef: RefObject<
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  const [website, setWebsite] = useState("");
+  const [foundVia, setFoundVia] = useState("");
 
   const [serviceMode, setServiceMode] = useState<ServiceMode>(start.serviceMode);
   const [selectedServiceId, setSelectedServiceId] = useState<string>(start.serviceId);
@@ -61,12 +63,12 @@ export function useContactFormState(services: ServiceItem[], formRef: RefObject<
       name: typedValue(typed, "name"),
       email: typedValue(typed, "email"),
       message: typedValue(typed, "message"),
-      website: typedValue(typed, "website"),
+      foundVia: typedValue(typed, "found_via"),
     };
     if (early.name) setName(early.name);
     if (early.email) setEmail(early.email);
     if (early.message) setMessage(early.message);
-    if (early.website) setWebsite(early.website);
+    if (early.foundVia) setFoundVia(early.foundVia);
 
     const service = services.find((s) => s.id === typedValue(typed, "service"));
     if (service) {
@@ -153,7 +155,9 @@ export function useContactFormState(services: ServiceItem[], formRef: RefObject<
     setName("");
     setEmail("");
     setMessage("");
-    setWebsite("");
+    setFoundVia("");
+    const trap = formRef.current?.elements.namedItem(SPAM_TRAP_FIELD);
+    if (trap instanceof HTMLInputElement) trap.value = "";
     formToken.renew();
     setStatus(null);
     choose({ ...start, serviceMode: "select" });
@@ -165,7 +169,7 @@ export function useContactFormState(services: ServiceItem[], formRef: RefObject<
     const n = safeTrim(name);
     const e = safeTrim(email);
     const userMessage = safeTrim(message);
-    const honeypot = safeTrim(website);
+    const trap = formRef.current ? typedValue(new FormData(formRef.current), SPAM_TRAP_FIELD) : "";
 
     if (!n) return fail("Name is required.");
     if (!e) return fail("Email is required.");
@@ -206,7 +210,8 @@ export function useContactFormState(services: ServiceItem[], formRef: RefObject<
           category: finalCategory,
           serviceId: finalServiceId,
           serviceName: finalServiceName,
-          website: honeypot,
+          [SPAM_TRAP_FIELD]: trap,
+          source: { ...visitSource(), foundVia },
           formToken: issued.token,
         }),
       });
@@ -237,8 +242,8 @@ export function useContactFormState(services: ServiceItem[], formRef: RefObject<
     setEmail,
     message,
     setMessage,
-    website,
-    setWebsite,
+    foundVia,
+    setFoundVia,
     serviceMode,
     setServiceMode,
     selectedServiceId,

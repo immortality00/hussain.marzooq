@@ -24,6 +24,11 @@ export async function deleteInquiryForever(id: string) {
   if (!res.ok || !data.ok) throw new Error(data.error ?? "Delete failed");
 }
 
+/** "Not spam": out of Suspected spam, as a New inquiry. */
+export async function markInquiryNotSpam(id: string) {
+  await patchInquiry(id, { suspectedSpam: false });
+}
+
 export async function restoreInquiry(id: string) {
   await patchInquiry(id, { isArchived: false });
 }

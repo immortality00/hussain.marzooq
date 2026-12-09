@@ -45,6 +45,7 @@ const REVIEW: TestimonialItem = {
   profilePhotoUrl: null,
   photoUrls: [],
   isApproved: false,
+  suspectedSpam: false,
   sortOrder: 0,
   createdAt: null,
   updatedAt: null,
@@ -135,6 +136,7 @@ describe("testimonial window", () => {
       updating: false,
       deleting: false,
       onSetApproval: vi.fn(),
+      onNotSpam: vi.fn(),
       onDelete: vi.fn(),
       onClose,
     });
@@ -176,6 +178,7 @@ describe("testimonial window", () => {
         updating: false,
         deleting: false,
         onSetApproval: vi.fn(),
+        onNotSpam: vi.fn(),
         onDelete: () => void confirmation.ask(deleteQuestion("the review from “Sara”")),
         onClose,
         closeOnEscape: !confirmation.asking,

@@ -7,14 +7,15 @@ import type { AdminActionFeedbackType } from "@/components/admin/action-feedback
 import { deleteQuestion, type AskConfirm } from "@/components/admin/choice-dialog/ConfirmDialog";
 import type { SliceUpdate } from "@/lib/client/admin-store";
 import { countOf } from "@/lib/plural";
-import { archiveInquiry, deleteInquiryForever, restoreInquiry } from "./api";
+import { archiveInquiry, deleteInquiryForever, markInquiryNotSpam, restoreInquiry } from "./api";
 import type { Inquiry } from "./types";
 
 type Notify = (type: AdminActionFeedbackType, text: string) => void;
 
 const inquiries = (count: number) => countOf(count, "inquiry", "inquiries");
 
-// Inquiries' bulk actions: archive or delete the selected active ones, restore or delete the selected archived ones.
+// Inquiries' bulk actions: archive, delete or (Suspected spam) move to New the selected active ones; restore or delete
+// the selected archived ones.
 export function useInquiryBulk<T extends Inquiry>(
   active: T[],
   archived: T[],
@@ -36,6 +37,20 @@ export function useInquiryBulk<T extends Inquiry>(
     const result = await runBulkAction(ids, archiveInquiry);
     setItems((prev) => prev.map((p) => (result.okIds.includes(p.id) ? { ...p, isArchived: true } : p)));
     notify(result.failed ? "err" : "ok", bulkResultText(result, "archived", nameOf, "Archive failed."));
+    activeSel.clear();
+    setBulkBusy(false);
+  }
+
+  async function bulkNotSpam() {
+    if (bulkBusy || activeSel.count === 0) return;
+    const ids = activeSel.selectedIds;
+    setBulkBusy(true);
+    notify("info", "Moving selected to New…");
+    const result = await runBulkAction(ids, markInquiryNotSpam);
+    setItems((prev) =>
+      prev.map((p) => (result.okIds.includes(p.id) ? { ...p, suspectedSpam: false, status: "new" } : p))
+    );
+    notify(result.failed ? "err" : "ok", bulkResultText(result, "moved to New", nameOf, "Move failed."));
     activeSel.clear();
     setBulkBusy(false);
   }
@@ -66,5 +81,5 @@ export function useInquiryBulk<T extends Inquiry>(
     setBulkBusy(false);
   }
 
-  return { activeSel, archivedSel, bulkBusy, bulkArchive, bulkRestore, bulkDeleteForever };
+  return { activeSel, archivedSel, bulkBusy, bulkArchive, bulkNotSpam, bulkRestore, bulkDeleteForever };
 }

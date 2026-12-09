@@ -21,7 +21,7 @@ export function alertAttentionOf(data: AdminSnapshot): AlertAttention {
 
 export function overviewOf(data: AdminSnapshot): AdminPreview {
   const { stats } = data.dashboard;
-  const open = data.inquiries.filter((item) => !item.isArchived);
+  const open = data.inquiries.filter((item) => !item.isArchived && !item.suspectedSpam);
   const inquiries =
     open.length < ADMIN_ACTIVE_INQUIRY_LIMIT ? { active: open.filter((item) => !CLOSED_INQUIRY.has(item.status)).length } : stats.inquiries;
 
@@ -29,7 +29,7 @@ export function overviewOf(data: AdminSnapshot): AdminPreview {
     dashboard: {
       stats: {
         ...stats,
-        testimonials: { total: data.testimonials.length },
+        testimonials: { total: data.testimonials.filter((item) => !item.suspectedSpam).length },
         inquiries,
         people: data.people.length,
         services: data.services.length,

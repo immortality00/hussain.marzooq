@@ -11,6 +11,7 @@ import type { PushPayload } from "@/lib/push-subscription";
 import type { WatchMessage } from "@/lib/watch-message";
 import { ADMIN_APPROVE_SIGN_IN_PATH } from "@/lib/auth/admin-next-path";
 import { adminInquiryHref, adminReviewHref } from "@/lib/admin-links";
+import { sourceLine, type InquirySource } from "@/lib/visit-source";
 
 export type AdminAlert =
   | {
@@ -22,6 +23,8 @@ export type AdminAlert =
       message: string;
       serviceName: string | null;
       category: string | null;
+      // Where it came from (LEAD1), when known: a second line in the push and the email.
+      source: InquirySource | null;
     }
   | {
       kind: "testimonial";
@@ -66,9 +69,10 @@ export function adminAlertPush(alert: AdminAlert): PushPayload {
   switch (alert.kind) {
     case "inquiry": {
       const topic = alert.serviceName || alert.category;
+      const main = topic ? `${topic} · ${snippet(alert.message)}` : snippet(alert.message);
       return {
         title: `New inquiry — ${alert.name}`,
-        body: topic ? `${topic} · ${snippet(alert.message)}` : snippet(alert.message),
+        body: [main, sourceLine(alert.source)].filter(Boolean).join("\n"),
         url: adminInquiryHref(alert.id),
       };
     }

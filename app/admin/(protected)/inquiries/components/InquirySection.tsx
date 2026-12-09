@@ -1,7 +1,8 @@
 "use client";
 
 import type { Inquiry } from "../lib/types";
-import { fmt, statusPill } from "../lib/utils";
+import { fmt, SPAM_FILTER, statusPill } from "../lib/utils";
+import { sourceLine } from "@/lib/visit-source";
 import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
 import { IconButton } from "@/components/admin/IconButton";
 import { ArchiveIcon, DeleteIcon, RestoreIcon } from "./InquiryIcons";
@@ -19,6 +20,7 @@ export default function InquirySection({
   setNote,
   onSaveNotes,
   onStatusChange,
+  onNotSpam,
   onArchive,
   onRestore,
   onDeleteForever,
@@ -35,6 +37,7 @@ export default function InquirySection({
   setNote: (id: string, value: string) => void;
   onSaveNotes: (id: string) => void | Promise<void>;
   onStatusChange: (id: string, status: string) => void | Promise<void>;
+  onNotSpam: (id: string) => void | Promise<void>;
   onArchive: (id: string) => void | Promise<void>;
   onRestore: (id: string) => void | Promise<void>;
   onDeleteForever: (id: string) => void | Promise<void>;
@@ -76,6 +79,7 @@ export default function InquirySection({
 
       {list.map((it) => {
         const expanded = expandedId === it.id;
+        const from = sourceLine(it.source);
 
         return (
           <div key={it.id} className="border-b last:border-b-0" data-list-row={it.id}>
@@ -96,11 +100,18 @@ export default function InquirySection({
                 <div className="col-span-3 self-center text-muted-foreground wrap-anywhere">{it.email}</div>
                 <div className="col-span-2 self-center wrap-anywhere">{it.serviceName ?? it.serviceId ?? "Other"}</div>
                 <div className="col-span-2 flex items-center gap-2 self-center">
-                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusPill(it.status)}`}>
-                    {it.status}
+                  <span
+                    className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusPill(
+                      it.suspectedSpam ? SPAM_FILTER : it.status
+                    )}`}
+                  >
+                    {it.suspectedSpam ? "Suspected spam" : it.status}
                   </span>
                   <PlaceBadge page="/admin/inquiries" row={it.id} />
                 </div>
+                {from ? (
+                  <div className="col-span-9 col-start-3 text-xs text-muted-foreground wrap-anywhere">{from}</div>
+                ) : null}
               </button>
 
               <div className="col-span-1 flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
@@ -152,6 +163,7 @@ export default function InquirySection({
                 onNotesChange={(value) => setNote(it.id, value)}
                 onSaveNotes={() => onSaveNotes(it.id)}
                 onStatusChange={(status) => onStatusChange(it.id, status)}
+                onNotSpam={() => onNotSpam(it.id)}
                 onArchive={() => onArchive(it.id)}
                 onRestore={() => onRestore(it.id)}
                 onDeleteForever={() => onDeleteForever(it.id)}

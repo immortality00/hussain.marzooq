@@ -24,6 +24,7 @@ export async function POST() {
           $match: {
             serviceId: { $type: "string", $ne: "" },
             isArchived: { $ne: true },
+            suspectedSpam: { $ne: true },
           },
         },
         {

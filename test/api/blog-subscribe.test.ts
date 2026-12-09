@@ -88,8 +88,11 @@ describe("POST /api/subscribe", () => {
     }
   );
 
-  test("answers a filled honeypot like a success and sends nothing", async () => {
-    const res = await signUp({ website: "spam.example" });
+  test.each([
+    ["the trap", { hm_extra: "spam.example" }],
+    ["the trap's old name", { website: "spam.example" }],
+  ])("answers a filled honeypot (%s) like a success and sends nothing", async (_, trap) => {
+    const res = await signUp(trap);
     expect(res.status).toBe(200);
     expect(mocks.sendVisitorEmail).not.toHaveBeenCalled();
   });

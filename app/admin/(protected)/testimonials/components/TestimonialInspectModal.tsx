@@ -2,6 +2,7 @@ import Image from "next/image";
 import { AdminProcessingPill } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { ModalPortal } from "@/components/shared/ModalPortal";
+import { ReviewDecisionButtons } from "./ReviewDecisionButtons";
 import {
   type TestimonialItem,
   identityLine,
@@ -45,6 +46,7 @@ export function TestimonialInspectModal({
   updating,
   deleting,
   onSetApproval,
+  onNotSpam,
   onDelete,
   onClose,
   closeOnEscape = true,
@@ -53,6 +55,7 @@ export function TestimonialInspectModal({
   updating: boolean;
   deleting: boolean;
   onSetApproval: (id: string, value: boolean) => void;
+  onNotSpam: (id: string) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
   // Off while a question opened from this window is up, so Escape answers only the question.
@@ -86,33 +89,14 @@ export function TestimonialInspectModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {item.isApproved ? (
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onSetApproval(item.id, false)}
-                className={adminButtonClasses("warning", "md")}
-              >
-                {updating ? "Unapproving…" : "Unapprove"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onSetApproval(item.id, true)}
-                className={adminButtonClasses("solid", "md")}
-              >
-                {updating ? "Approving…" : "Approve"}
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => onDelete(item.id)}
-              className={adminButtonClasses("danger", "md")}
-            >
-              {deleting ? "Deleting…" : "Delete"}
-            </button>
+            <ReviewDecisionButtons
+              item={item}
+              updating={updating}
+              deleting={deleting}
+              onSetApproval={onSetApproval}
+              onNotSpam={onNotSpam}
+              onDelete={onDelete}
+            />
             <button
               type="button"
               onClick={onClose}
@@ -134,7 +118,7 @@ export function TestimonialInspectModal({
                   <div className="min-w-0 flex-1 wrap-anywhere">
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="text-lg font-semibold tracking-[-0.02em]">{item.name}</div>
-                      <StatusPill approved={item.isApproved} />
+                      <StatusPill item={item} />
                     </div>
                     {metaLine ? (
                       <div className="mt-1 text-sm text-muted-foreground">{metaLine}</div>

@@ -6,6 +6,7 @@ import { Navbar } from "@/components/site/Navbar";
 import { ScrollMemory } from "@/components/site/ScrollMemory";
 import { BackToTop } from "@/components/site/BackToTop";
 import { PullToRefresh } from "@/components/shared/pull-refresh/PullToRefresh";
+import { VisitSourceCapture } from "@/components/site/VisitSourceCapture";
 import type { DisciplineSlug } from "@/lib/disciplines";
 
 export function SiteFrame({
@@ -38,6 +39,7 @@ export function SiteFrame({
       {social}
       <BackToTop />
       <ScrollMemory />
+      <VisitSourceCapture />
     </TransitionProvider>
   );
 }

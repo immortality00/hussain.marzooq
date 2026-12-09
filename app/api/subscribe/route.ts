@@ -3,6 +3,7 @@ import { asNullableString, noStoreJson } from "@/app/api/_lib/common";
 import { readJsonObject } from "@/app/api/_lib/json-body";
 import { getClientAddress, isValidEmail } from "@/app/api/_lib/public-form-security";
 import { withRouteErrors } from "@/app/api/_lib/route-errors";
+import { trapFilled } from "@/lib/spam-trap";
 import { confirmationEmail, confirmationLink } from "@/lib/server/blog-emails";
 import { createSignup, deleteSignup } from "@/lib/server/blog-signups";
 import { subscriptionsReady } from "@/lib/server/blog-subscribers";
@@ -32,7 +33,7 @@ function refuse(error: string, status: number) {
 async function handlePost(req: Request) {
   const body = await readJsonObject(req, 4 * 1024);
   if (!body) return refuse("Email is required.", 400);
-  if ((asNullableString(body.website) ?? "").trim()) return noStoreJson(CHECK_INBOX);
+  if (trapFilled(body)) return noStoreJson(CHECK_INBOX);
 
   const email = (asNullableString(body.email) ?? "").trim().toLowerCase();
   if (!email) return refuse("Email is required.", 400);

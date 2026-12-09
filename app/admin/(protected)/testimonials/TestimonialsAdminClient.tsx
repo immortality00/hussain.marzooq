@@ -16,6 +16,7 @@ const STATUS_PILLS = [
   { value: "all", label: "All" },
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
+  { value: "spam", label: "Suspected spam" },
 ] as const;
 
 export default function TestimonialsAdminClient() {
@@ -36,8 +37,10 @@ export default function TestimonialsAdminClient() {
     selection,
     bulkBusy,
     setApproval,
+    moveToPending,
     remove,
     bulkSetApproval,
+    bulkNotSpam,
     bulkDelete,
     confirmDialog,
     asking,
@@ -122,6 +125,7 @@ export default function TestimonialsAdminClient() {
                     deleting={deletingId === item.id}
                     onInspect={setActive}
                     onSetApproval={(id, value) => void setApproval(id, value)}
+                    onNotSpam={(id) => void moveToPending(id)}
                     onDelete={(id) => void remove(id)}
                   />
                 </div>
@@ -136,9 +140,13 @@ export default function TestimonialsAdminClient() {
         busy={bulkBusy}
         onClear={selection.clear}
         actions={[
-          { label: "Approve", onRun: () => bulkSetApproval(true) },
-          { label: "Unapprove", onRun: () => bulkSetApproval(false) },
-          { label: "Delete", tone: "danger", onRun: bulkDelete },
+          ...(status === "spam"
+            ? [{ label: "Not spam", onRun: bulkNotSpam }]
+            : [
+                { label: "Approve", onRun: () => bulkSetApproval(true) },
+                { label: "Unapprove", onRun: () => bulkSetApproval(false) },
+              ]),
+          { label: "Delete", tone: "danger" as const, onRun: bulkDelete },
         ]}
       />
 
@@ -148,6 +156,7 @@ export default function TestimonialsAdminClient() {
           updating={updatingId === active.id}
           deleting={deletingId === active.id}
           onSetApproval={(id, value) => void setApproval(id, value)}
+          onNotSpam={(id) => void moveToPending(id)}
           onDelete={(id) => void remove(id)}
           onClose={() => { if (!actionBusy) setActive(null); }}
           closeOnEscape={!asking}

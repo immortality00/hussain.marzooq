@@ -90,7 +90,7 @@ describe("ContactForm", () => {
   it("is in the server HTML with every field named, and nothing that can submit it", () => {
     const html = renderToString(form());
 
-    for (const name of ["name", "email", "service", "message", "website"]) {
+    for (const name of ["name", "email", "service", "message", "found_via", "hm_extra"]) {
       expect(html).toMatch(new RegExp(`name="${name}"`));
     }
     expect(html).not.toMatch(/<form[^>]*\s(method|action)=/);
@@ -107,6 +107,7 @@ describe("ContactForm", () => {
     field<HTMLInputElement>('input[name="email"]').value = "early@example.com";
     field<HTMLSelectElement>('select[name="service"]').value = SERVICE.id;
     field<HTMLTextAreaElement>('textarea[name="message"]').value = "Typed before the page loaded.";
+    field<HTMLSelectElement>('select[name="found_via"]').value = "instagram";
 
     await act(async () => {
       root = hydrateRoot(container, form());
@@ -126,7 +127,8 @@ describe("ContactForm", () => {
       category: "photography",
       serviceId: SERVICE.id,
       serviceName: "Editorial Session",
-      website: "",
+      hm_extra: "",
+      source: { foundVia: "instagram" },
     });
   });
 
@@ -135,7 +137,7 @@ describe("ContactForm", () => {
     render(form());
 
     expect(await screen.findByText("Booking: Editorial Session • photography")).toBeTruthy();
-    expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe(SERVICE.id);
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Service" }).value).toBe(SERVICE.id);
     expect(screen.getByText("From the services page")).toBeTruthy();
   });
 });

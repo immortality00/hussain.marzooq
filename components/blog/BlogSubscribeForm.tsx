@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { Button } from "@/components/shared/Button";
 import { FormStatus } from "@/components/shared/FormStatus";
+import { SpamTrapField } from "@/components/shared/SpamTrapField";
 import { cn } from "@/lib/utils";
 import type { SubscribeCopy } from "@/lib/blog-subscribe-copy";
 import { useBlogSubscribe } from "./useBlogSubscribe";
@@ -52,10 +53,7 @@ export function BlogSubscribeForm({ copy, className }: { copy: SubscribeCopy; cl
           action={form.action}
           onFocusCapture={() => void form.prime().catch(() => undefined)}
         >
-          <div className="sr-only" aria-hidden="true">
-            <label htmlFor={`${id}-website`}>Website</label>
-            <input id={`${id}-website`} name="website" type="text" tabIndex={-1} autoComplete="off" />
-          </div>
+          <SpamTrapField />
 
           <FormStatus status={form.sending ? null : form.status} />
 

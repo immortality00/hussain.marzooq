@@ -1,6 +1,7 @@
 import type { Db, Document, Filter, ObjectId } from "mongodb";
 import { asIsoDate as isoOrNull, asNullableString, asString } from "@/app/api/_lib/common";
-import { ADMIN_ACTIVE_INQUIRY_LIMIT, ADMIN_ARCHIVED_INQUIRY_LIMIT } from "@/lib/admin-data";
+import { ADMIN_ACTIVE_INQUIRY_LIMIT, ADMIN_ARCHIVED_INQUIRY_LIMIT, ADMIN_SPAM_LIMIT } from "@/lib/admin-data";
+import { inquirySourceOf } from "@/lib/visit-source";
 import { getDb } from "./db";
 import { serializePrivateGalleryAdminItem } from "./private-gallery-admin";
 import { toAdminTestimonialItem } from "./testimonial-serializers";
@@ -24,28 +25,33 @@ async function findInquiries(filter: Filter<Document>, limit: number) {
     status: asNullableString(d.status) ?? "new",
     adminNotes: asString(d.adminNotes),
     isArchived: d.isArchived === true,
+    suspectedSpam: d.suspectedSpam === true,
+    source: inquirySourceOf(d.source),
     createdAt: d.createdAt ? new Date(d.createdAt).toISOString() : null,
     updatedAt: d.updatedAt ? new Date(d.updatedAt).toISOString() : null,
   }));
 }
 
+const NOT_SPAM = { suspectedSpam: { $ne: true } };
+
 export async function listAdminInquiries() {
-  const [active, archived] = await Promise.all([
-    findInquiries({ isArchived: { $ne: true } }, ADMIN_ACTIVE_INQUIRY_LIMIT),
+  const [active, spam, archived] = await Promise.all([
+    findInquiries({ isArchived: { $ne: true }, ...NOT_SPAM }, ADMIN_ACTIVE_INQUIRY_LIMIT),
+    findInquiries({ isArchived: { $ne: true }, suspectedSpam: true }, ADMIN_SPAM_LIMIT),
     findInquiries({ isArchived: true }, ADMIN_ARCHIVED_INQUIRY_LIMIT),
   ]);
-  return [...active, ...archived];
+  return [...active, ...spam, ...archived];
 }
 
 export async function listAdminTestimonials() {
   const db = await getDb();
-  const docs = await db
-    .collection("testimonials")
-    .find({})
-    .sort({ sortOrder: 1, updatedAt: -1, createdAt: -1, _id: -1 })
-    .toArray();
+  const reviews = db.collection("testimonials");
+  const [kept, spam] = await Promise.all([
+    reviews.find(NOT_SPAM).sort({ sortOrder: 1, updatedAt: -1, createdAt: -1, _id: -1 }).toArray(),
+    reviews.find({ suspectedSpam: true }).sort({ createdAt: -1, _id: -1 }).limit(ADMIN_SPAM_LIMIT).toArray(),
+  ]);
 
-  return docs.map((doc) => toAdminTestimonialItem(doc as Record<string, unknown>));
+  return [...kept, ...spam].map((doc) => toAdminTestimonialItem(doc as Record<string, unknown>));
 }
 
 export function toAdminPersonItem(doc: Document) {

@@ -1,3 +1,13 @@
+import type { Inquiry } from "./types";
+
+/** The status filter's value for Suspected spam (`?status=spam`); every other view leaves spam out (LEAD1). */
+export const SPAM_FILTER = "spam";
+
+export function inquiriesInView<T extends Pick<Inquiry, "status" | "suspectedSpam">>(items: T[], filter: string): T[] {
+  if (filter === SPAM_FILTER) return items.filter((it) => it.suspectedSpam);
+  return items.filter((it) => !it.suspectedSpam && (!filter || it.status === filter));
+}
+
 export function fmt(iso: string | null) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -6,6 +16,10 @@ export function fmt(iso: string | null) {
 
 export function statusPill(status: string) {
   const s = status.toLowerCase();
+
+  if (s === SPAM_FILTER) {
+    return "border-orange-400/50 bg-orange-950 text-orange-100";
+  }
 
   if (s === "new") {
     return "border-sky-400/50 bg-sky-950 text-sky-100";

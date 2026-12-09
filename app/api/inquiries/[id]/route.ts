@@ -7,6 +7,8 @@ import {
 } from "@/app/api/_lib/admin-route";
 import { asString, isRecord, noStoreJson } from "@/app/api/_lib/common";
 import { readRowAlerts } from "@/app/api/_lib/alert-reads";
+import { inquiryAlertInput, keepAlert } from "@/lib/server/alerts/attention";
+import { inquirySourceOf } from "@/lib/visit-source";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,13 @@ async function decrementServiceInquiriesCount(db: Db, serviceId: string): Promis
   );
 }
 
+/** Whether an inquiry counts towards its service's inquiries: active and not suspected spam. */
+function counted(doc: Record<string, unknown>) {
+  return doc.isArchived !== true && doc.suspectedSpam !== true;
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const gate = await requireAdminObjectId(ctx);
   if (gate instanceof Response) return gate;
@@ -52,6 +61,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const adminNotes =
     typeof body.adminNotes === "string" ? body.adminNotes.trim().slice(0, 5000) : null;
   const nextArchived = typeof body.isArchived === "boolean" ? body.isArchived : null;
+  // Only ever `false`: "Not spam" moves a suspected-spam inquiry to New. Nothing marks one as spam from here.
+  const notSpam = body.suspectedSpam === false;
 
   const db = await getDb();
 
@@ -70,18 +81,40 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   if (adminNotes !== null) patch.adminNotes = adminNotes;
   if (nextArchived !== null) patch.isArchived = nextArchived;
+  const unflagged = notSpam && existing.suspectedSpam === true;
+  const before = counted(existing);
+  const after = counted({ ...existing, ...patch, ...(unflagged ? { suspectedSpam: false } : {}) });
+  if (unflagged) {
+    patch.suspectedSpam = false;
+    if (!status) patch.status = "new";
+  }
 
   await db.collection("inquiries").updateOne({ _id: oid }, { $set: patch });
+  // Moved out of Suspected spam: its alert is kept now, already read — he is looking at it.
+  if (unflagged) {
+    const at = existing.createdAt instanceof Date ? existing.createdAt : new Date();
+    await keepAlert(
+      db,
+      inquiryAlertInput({
+        id: String(oid),
+        name: text(existing.name),
+        message: text(existing.message),
+        serviceName: existing.serviceName,
+        category: existing.category,
+        source: inquirySourceOf(existing.source),
+      }),
+      at
+    );
+  }
   await readRowAlerts(req, db, "/admin/inquiries", String(oid));
 
   const serviceId = existing.serviceId;
-  const prevArchived = existing.isArchived === true;
 
-  if (nextArchived !== null && nextArchived !== prevArchived && hasValidServiceId(serviceId)) {
-    if (nextArchived) {
-      await decrementServiceInquiriesCount(db, serviceId);
-    } else {
+  if (before !== after && hasValidServiceId(serviceId)) {
+    if (after) {
       await incrementServiceInquiriesCount(db, serviceId);
+    } else {
+      await decrementServiceInquiriesCount(db, serviceId);
     }
   }
 
@@ -103,8 +136,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
   await readRowAlerts(req, db, "/admin/inquiries", String(oid));
   const serviceId = inquiry.serviceId;
-  const alreadyArchived = inquiry.isArchived === true;
-  const shouldDecrement = !alreadyArchived && hasValidServiceId(serviceId);
+  const shouldDecrement = counted(inquiry) && hasValidServiceId(serviceId);
 
   if (!hard) {
     await db.collection("inquiries").updateOne(

@@ -25,6 +25,7 @@ export type AdminDashboardStats = {
 };
 
 const NOT_ARCHIVED = { isArchived: { $ne: true } };
+const NOT_SPAM = { suspectedSpam: { $ne: true } };
 
 async function facetCounts<K extends string>(
   collection: Collection,
@@ -78,8 +79,8 @@ async function getMediaCounts() {
 export async function getAdminDashboardStats(): Promise<AdminDashboardStats> {
   const db = await getDb();
   const [testimonials, inquiries, people, media, services, privateGalleries] = await Promise.all([
-    db.collection("testimonials").countDocuments({}),
-    facetCounts(db.collection("inquiries"), { active: { status: { $nin: ["resolved", "rejected"] }, ...NOT_ARCHIVED } }),
+    db.collection("testimonials").countDocuments(NOT_SPAM),
+    facetCounts(db.collection("inquiries"), { active: { status: { $nin: ["resolved", "rejected"] }, ...NOT_ARCHIVED, ...NOT_SPAM } }),
     db.collection("people_profiles").countDocuments({}),
     getMediaCounts(),
     db.collection("services").countDocuments({}),

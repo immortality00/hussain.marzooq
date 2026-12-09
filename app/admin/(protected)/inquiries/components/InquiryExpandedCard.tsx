@@ -3,6 +3,7 @@
 import { STATUSES, type Inquiry } from "../lib/types";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { adminInputClasses } from "@/components/admin/admin-input";
+import { sourceDetails } from "@/lib/visit-source";
 
 export default function InquiryExpandedCard({
   inquiry,
@@ -11,6 +12,7 @@ export default function InquiryExpandedCard({
   onNotesChange,
   onSaveNotes,
   onStatusChange,
+  onNotSpam,
   onArchive,
   onRestore,
   onDeleteForever,
@@ -21,10 +23,13 @@ export default function InquiryExpandedCard({
   onNotesChange: (value: string) => void;
   onSaveNotes: () => void | Promise<void>;
   onStatusChange: (status: string) => void | Promise<void>;
+  onNotSpam: () => void | Promise<void>;
   onArchive: () => void | Promise<void>;
   onRestore: () => void | Promise<void>;
   onDeleteForever: () => void | Promise<void>;
 }) {
+  const source = sourceDetails(inquiry.source);
+
   return (
     <div className="px-4 pb-4">
       <div className="grid gap-4 rounded-2xl border bg-background p-4">
@@ -39,12 +44,39 @@ export default function InquiryExpandedCard({
           </div>
         </div>
 
+        {source.length ? (
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            {source.map((row) => (
+              <div key={row.label}>
+                <dt className="text-xs text-muted-foreground">{row.label}</dt>
+                <dd className="font-medium wrap-anywhere">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+
         <div className="text-sm">
           <div className="text-xs text-muted-foreground">Message</div>
           <div className="whitespace-pre-wrap rounded-xl border bg-muted/25 px-3 py-3 wrap-anywhere">{inquiry.message}</div>
         </div>
 
-        {!archivedMode ? (
+        {!archivedMode && inquiry.suspectedSpam ? (
+          <div className="text-sm">
+            <div className="text-xs text-muted-foreground">Suspected spam</div>
+            <div className="mt-2">
+              <button
+                className={adminButtonClasses("solid", "md")}
+                onClick={async (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  await onNotSpam();
+                }}
+              >
+                Not spam
+              </button>
+            </div>
+          </div>
+        ) : !archivedMode ? (
           <div className="text-sm">
             <div className="text-xs text-muted-foreground">Status</div>
             <div className="mt-2 flex flex-wrap gap-2">

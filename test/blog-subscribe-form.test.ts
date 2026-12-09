@@ -55,7 +55,7 @@ describe("BlogSubscribeForm", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/subscribe");
-    expect(JSON.parse(String(init.body))).toEqual({ email: "reader@example.com", website: "", formToken: "form-token" });
+    expect(JSON.parse(String(init.body))).toEqual({ email: "reader@example.com", hm_extra: "", formToken: "form-token" });
     expect(email.value).toBe("");
   });
 

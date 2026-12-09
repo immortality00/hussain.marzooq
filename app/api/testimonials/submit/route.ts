@@ -26,6 +26,7 @@ import {
   verifyUploadSession,
 } from "@/lib/server/testimonial-upload-sessions";
 import { withRouteErrors } from "@/app/api/_lib/route-errors";
+import { trapFilled } from "@/lib/spam-trap";
 
 export const dynamic = "force-dynamic";
 
@@ -134,8 +135,8 @@ async function handlePost(req: Request) {
     return noStoreJson({ ok: false, error: "Name is required." }, { status: 400 });
   }
 
-  const honeypot = (asNullableString(body.website) ?? "").trim();
-  if (honeypot) return noStoreJson({ ok: true });
+  // A filled trap goes through every check below and is saved as suspected spam, with no alert (LEAD1).
+  const suspectedSpam = trapFilled(body);
 
   const name = (asNullableString(body.name) ?? "").trim().slice(0, 120);
   const email = (asNullableString(body.email) ?? "").trim().toLowerCase().slice(0, 200);
@@ -274,6 +275,7 @@ async function handlePost(req: Request) {
       publicationConsent: true,
       publicationConsentAt: now,
       isApproved: false,
+      ...(suspectedSpam ? { suspectedSpam: true } : {}),
       sortOrder: nextSortOrder,
       createdAt: now,
       updatedAt: now,
@@ -282,6 +284,8 @@ async function handlePost(req: Request) {
     if (verifiedSessionId) await releaseUploadSession(db, verifiedSessionId).catch(() => {});
     throw error;
   }
+
+  if (suspectedSpam) return noStoreJson({ ok: true });
 
   await keepAlert(db, reviewAlertInput({ id: String(inserted.insertedId), name, review, rating }), now);
   queueAdminAlert({

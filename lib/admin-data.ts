@@ -5,6 +5,8 @@ export const MEDIA_COUNT_HEADER = "x-hm-media-count";
 export const ANALYTICS_DAYS = 30;
 export const ADMIN_ACTIVE_INQUIRY_LIMIT = 1000;
 export const ADMIN_ARCHIVED_INQUIRY_LIMIT = 100;
+/** Suspected spam the admin holds — the newest only, so a flood never pushes real inquiries or reviews out (LEAD1). */
+export const ADMIN_SPAM_LIMIT = 100;
 export const ADMIN_MEDIA_PAGE = 60;
 export const ADMIN_MEDIA_MAX = 300;
 export const GALLERY_MAX_ITEMS = 300;

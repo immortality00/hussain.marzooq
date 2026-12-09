@@ -12,6 +12,7 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { pageSectionsOf, type HomeSections } from "@/lib/server/page-sections";
 import { readWatchStatus } from "@/lib/server/watch/state";
 import { cut, dubaiTime } from "@/lib/watch-message";
+import { inquirySourceOf, sourceLine, type InquirySource } from "@/lib/visit-source";
 import { alertRecords, clearAlert, raiseAlert, type AlertInput } from "./records";
 
 // Everything on the site that waits for Hussain is an alert, like the watch's: a new inquiry, review or removal request,
@@ -28,8 +29,16 @@ const stars = (rating: unknown) =>
   typeof rating === "number" && rating >= 1 && rating <= 5 ? `${"★".repeat(rating)}${"☆".repeat(5 - rating)}` : null;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-export function inquiryAlertInput(item: { id: string; name: string; message: string; serviceName?: string | null; category?: string | null }): AlertInput {
+export function inquiryAlertInput(item: {
+  id: string;
+  name: string;
+  message: string;
+  serviceName?: string | null;
+  category?: string | null;
+  source?: InquirySource | null;
+}): AlertInput {
   const topic = text(item.serviceName) || text(item.category);
+  const from = sourceLine(item.source ?? null);
   const message = cut(item.message, MESSAGE_MAX);
   return {
     key: `inquiry:${item.id}`,
@@ -37,7 +46,7 @@ export function inquiryAlertInput(item: { id: string; name: string; message: str
     source: "inquiries",
     title: `New inquiry — ${text(item.name) || "No name"}`,
     body: cut(topic ? `${topic} · ${item.message}` : item.message),
-    lines: [...(topic ? [topic] : []), message],
+    lines: [...(topic ? [topic] : []), ...(from ? [from] : []), message],
     links: [{ label: "Open the inquiry", href: adminInquiryHref(item.id) }],
   };
 }
@@ -199,8 +208,8 @@ const createdAt = (doc: Document, now: Date) => (doc.createdAt instanceof Date ?
 export async function ensureAttentionAlerts(db: Db, now: Date = new Date()): Promise<number> {
   const recent = { sort: { createdAt: -1 as const }, limit: ITEMS_MAX };
   const [inquiries, reviews, removals, drafts, mints] = await Promise.all([
-    db.collection("inquiries").find({ status: "new", isArchived: { $ne: true } }, recent).toArray(),
-    db.collection("testimonials").find({ isApproved: { $ne: true } }, recent).toArray(),
+    db.collection("inquiries").find({ status: "new", isArchived: { $ne: true }, suspectedSpam: { $ne: true } }, recent).toArray(),
+    db.collection("testimonials").find({ isApproved: { $ne: true }, suspectedSpam: { $ne: true } }, recent).toArray(),
     db.collection("removal_requests").find({ status: "pending" }, recent).toArray(),
     db.collection("blog_posts").find({ awaitingReview: true, isPublished: { $ne: true } }, recent).toArray(),
     db
@@ -217,7 +226,14 @@ export async function ensureAttentionAlerts(db: Db, now: Date = new Date()): Pro
   ]);
   const added = await keepMissing(db, [
     ...inquiries.map((doc) => ({
-      input: inquiryAlertInput({ id: String(doc._id), name: text(doc.name), message: text(doc.message), serviceName: doc.serviceName, category: doc.category }),
+      input: inquiryAlertInput({
+        id: String(doc._id),
+        name: text(doc.name),
+        message: text(doc.message),
+        serviceName: doc.serviceName,
+        category: doc.category,
+        source: inquirySourceOf(doc.source),
+      }),
       at: createdAt(doc, now),
     })),
     ...reviews.map((doc) => ({

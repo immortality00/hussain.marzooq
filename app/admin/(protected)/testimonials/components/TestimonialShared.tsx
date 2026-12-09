@@ -11,6 +11,7 @@ export type TestimonialItem = {
   profilePhotoUrl: string | null;
   photoUrls: string[];
   isApproved: boolean;
+  suspectedSpam: boolean;
   sortOrder: number;
   createdAt: string | null;
   updatedAt: string | null;
@@ -51,16 +52,17 @@ export function Avatar({ name, profilePhotoUrl }: { name: string; profilePhotoUr
   );
 }
 
-export function StatusPill({ approved }: { approved: boolean }) {
+const PILL = {
+  approved: { label: "Approved", tone: "bg-green-500/10 text-green-700 ring-green-500/20 dark:text-green-300" },
+  pending: { label: "Pending", tone: "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300" },
+  spam: { label: "Suspected spam", tone: "bg-orange-500/10 text-orange-700 ring-orange-500/20 dark:text-orange-300" },
+};
+
+export function StatusPill({ item }: { item: Pick<TestimonialItem, "isApproved" | "suspectedSpam"> }) {
+  const pill = item.suspectedSpam ? PILL.spam : item.isApproved ? PILL.approved : PILL.pending;
   return (
-    <span
-      className={`inline-flex rounded-full px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] ring-1 ${
-        approved
-          ? "bg-green-500/10 text-green-700 ring-green-500/20 dark:text-green-300"
-          : "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300"
-      }`}
-    >
-      {approved ? "Approved" : "Pending"}
+    <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] ring-1 ${pill.tone}`}>
+      {pill.label}
     </span>
   );
 }

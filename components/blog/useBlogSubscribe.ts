@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { useFormToken } from "@/hooks/useFormToken";
 import type { FormStatusState } from "@/components/shared/FormStatus";
+import { SPAM_TRAP_FIELD } from "@/lib/spam-trap";
 
 type SubscribeReply = { ok?: boolean; error?: string } | null;
 type SubscribeState = { status: FormStatusState; email: string };
@@ -36,7 +37,7 @@ export function useBlogSubscribe(confirmation: string) {
       const res = await fetch("/api/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, website: field(data, "website"), formToken: issued.token }),
+        body: JSON.stringify({ email, [SPAM_TRAP_FIELD]: field(data, SPAM_TRAP_FIELD), formToken: issued.token }),
       });
       const reply = (await res.json().catch(() => null)) as SubscribeReply;
       if (!res.ok || !reply?.ok) return fail(reply?.error ?? `error ${res.status}`);

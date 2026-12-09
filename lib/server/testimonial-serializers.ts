@@ -11,6 +11,7 @@ export type AdminTestimonialItem = {
   profilePhotoUrl: string | null;
   photoUrls: string[];
   isApproved: boolean;
+  suspectedSpam: boolean;
   sortOrder: number;
   createdAt: string | null;
   updatedAt: string | null;
@@ -33,6 +34,7 @@ export function toAdminTestimonialItem(doc: Record<string, unknown>): AdminTesti
     profilePhotoUrl: typeof doc.profilePhotoUrl === "string" ? doc.profilePhotoUrl : null,
     photoUrls: normalizePhotoUrls(doc.photoUrls),
     isApproved: typeof doc.isApproved === "boolean" ? doc.isApproved : false,
+    suspectedSpam: doc.suspectedSpam === true,
     sortOrder: typeof doc.sortOrder === "number" ? doc.sortOrder : 100,
     createdAt: doc.createdAt instanceof Date ? doc.createdAt.toISOString() : null,
     updatedAt: doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : null,

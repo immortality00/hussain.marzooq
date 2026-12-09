@@ -9,7 +9,7 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
     heading: "What this site collects",
     body: [
       "Nothing is collected until you send it. Browsing the work — photography, film, NFT, dance, writing — requires no account, and there is no advertising or profiling on this site.",
-      "The booking form collects your name, email, message, and the service or category you picked, so the enquiry can be answered.",
+      "The booking form collects your name, email, message, and the service or category you picked, so the enquiry can be answered. It also sends where your visit came from — the name of the site that linked here (never the page), the first page you opened, any campaign tags in that link — and your answer to “How did you find me?” if you give one. These stay in your browser tab and leave it only when you send the form.",
       "A review submitted from the testimonials page collects your name, email, an optional description of who you are, an optional city, your rating, the review text, and any photos you upload. Reviews are published only after approval, and only with the consent you tick when submitting. Your email is never published.",
       "Subscribing to the blog collects your email address. It is added to the list only after you confirm it from the email that arrives, and every post email carries a link to unsubscribe.",
       "A private client gallery sets one cookie in your browser when you enter its password, so the gallery stays open while you use it. A password-protected profile page works the same way. Neither cookie carries personal data, and neither is used for tracking.",
@@ -74,12 +74,12 @@ export const PROCESSORS: Processor[] = [
   {
     name: "Resend",
     purpose: "Sends the notification email when a form is submitted, and the blog's confirmation and new-post emails. Keeps the blog subscriber list.",
-    data: "The name, email, and message on a form submission; a subscriber's email address and confirmation date.",
+    data: "The name, email, message, and where the enquiry came from, on a form submission; a subscriber's email address and confirmation date.",
   },
   {
     name: "Apple iCloud Mail",
     purpose: "Receives email sent to the @hussain.art addresses, including those notifications.",
-    data: "Anything you write to those addresses, and the name, email, and message on a form submission.",
+    data: "Anything you write to those addresses, and the name, email, message, and where the enquiry came from, on a form submission.",
   },
   {
     name: "GoatCounter",
