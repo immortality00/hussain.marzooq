@@ -26,7 +26,7 @@ export function BulkActionBar({
 
   return (
     <AdminStickyPortal>
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+      <div className="flex flex-wrap items-center gap-3 hm-glass-float rounded-2xl px-4 py-3">
         <HoverLabel label="Clear selection" side="bottom">
           <button
             type="button"

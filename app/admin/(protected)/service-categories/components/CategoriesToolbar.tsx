@@ -13,7 +13,6 @@ export default function CategoriesToolbar({
   return (
     <AdminPageHeader
       title="Service Categories"
-      description="Drag categories to reorder. Turning a category inactive deactivates linked services too."
       actions={
         <button
           type="button"

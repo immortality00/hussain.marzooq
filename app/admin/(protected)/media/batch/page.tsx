@@ -11,7 +11,7 @@ export default function AdminMediaBatchPage() {
   return (
     <AdminScreen reads={["people", "mediaTags"]}>
       <MediaOptionsProvider>
-        <main className="mx-auto max-w-5xl px-0 py-3 md:px-6 md:py-10">
+        <main>
           <AdminPageHeader
             title="Batch upload"
             actions={

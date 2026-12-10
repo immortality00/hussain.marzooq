@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 export type AdminInputSize = "sm" | "md";
 
 const FIELD =
-  "w-full rounded-xl border bg-background text-base md:text-sm aria-invalid:border-destructive";
+  "hm-admin-field w-full rounded-xl border bg-background text-base md:text-sm aria-invalid:border-destructive";
 
 const SIZE: Record<AdminInputSize, string> = {
   sm: "px-2 py-1",

@@ -34,7 +34,7 @@ export function ReviewRow({
 
   return (
     <article
-      className={`rounded-[1.6rem] bg-background/78 p-4 ring-1 ring-border/45 transition-opacity ${
+      className={`rounded-[1.6rem] bg-(--glass-card) p-4 ring-1 ring-border/45 transition-opacity ${
         actionBusy ? "pointer-events-none opacity-60" : ""
       }`}
     >

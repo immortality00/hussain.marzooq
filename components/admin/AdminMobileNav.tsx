@@ -34,7 +34,7 @@ export function AdminMobileNav() {
       {sheetGroup ? (
         <div
           className={cn(
-            "fixed inset-x-0 bottom-16 z-50 border-t bg-card p-2 shadow-[var(--shadow-elevated)]",
+            "hm-glass-float fixed inset-x-2 bottom-[4.5rem] z-50 rounded-[2rem] p-2",
             !sheetOpen && "hidden",
           )}
         >
@@ -65,7 +65,7 @@ export function AdminMobileNav() {
         </div>
       ) : null}
 
-      <nav className="fixed inset-x-0 bottom-0 z-50 flex h-16 items-stretch border-t bg-card/95 backdrop-blur">
+      <nav className="hm-glass-float fixed inset-x-2 bottom-2 z-50 flex h-16 items-stretch rounded-full">
         {NAV_GROUPS.map((group, index) => {
           const Icon = group.icon;
           const isOpen = index === openIndex;

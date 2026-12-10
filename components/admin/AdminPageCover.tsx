@@ -18,7 +18,7 @@ export function AdminPageCover() {
   if (!target) return null;
 
   return createPortal(
-    <div className="absolute inset-0 z-20 rounded-2xl bg-card" onClick={stop}>
+    <div className="hm-glass-float absolute inset-0 z-20 rounded-[2rem]" onClick={stop}>
       <LoadingScreen className="sticky top-0 h-[60dvh] max-h-full" />
     </div>,
     target

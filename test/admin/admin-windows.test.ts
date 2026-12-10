@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, Fragment } from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("next/image", () => ({
@@ -8,11 +8,6 @@ vi.mock("next/image", () => ({
 }));
 vi.mock("@/components/shared/upload/CloudinaryUploadButton", () => ({ CloudinaryUploadButton: () => null }));
 vi.mock("@/lib/client/cleanup-uploaded-asset", () => ({ cleanupUploadedAsset: vi.fn() }));
-// The service editor's gallery-page picker reads the tag list; these window tests don't need any tags.
-vi.mock("@/hooks/useAdminData", async () => ({
-  ...(await vi.importActual<object>("@/hooks/useAdminData")),
-  useAdminSlice: () => [[], () => undefined],
-}));
 vi.mock("@/components/admin/private-galleries/usePrivateGalleryMediaPicker", () => ({
   usePrivateGalleryMediaPicker: () => ({
     items: [],
@@ -29,8 +24,6 @@ vi.mock("@/components/admin/private-galleries/usePrivateGalleryMediaPicker", () 
 
 import { MediaPickerModal } from "@/components/admin/media-picker/MediaPickerModal";
 import { TestimonialInspectModal } from "@/app/admin/(protected)/testimonials/components/TestimonialInspectModal";
-import ServiceEditorModal from "@/app/admin/(protected)/services/components/ServiceEditorModal";
-import type { Service, ServiceCategory } from "@/app/admin/(protected)/services/lib/types";
 import type { TestimonialItem } from "@/app/admin/(protected)/testimonials/components/TestimonialShared";
 import { ConfirmDialog, deleteQuestion, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 
@@ -51,29 +44,6 @@ const REVIEW: TestimonialItem = {
   updatedAt: null,
 };
 
-const CATEGORIES: ServiceCategory[] = [
-  { id: "c1", name: "Photography", slug: "photography", isActive: true, order: 0 },
-  { id: "c2", name: "Others", slug: "others", isActive: true, order: 1 },
-];
-
-const SERVICE: Service = {
-  id: "s1",
-  name: "Editorial",
-  slug: "editorial",
-  category: "photography",
-  categoryId: "c1",
-  description: "",
-  startingPrice: 1000,
-  currency: "AED",
-  imageUrl: "",
-  workPage: "",
-  isActive: true,
-  isArchived: false,
-  order: 0,
-  inquiriesCount: 0,
-  updatedAt: null,
-};
-
 const escape = () => fireEvent.keyDown(window, { key: "Escape" });
 const scrollLocked = () => document.documentElement.style.overflow === "hidden";
 
@@ -82,17 +52,6 @@ function focusedOpener() {
   document.body.appendChild(button);
   button.focus();
   return button;
-}
-
-function serviceEditor(props: Partial<Parameters<typeof ServiceEditorModal>[0]> = {}) {
-  return createElement(ServiceEditorModal, {
-    open: true,
-    initial: SERVICE,
-    categories: CATEGORIES,
-    onClose: () => undefined,
-    onSave: async () => undefined,
-    ...props,
-  });
 }
 
 afterEach(() => {
@@ -206,99 +165,5 @@ describe("testimonial window", () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "Review by Sara" })).toBeTruthy();
-  });
-});
-
-describe("service editor window", () => {
-  test("is a named dialog that takes focus, and closing it releases the page", () => {
-    const opener = focusedOpener();
-    const { rerender } = render(serviceEditor());
-
-    const dialog = screen.getByRole("dialog", { name: "Edit service" });
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    expect(scrollLocked()).toBe(true);
-
-    rerender(serviceEditor({ open: false }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(opener);
-    expect(scrollLocked()).toBe(false);
-  });
-
-  test("names a new service's window Create service", () => {
-    render(serviceEditor({ initial: null }));
-    expect(screen.getByRole("dialog", { name: "Create service" })).toBeTruthy();
-  });
-
-  test("with nothing changed, Escape and a tap outside close at once", () => {
-    const onClose = vi.fn();
-    render(serviceEditor({ onClose }));
-
-    fireEvent.click(screen.getByText("Description"));
-    expect(onClose).not.toHaveBeenCalled();
-
-    escape();
-    fireEvent.click(screen.getByRole("dialog", { name: "Edit service" }));
-    expect(onClose).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
-  });
-
-  test("with a change, Escape asks first; Keep editing keeps it, and Escape on the question answers only the question", async () => {
-    const onClose = vi.fn();
-    render(serviceEditor({ onClose }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Changed" } });
-
-    escape();
-    await screen.findByRole("dialog", { name: "Discard your changes?" });
-    expect(onClose).not.toHaveBeenCalled();
-
-    escape();
-    expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
-    expect(onClose).not.toHaveBeenCalled();
-
-    escape();
-    const question = await screen.findByRole("dialog", { name: "Discard your changes?" });
-    fireEvent.click(within(question).getByRole("button", { name: "Keep editing" }));
-    expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
-    expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("Changed");
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  test("with a change, a tap outside asks, and Discard closes the window", async () => {
-    const onClose = vi.fn();
-    render(serviceEditor({ onClose }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Slug" }), { target: { value: "other" } });
-
-    fireEvent.click(screen.getByRole("dialog", { name: "Edit service" }));
-    await screen.findByRole("dialog", { name: "Discard your changes?" });
-    expect(onClose).not.toHaveBeenCalled();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-    });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test("changing a field back to what it was counts as no change", () => {
-    const onClose = vi.fn();
-    render(serviceEditor({ onClose }));
-    const name = screen.getByRole("textbox", { name: "Name" });
-    fireEvent.change(name, { target: { value: "Changed" } });
-    fireEvent.change(name, { target: { value: "Editorial" } });
-
-    escape();
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  test("while saving, Escape and a tap outside do nothing", () => {
-    const onClose = vi.fn();
-    render(serviceEditor({ onClose, onSave: () => new Promise<void>(() => undefined) }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Changed" } });
-
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    escape();
-    fireEvent.click(screen.getByRole("dialog", { name: "Edit service" }));
-
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
   });
 });

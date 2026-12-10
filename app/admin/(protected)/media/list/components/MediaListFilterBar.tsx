@@ -35,7 +35,7 @@ export function MediaListFilterBar({
   itemCount,
   activeFilterLabel,
   disabled,
-  className = "mt-6 [--sticky-bleed:0.75rem] md:[--sticky-bleed:2.75rem]",
+  className = "mt-6 [--sticky-bleed:0.75rem] md:[--sticky-bleed:1.5rem]",
   onQueryChange,
   onQueryClear,
   onCategoryChange,

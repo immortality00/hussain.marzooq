@@ -37,7 +37,7 @@ function MintWindow({ progress }: { progress: MintProgress }) {
       label={`Minting “${progress.title}”`}
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
     >
-      <div className="w-full max-w-md rounded-[2rem] border bg-card p-5 shadow-lg sm:p-6">
+      <div className="w-full max-w-md hm-glass-float rounded-[2rem] p-5 sm:p-6">
         <div className="flex items-center gap-4">
           <div className="size-20 shrink-0 overflow-hidden rounded-2xl border bg-muted">
             {progress.file.type.startsWith("video/") ? (

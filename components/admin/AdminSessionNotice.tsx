@@ -14,7 +14,7 @@ export function AdminSessionNotice() {
     <AdminStickyPortal>
       <div
         role="alert"
-        className="flex items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-card px-4 py-3 text-sm shadow-[var(--shadow-soft)]"
+        className="flex items-center justify-between gap-3 hm-glass-float rounded-2xl border border-destructive/30 px-4 py-3 text-sm shadow-[var(--shadow-soft)]"
       >
         <span>Signed out.</span>
         <AdminButton size="sm" variant="solid" onClick={() => location.assign(adminSignInHref())}>

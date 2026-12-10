@@ -32,7 +32,7 @@ export default function InquiryExpandedCard({
 
   return (
     <div className="px-4 pb-4">
-      <div className="grid gap-4 rounded-2xl border bg-background p-4">
+      <div className="grid gap-4 hm-glass-card rounded-2xl border p-4">
         <div className="grid gap-3 md:grid-cols-2">
           <div className="text-sm">
             <div className="text-xs text-muted-foreground">Category</div>

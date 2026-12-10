@@ -6,13 +6,14 @@ import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
 import { BulkActionBar } from "@/components/admin/bulk/BulkActionBar";
 
 import SortableServiceItem from "./components/SortableServiceItem";
-import ServiceEditorModal from "./components/ServiceEditorModal";
+import ServiceForm from "./components/ServiceForm";
 import ServiceSimpleSection from "./components/ServiceSimpleSection";
 import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
 import ServicesToolbar from "./components/ServicesToolbar";
 import { useServicesAdmin } from "@/hooks/useServicesAdmin";
 import { RecordChangedDialog } from "@/components/admin/record-changed/RecordChangedDialog";
 import { ConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { useLayoutEffect, useRef } from "react";
 
 export default function AdminServicesClient() {
   const {
@@ -43,6 +44,28 @@ export default function AdminServicesClient() {
     confirmDialog,
   } = useServicesAdmin();
 
+  const formOpen = creating || editing !== null;
+  const listScroll = useRef(0);
+  const shownForm = useRef(formOpen);
+
+  // The form opens at the top of the page; leaving it puts the list back where it was.
+  useLayoutEffect(() => {
+    if (shownForm.current === formOpen) return;
+    shownForm.current = formOpen;
+    window.scrollTo(0, formOpen ? 0 : listScroll.current);
+  }, [formOpen]);
+
+  function openForm(open: () => void) {
+    if (busy) return;
+    if (!formOpen) listScroll.current = window.scrollY;
+    open();
+  }
+
+  function closeForm() {
+    setCreating(false);
+    setEditing(null);
+  }
+
   const activeSel = useBulkSelection(active.map((s) => s.id));
   const inactiveSel = useBulkSelection(inactive.map((s) => s.id));
   const archivedSel = useBulkSelection(archived.map((s) => s.id));
@@ -52,16 +75,31 @@ export default function AdminServicesClient() {
     if (await fn()) clear();
   }
 
+  if (formOpen) {
+    return (
+      <main>
+        <AdminActionFeedback feedback={banner} />
+        <ServiceForm
+          key={editing ? `${editing.id}:${editing.updatedAt}` : "new"}
+          initial={editing}
+          categories={categories}
+          busy={busy}
+          onClose={closeForm}
+          onSave={(patch) => (editing ? handleEditSave(patch) : handleCreateSave(patch))}
+        />
+        <RecordChangedDialog dialog={changedDialog} />
+      </main>
+    );
+  }
+
   return (
-    <main className="mx-auto max-w-6xl px-0 py-3 md:px-6 md:py-10">
+    <main>
       <AdminActionFeedback feedback={banner} />
 
       <ServicesToolbar
         busy={busy}
         onSyncInquiryCounts={handleSyncInquiryCounts}
-        onCreate={() => {
-          if (!busy) setCreating(true);
-        }}
+        onCreate={() => openForm(() => setCreating(true))}
         onSaveOrder={handleSaveOrder}
       />
 
@@ -87,9 +125,7 @@ export default function AdminServicesClient() {
             index={i}
             selected={activeSel.isSelected(s.id)}
             onToggleSelect={() => activeSel.toggle(s.id)}
-            onEdit={(x) => {
-              if (!busy) setEditing(x);
-            }}
+            onEdit={(x) => openForm(() => setEditing(x))}
             onToggleActive={(x) => void handleToggleActive(x)}
             onArchive={(x) => void handleArchive(x)}
           />
@@ -111,9 +147,7 @@ export default function AdminServicesClient() {
         busy={busy}
         primaryActionLabel="Activate"
         onPrimaryAction={handleToggleActive}
-        onEdit={(service) => {
-          if (!busy) setEditing(service);
-        }}
+        onEdit={(service) => openForm(() => setEditing(service))}
         onSecondaryAction={handleArchive}
         secondaryActionLabel="Archive"
         secondaryDanger={true}
@@ -137,14 +171,11 @@ export default function AdminServicesClient() {
 
       <ServiceSimpleSection
         title="Archived"
-        description="Archived services are hidden from public pages. Restore them, or delete forever if there are no inquiries."
         services={archived}
         busy={busy}
         primaryActionLabel="Restore"
         onPrimaryAction={handleRestore}
-        onEdit={(service) => {
-          if (!busy) setEditing(service);
-        }}
+        onEdit={(service) => openForm(() => setEditing(service))}
         onSecondaryAction={handleDeleteForever}
         secondaryActionLabel="Delete forever"
         secondaryDanger={true}
@@ -165,26 +196,6 @@ export default function AdminServicesClient() {
           { label: "Restore", onRun: () => runAndClear(() => bulkRestore(archivedSel.selectedIds), archivedSel.clear) },
           { label: "Delete forever", tone: "danger", onRun: () => runAndClear(() => bulkDeleteForever(archivedSel.selectedIds), archivedSel.clear) },
         ]}
-      />
-
-      <ServiceEditorModal
-        open={creating}
-        initial={null}
-        categories={categories}
-        onClose={() => {
-          if (!busy) setCreating(false);
-        }}
-        onSave={handleCreateSave}
-      />
-
-      <ServiceEditorModal
-        open={!!editing}
-        initial={editing}
-        categories={categories}
-        onClose={() => {
-          if (!busy) setEditing(null);
-        }}
-        onSave={handleEditSave}
       />
 
       <RecordChangedDialog dialog={changedDialog} />

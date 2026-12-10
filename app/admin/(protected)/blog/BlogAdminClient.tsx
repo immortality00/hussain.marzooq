@@ -71,7 +71,6 @@ export default function BlogAdminClient() {
     <div className="space-y-5">
       <AdminPageHeader
         title="Blog"
-        description={countOf(items.length, "post")}
         actions={
           <AdminButton href="/admin/blog/new" variant="solid">
             New post

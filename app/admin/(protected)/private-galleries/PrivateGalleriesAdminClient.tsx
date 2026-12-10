@@ -18,7 +18,7 @@ export default function PrivateGalleriesAdminClient() {
   const selection = useBulkSelection(admin.items.map((g) => g.id));
 
   return (
-    <main className="mx-auto max-w-6xl px-0 py-3 md:px-6 md:py-10">
+    <main>
       <AdminPageHeader
         title="Galleries"
         actions={

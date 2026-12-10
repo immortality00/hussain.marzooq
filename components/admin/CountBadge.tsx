@@ -11,6 +11,7 @@ const TONE: Record<AlertSeverity, string> = {
 const SHAPE = {
   item: "inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none",
   tab: "absolute left-1/2 top-2 ml-2 inline-flex min-w-4 items-center justify-center rounded-full px-1 font-mono text-[10px] font-semibold leading-none",
+  rail: "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[11px] font-semibold leading-none shadow-[0_0_0_2px_rgb(0_0_0/0.28)]",
 };
 
 export type CountBadgeVariant = keyof typeof SHAPE;

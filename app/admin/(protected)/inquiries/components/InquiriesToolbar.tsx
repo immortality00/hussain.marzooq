@@ -22,9 +22,16 @@ export default function InquiriesToolbar({
 }) {
   return (
     <>
-      <AdminPageHeader title="Inquiries" description="Active on top, archived below." />
+      <AdminPageHeader
+        title="Inquiries"
+        actions={
+          <button className={adminButtonClasses("default", "md")} onClick={() => void onRefresh()}>
+            Refresh
+          </button>
+        }
+      />
 
-      <StickyToolbar surface="admin" className="mt-6 [--sticky-bleed:0.75rem] md:[--sticky-bleed:2.75rem]">
+      <StickyToolbar surface="admin" className="mt-4 [--sticky-bleed:0.75rem] md:[--sticky-bleed:1.5rem]">
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={statusFilter}
@@ -39,10 +46,6 @@ export default function InquiriesToolbar({
             ))}
             <option value={SPAM_FILTER}>Suspected spam ({spamCount})</option>
           </select>
-
-          <button className={adminButtonClasses("default", "md")} onClick={() => void onRefresh()}>
-            Refresh
-          </button>
         </div>
       </StickyToolbar>
     </>

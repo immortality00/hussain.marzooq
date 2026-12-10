@@ -56,7 +56,7 @@ export function AlertDetails({ alert, answers, onClose }: { alert: AlertItem; an
 
   return (
     <div className="px-4 pb-4 sm:pl-[4.75rem]">
-      <div className="grid gap-4 rounded-2xl border bg-background p-4 text-sm">
+      <div className="grid gap-4 hm-glass-card rounded-2xl border p-4 text-sm">
         <div className="space-y-1.5">
           {alert.lines.map((line, index) => (
             <p key={index} className="wrap-anywhere">

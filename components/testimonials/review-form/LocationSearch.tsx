@@ -129,7 +129,7 @@ export function LocationSearch({
           onFocus={() => {
             if (items.length > 0) setIsOpen(true);
           }}
-          className="w-full rounded-xl border border-border/70 bg-background px-3 py-2.5 pr-24 text-sm outline-none focus:ring-2 focus:ring-ring"
+          className="hm-admin-field w-full rounded-xl border border-border/70 bg-background px-3 py-2.5 pr-24 text-sm outline-none focus:ring-2 focus:ring-ring"
           placeholder="Type city or country..."
           autoComplete="off"
         />
@@ -143,7 +143,7 @@ export function LocationSearch({
             <button
               type="button"
               onClick={clearLocation}
-              className="rounded-xl border border-border/70 bg-background px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="hm-admin-field rounded-xl border border-border/70 bg-background px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               Clear
             </button>
@@ -151,7 +151,7 @@ export function LocationSearch({
         </div>
 
         {isOpen ? (
-          <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-30 max-h-64 overflow-y-auto rounded-xl border border-border/70 bg-background p-1 shadow-xl">
+          <div className="hm-admin-menu absolute left-0 right-0 top-[calc(100%+0.35rem)] z-30 max-h-64 overflow-y-auto rounded-xl border border-border/70 bg-background p-1 shadow-xl">
             {items.map((item) => (
               <button
                 key={`${item.source}-${item.id}`}

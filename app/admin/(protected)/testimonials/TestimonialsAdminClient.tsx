@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { useReadAlertsAt } from "@/hooks/useReadAlertsAt";
 import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
@@ -49,25 +50,21 @@ export default function TestimonialsAdminClient() {
   useReadAlertsAt("/admin/testimonials", active?.id);
 
   return (
-    <main className="mx-auto max-w-7xl px-0 pb-10 pt-3 md:px-6 md:pt-4">
-      <div className="grid gap-6 lg:grid-cols-[1fr_420px] lg:items-start">
-        <div>
-          <h1 className="text-4xl font-semibold tracking-[-0.06em]">Testimonials</h1>
-        </div>
+    <main>
+      <AdminPageHeader title="Testimonials" />
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
-          {([
-            { label: "Pending", value: stats.pending },
-            { label: "Approved", value: stats.approved },
-            { label: "Locations", value: stats.locations },
-            { label: "With photos", value: stats.withPhotos },
-          ] as const).map(({ label, value }) => (
-            <div key={label} className="rounded-[1.4rem] border border-border/60 p-4">
-              <div className="text-2xl font-semibold tracking-[-0.05em]">{value}</div>
-              <div className="mt-1 text-xs uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
-            </div>
-          ))}
-        </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 md:mt-0">
+        {([
+          { label: "Pending", value: stats.pending },
+          { label: "Approved", value: stats.approved },
+          { label: "Locations", value: stats.locations },
+          { label: "With photos", value: stats.withPhotos },
+        ] as const).map(({ label, value }) => (
+          <div key={label} className="rounded-[1.4rem] border border-border/60 bg-(--glass-card) p-4">
+            <div className="text-2xl font-semibold tracking-[-0.05em]">{value}</div>
+            <div className="mt-1 text-xs uppercase tracking-[0.16em] text-muted-foreground">{label}</div>
+          </div>
+        ))}
       </div>
 
       <AdminActionFeedback feedback={banner} />

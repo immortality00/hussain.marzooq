@@ -12,14 +12,16 @@ import {
 export const LAUNCH_SCREEN_PATH = "/launch-screen";
 export const SIGNATURE_MASK_PATH = "/brand/signature-mask.webp";
 
-const THEMES = {
-  dark: { bg: "oklch(0.14 0.008 286)", fg: "oklch(0.97 0.004 286)", muted: "oklch(0.74 0.01 286)" },
-  light: { bg: "oklch(0.985 0.004 286)", fg: "oklch(0.19 0.01 286)", muted: "oklch(0.48 0.012 286)" },
+/** The admin's own colours (app/styles/admin-glass.css: the page colour, the text, the muted text), so a cold open
+ * goes from this screen to the admin with no change of colour. test/admin-glass-scope.test.ts keeps them in step. */
+export const LAUNCH_THEMES = {
+  dark: { bg: "#1f1916", fg: "#f6f2ef", muted: "rgb(246 242 239 / 0.62)" },
+  light: { bg: "#efe9e4", fg: "#1d1815", muted: "rgb(29 24 21 / 0.6)" },
 };
 
 const STYLES = `
-:root{color-scheme:dark;--bg:${THEMES.dark.bg};--fg:${THEMES.dark.fg};--muted:${THEMES.dark.muted}}
-:root.light{color-scheme:light;--bg:${THEMES.light.bg};--fg:${THEMES.light.fg};--muted:${THEMES.light.muted}}
+:root{color-scheme:dark;--bg:${LAUNCH_THEMES.dark.bg};--fg:${LAUNCH_THEMES.dark.fg};--muted:${LAUNCH_THEMES.dark.muted}}
+:root.light{color-scheme:light;--bg:${LAUNCH_THEMES.light.bg};--fg:${LAUNCH_THEMES.light.fg};--muted:${LAUNCH_THEMES.light.muted}}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg)}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.25rem;padding:0 1.5rem;text-align:center;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 .mark{display:block;height:3rem;aspect-ratio:540/265;background:currentColor;-webkit-mask:url(${SIGNATURE_MASK_PATH}) center/contain no-repeat;mask:url(${SIGNATURE_MASK_PATH}) center/contain no-repeat}

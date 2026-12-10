@@ -33,7 +33,7 @@ export function AdminCard({
     <section
       {...(focusId ? { [FOCUS_ATTRIBUTE]: focusId } : {})}
       {...targetedProps(targeted)}
-      className={cn("overflow-hidden rounded-2xl border", className)}
+      className={cn("hm-glass-card overflow-hidden rounded-2xl border", className)}
     >
       <div className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-1.5", children ? "border-b" : null)}>
         <div className="flex items-center gap-2">

@@ -71,7 +71,7 @@ export default function MediaListClient() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-0 py-3 md:px-6 md:py-10">
+    <main>
       <AdminPageHeader
         title="Media"
         actions={

@@ -35,7 +35,7 @@ export function NftCollectionScreen() {
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-0 py-3 md:px-6 md:py-10">
+    <main>
       <AdminPageHeader title="Collections and contracts" />
       <AdminActionFeedback feedback={feedback} />
       <div className="mt-4">

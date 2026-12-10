@@ -47,47 +47,42 @@ test.describe("admin catalog screens", () => {
     expect(await hasInputValue(page, "Weddings")).toBe(true);
   });
 
-  test("services: edit a service, and a fresh load agrees", async ({ page }) => {
+  test("services: edit a service in the page, and a fresh load agrees", async ({ page }) => {
     await signIn(page);
     await openScreen(page, "Services");
     await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+    await expect(page.getByText("Edit service")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${E2E.serviceName} Updated`);
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Update", exact: true }).click();
     await expect(page.getByText("Service updated.")).toBeVisible();
+    await expect(page.getByText("Edit service")).toHaveCount(0);
     await freshLoad(page);
     await expect(page.getByText(`${E2E.serviceName} Updated`).first()).toBeVisible();
   });
 
-  test("services on a phone: the editor covers the bottom nav, and Escape asks before throwing away a change", async ({ page }) => {
+  test("services on a phone: leaving the form with a change asks first", async ({ page }) => {
     await signIn(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/admin/services");
     await page.getByRole("button", { name: "Edit", exact: true }).first().click();
-    const editor = page.getByRole("dialog", { name: "Edit service" });
-    await expect(editor).toBeVisible();
+    const name = page.getByRole("textbox", { name: "Name", exact: true });
+    await expect(name).toBeVisible();
 
-    const navReachable = await page.evaluate(() => {
-      const nav = document.querySelector("nav.fixed.bottom-0");
-      if (!nav) return null;
-      const { top } = nav.getBoundingClientRect();
-      return [40, 110, 187, 262, 335].some((x) => document.elementFromPoint(x, top + 30)?.closest("nav"));
-    });
-    expect(navReachable).toBe(false);
-
-    await page.keyboard.press("Escape");
-    await expect(editor).toBeHidden();
+    await page.getByRole("button", { name: "Back to list" }).click();
+    await expect(name).toBeHidden();
 
     await page.getByRole("button", { name: "Edit", exact: true }).first().click();
-    const name = editor.getByRole("textbox", { name: "Name", exact: true });
     await name.fill("Not saved");
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Back to list" }).click();
     const question = page.getByRole("dialog", { name: "Discard your changes?" });
     await question.getByRole("button", { name: "Keep editing" }).click();
     await expect(question).toBeHidden();
     await expect(name).toHaveValue("Not saved");
 
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await question.getByRole("button", { name: "Discard", exact: true }).click();
-    await expect(editor).toBeHidden();
+    await expect(name).toBeHidden();
+    await expect(page.getByRole("button", { name: "Edit", exact: true }).first()).toBeVisible();
   });
 });

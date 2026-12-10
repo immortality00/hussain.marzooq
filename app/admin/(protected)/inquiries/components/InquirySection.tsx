@@ -50,7 +50,7 @@ export default function InquirySection({
   }
 
   return (
-    <div className="mt-6 overflow-hidden rounded-2xl border bg-background/70">
+    <div className="mt-6 overflow-hidden rounded-2xl border bg-(--glass-card)">
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div className="text-sm font-medium">{title}</div>
         <div className="text-xs text-muted-foreground">{countOf(list.length, "item")}</div>

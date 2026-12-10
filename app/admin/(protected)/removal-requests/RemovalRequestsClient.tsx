@@ -93,10 +93,9 @@ export default function RemovalRequestsClient() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl px-0 py-3 md:px-6 md:py-10">
+    <main>
       <AdminPageHeader
         title="Removal Requests"
-        description="People who asked to have their profile taken off the public site. Approving hides their linked media and locks the profile behind a password you set."
       />
 
       <AdminActionFeedback feedback={feedback} />

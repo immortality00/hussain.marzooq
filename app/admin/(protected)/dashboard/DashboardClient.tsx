@@ -116,7 +116,7 @@ export default function DashboardClient() {
           }))}
           visibility={visibility}
         />
-        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="grid gap-4 lg:grid-cols-2">
           <PushNotificationsCard publicKey={snapshot.push.publicKey} devices={snapshot.push.devices} />
           <SecurityCard />
         </div>

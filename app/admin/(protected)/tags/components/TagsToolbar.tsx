@@ -13,7 +13,6 @@ export default function TagsToolbar({
   return (
     <AdminPageHeader
       title="Tags"
-      description="Media tags power the discipline subpages. Drag to reorder. Deactivating a tag hides its subpage and chips but keeps it on existing media."
       actions={
         <button
           type="button"

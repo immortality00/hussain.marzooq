@@ -5,7 +5,6 @@ import { ExternalLink } from "lucide-react";
 import type { AnalyticsRow } from "@/lib/server/analytics";
 import { LoadingScreen } from "@/components/shared/LoadingScreen";
 import { getAdminAnalytics, loadAdminAnalytics, subscribeAdminData } from "@/lib/client/admin-store";
-import { ANALYTICS_DAYS as DAYS } from "@/lib/admin-data";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminButton } from "@/components/admin/AdminButton";
 import { AdminStatus } from "@/components/admin/AdminScreen";
@@ -27,7 +26,6 @@ export default function AnalyticsClient() {
       <div className="space-y-10">
         <AdminPageHeader
           title="Analytics"
-          description={`Cookieless traffic from GoatCounter — last ${DAYS} days.`}
           actions={
             stats.siteUrl ? (
               <AdminButton
@@ -45,7 +43,7 @@ export default function AnalyticsClient() {
         />
 
         {!stats.configured ? (
-          <div className="rounded-2xl border bg-card p-8 text-sm text-muted-foreground">
+          <div className="hm-glass-card rounded-2xl border p-8 text-sm text-muted-foreground">
             <p className="text-foreground">Analytics is not configured yet.</p>
             <p className="mt-2 max-w-prose">
               Create a free site at goatcounter.com, then set{" "}
@@ -57,7 +55,7 @@ export default function AnalyticsClient() {
           </div>
         ) : (
           <>
-            <section className="rounded-2xl border bg-card p-5">
+            <section className="hm-glass-card rounded-2xl border p-5">
               <div className="font-mono text-4xl font-semibold tabular-nums tracking-tight">
                 {stats.total.toLocaleString()}
               </div>

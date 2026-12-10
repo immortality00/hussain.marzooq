@@ -16,6 +16,8 @@ export type AttentionItem = { icon: LucideIcon; label: string; count: number; hr
  * and "All clear." in the title row when every one is 0. */
 export function NeedsAttention({ columns }: { columns: AttentionItem[][] }) {
   const clear = columns.every((column) => column.every((item) => item.count === 0));
+  const waiting = columns.flat().filter((item) => item.count > 0);
+  const quiet = columns.flat().filter((item) => item.count === 0);
   return (
     <AdminCard
       title="Needs attention"
@@ -28,7 +30,22 @@ export function NeedsAttention({ columns }: { columns: AttentionItem[][] }) {
         ) : null
       }
     >
-      <div className="grid p-1.5 sm:grid-cols-2">
+      {/* A phone: a tile for each kind with something waiting, three across; the kinds at 0 as small grey chips. */}
+      <div className="space-y-2 p-1.5 sm:hidden">
+        {waiting.length ? (
+          <div className="grid grid-cols-3 gap-1.5">
+            {waiting.map((item) => (
+              <AttentionTile key={item.label} {...item} />
+            ))}
+          </div>
+        ) : null}
+        <div className="flex flex-wrap gap-1.5 px-1 pb-1">
+          {quiet.map((item) => (
+            <AttentionChip key={item.label} {...item} />
+          ))}
+        </div>
+      </div>
+      <div className="hidden p-1.5 sm:grid sm:grid-cols-2">
         {columns.map((column, index) => (
           <div key={index}>
             {column.map((item) => (
@@ -38,6 +55,35 @@ export function NeedsAttention({ columns }: { columns: AttentionItem[][] }) {
         ))}
       </div>
     </AdminCard>
+  );
+}
+
+function AttentionTile({ icon: Icon, label, count, href, tone: severity = "warning" }: AttentionItem) {
+  const tone = count ? SEVERITY_TEXT[severity] : "text-muted-foreground";
+  return (
+    <AdminLink
+      href={href}
+      className="hm-press hm-press-quick flex min-h-20 flex-col justify-between gap-2 rounded-xl bg-accent p-2.5 text-xs"
+    >
+      <span className="flex items-center justify-between gap-1">
+        <Icon className={cn("size-4 shrink-0", tone)} aria-hidden="true" />
+        <RollingNumber value={count} className={cn("font-mono text-lg font-semibold leading-none", tone)} />
+      </span>
+      <span className="leading-snug wrap-anywhere">{label}</span>
+    </AdminLink>
+  );
+}
+
+function AttentionChip({ icon: Icon, label, count, href }: AttentionItem) {
+  return (
+    <AdminLink
+      href={href}
+      className="hm-press hm-press-quick inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs text-muted-foreground"
+    >
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
+      <span className="font-mono">{count}</span>
+    </AdminLink>
   );
 }
 

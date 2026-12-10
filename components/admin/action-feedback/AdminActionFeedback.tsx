@@ -60,7 +60,7 @@ export function AdminActionFeedback({
 
   return (
     <AdminStickyPortal>
-      <div className={`rounded-2xl bg-card shadow-lg ${className}`}>
+      <div className={`hm-glass-float rounded-2xl ${className}`}>
         <div
           className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm backdrop-blur ${feedbackClasses[feedback.type]}`}
           role={feedback.type === "err" ? "alert" : "status"}
