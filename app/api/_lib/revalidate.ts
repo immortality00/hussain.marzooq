@@ -29,3 +29,10 @@ export function revalidateMediaSurfaces() {
 export function revalidateSitePages() {
   revalidatePath("/", "layout");
 }
+
+// The homepage, and every exhibition city's page, which is the homepage with that
+// city's window open: a change to what the homepage shows reaches both at once.
+export function revalidateHomePages() {
+  revalidatePath("/");
+  revalidatePublicPattern("/exhibition/[location]");
+}

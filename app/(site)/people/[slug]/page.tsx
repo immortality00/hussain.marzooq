@@ -19,7 +19,10 @@ import { breadcrumbNode } from "@/lib/seo/structured-data";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { EMPTY_PROFILE_ROBOTS, hasPublicWork } from "@/lib/person-indexing";
 
-export const revalidate = 300;
+// Rendered on every visit, never cached: a password-protected profile reads its
+// unlock cookie (getPersonPageBySlug), and a cached copy would either fail or show
+// one visitor's unlocked page to everyone (ISR1).
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

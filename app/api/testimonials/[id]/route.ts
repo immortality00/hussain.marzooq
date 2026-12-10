@@ -1,5 +1,6 @@
 import { v2 as cloudinary } from "cloudinary";
 import { revalidatePath } from "next/cache";
+import { revalidateHomePages } from "@/app/api/_lib/revalidate";
 import { getDb } from "@/lib/server/db";
 import { toAdminTestimonialItem } from "@/lib/server/testimonial-serializers";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
@@ -237,7 +238,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (isApproved !== null || notSpam) await readRowAlerts(req, db, "/admin/testimonials", String(oid));
 
   revalidatePath("/testimonials");
-  revalidatePath("/");
+  revalidateHomePages();
 
   return noStoreJson({ ok: true });
 }
@@ -272,7 +273,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   await readRowAlerts(req, db, "/admin/testimonials", String(oid));
 
   revalidatePath("/testimonials");
-  revalidatePath("/");
+  revalidateHomePages();
 
   return noStoreJson({ ok: true });
 }

@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { revalidatePublicTree, revalidateHomePages } from "@/app/api/_lib/revalidate";
 import { getDb } from "@/lib/server/db";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
 import {
@@ -92,7 +92,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   revalidatePublicTree("/services");
   revalidatePath("/contact");
-  revalidatePath("/");
+  revalidateHomePages();
 
   return noStoreJson({ ok: true });
 }

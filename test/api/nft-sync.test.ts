@@ -190,12 +190,12 @@ describe("the public page works the status out when it renders", () => {
 describe("POST /api/admin/nft/tokens/sync", () => {
   const post = (body: unknown) => sync(new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) }));
 
-  test("refreshes the NFT page only when something shown changed", async () => {
+  test("refreshes the NFT page and every artwork page under it, only when something shown changed", async () => {
     const first = await (await post({ salesPaused: false })).json();
     expect(first).toEqual({ ok: true, checked: 2, changed: 2 });
-    expect(revalidated).toEqual(["/nft"]);
+    expect(revalidated).toEqual(["/(site)/nft"]);
     expect(await (await post({})).json()).toEqual({ ok: true, checked: 2, changed: 0 });
-    expect(revalidated).toEqual(["/nft"]);
+    expect(revalidated).toEqual(["/(site)/nft"]);
   });
 });
 

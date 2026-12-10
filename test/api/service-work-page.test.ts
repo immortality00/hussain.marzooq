@@ -7,7 +7,11 @@ vi.mock("@/lib/server/db", async () => {
   const { memoryDb } = await import("@/test/support/memory-db");
   return { getDb: async () => memoryDb };
 });
-vi.mock("@/app/api/_lib/revalidate", () => ({ revalidatePublicTree: vi.fn(), revalidateMediaSurfaces: vi.fn() }));
+vi.mock("@/app/api/_lib/revalidate", () => ({
+  revalidatePublicTree: vi.fn(),
+  revalidateMediaSurfaces: vi.fn(),
+  revalidateHomePages: vi.fn(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/server/cloudinary-assets", () => ({
   isAllowedCloudinaryUrl: () => true,

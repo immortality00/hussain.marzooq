@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { revalidatePublicPattern } from "@/app/api/_lib/revalidate";
+import { revalidateHomePages, revalidatePublicPattern } from "@/app/api/_lib/revalidate";
 import { isAdminAuthedServer } from "@/lib/auth/admin";
 import { getDb } from "@/lib/server/db";
 import { ALL_SEO_SLUGS } from "@/lib/server/page-seo";
@@ -63,6 +63,8 @@ export async function PATCH(
   const path = SLUG_TO_PATH[slug];
   if (path?.includes("[")) {
     revalidatePublicPattern(path);
+  } else if (path === "/") {
+    revalidateHomePages();
   } else if (path) {
     revalidatePath(path);
   }

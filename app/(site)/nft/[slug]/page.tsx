@@ -10,6 +10,13 @@ import { workJsonLd, workMetadata } from "@/lib/seo/work-pages";
 
 export const revalidate = 300;
 
+// No page is built ahead of time: each is made on its first visit and cached for
+// 5 minutes. Without this export Next renders the route on every request and
+// ignores `revalidate` (ISR1).
+export async function generateStaticParams() {
+  return [];
+}
+
 type Params = { params: Promise<{ slug: string }> };
 
 // An artwork's own page (DL1): the NFT page with that artwork open.

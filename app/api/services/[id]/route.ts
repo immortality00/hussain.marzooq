@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { revalidatePath } from "next/cache";
-import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { revalidatePublicTree, revalidateHomePages } from "@/app/api/_lib/revalidate";
 import { ensureOthersCategory } from "@/lib/db/ensureSystemCategories";
 import { getDb } from "@/lib/server/db";
 import {
@@ -211,7 +211,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   revalidatePublicTree("/services");
   revalidatePath("/contact");
-  revalidatePath("/");
+  revalidateHomePages();
 
   return noStoreJson({ ok: true, item: await savedAdminService(db, oid) });
 }
@@ -237,7 +237,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
     revalidatePublicTree("/services");
     revalidatePath("/contact");
-    revalidatePath("/");
+    revalidateHomePages();
 
     return noStoreJson({ ok: true, mode: "archived" });
   }
@@ -263,7 +263,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
 
   revalidatePublicTree("/services");
   revalidatePath("/contact");
-  revalidatePath("/");
+  revalidateHomePages();
 
   return noStoreJson({ ok: true, mode: "deleted" });
 }

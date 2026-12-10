@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
 import { revalidatePath } from "next/cache";
-import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { revalidatePublicTree, revalidateHomePages } from "@/app/api/_lib/revalidate";
 import { ensureOthersCategory } from "@/lib/db/ensureSystemCategories";
 import { adminServiceOf } from "@/lib/server/admin-catalog";
 import { requireAdminOr401 } from "@/lib/auth/admin";
@@ -117,7 +117,7 @@ export async function POST(req: Request) {
 
   revalidatePublicTree("/services");
   revalidatePath("/contact");
-  revalidatePath("/");
+  revalidateHomePages();
 
   return noStoreJson({ ok: true, id: r.insertedId.toString(), item: adminServiceOf({ ...doc, _id: r.insertedId }, 0) });
 }

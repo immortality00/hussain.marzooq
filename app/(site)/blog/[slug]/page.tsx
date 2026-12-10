@@ -22,6 +22,13 @@ import { JsonLd } from "@/components/seo/JsonLd";
 
 export const revalidate = 300;
 
+// No page is built ahead of time: each is made on its first visit and cached for
+// 5 minutes. Without this export Next renders the route on every request and
+// ignores `revalidate` (ISR1).
+export async function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({
   params,
 }: {
