@@ -43,20 +43,20 @@
   --secondary: rgb(0 0 0 / 0.05);
   --secondary-foreground: #1d1815;
   --muted: rgb(0 0 0 / 0.045);
-  --muted-foreground: rgb(29 24 21 / 0.6);
+  --muted-foreground: rgb(29 24 21 / 0.8);
   --accent: rgb(0 0 0 / 0.06);
   --accent-foreground: #1d1815;
   --border: rgb(0 0 0 / 0.09);
   --input: rgb(0 0 0 / 0.12);
-  --glass-window: rgb(255 251 248 / 0.62);
-  --glass-rail: rgb(255 251 248 / 0.7);
-  --glass-card: rgb(255 255 255 / 0.42);
-  --glass-pill: rgb(255 255 255 / 0.55);
-  --glass-float: rgb(255 251 248 / 0.84);
-  --glass-edge: rgb(255 255 255 / 0.65);
-  --glass-highlight: rgb(255 255 255 / 0.55);
+  --glass-window: rgb(255 251 248 / 0.4);
+  --glass-rail: rgb(255 251 248 / 0.46);
+  --glass-card: rgb(255 255 255 / 0.08);
+  --glass-pill: rgb(255 255 255 / 0.25);
+  --glass-float: rgb(255 251 248 / 0.62);
+  --glass-edge: rgb(255 255 255 / 0.45);
+  --glass-highlight: rgb(255 255 255 / 0.45);
   --glass-shadow: 0 30px 80px rgb(40 20 10 / 0.16), 0 6px 18px rgb(40 20 10 / 0.08);
-  --backdrop-tint: rgb(250 245 241 / 0.42);
+  --backdrop-tint: rgb(250 245 241 / 0.28);
 }
 
 .hm-admin-backdrop {

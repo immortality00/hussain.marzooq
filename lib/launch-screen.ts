@@ -16,7 +16,7 @@ export const SIGNATURE_MASK_PATH = "/brand/signature-mask.webp";
  * goes from this screen to the admin with no change of colour. test/admin-glass-scope.test.ts keeps them in step. */
 export const LAUNCH_THEMES = {
   dark: { bg: "#1f1916", fg: "#f6f2ef", muted: "rgb(246 242 239 / 0.62)" },
-  light: { bg: "#efe9e4", fg: "#1d1815", muted: "rgb(29 24 21 / 0.6)" },
+  light: { bg: "#efe9e4", fg: "#1d1815", muted: "rgb(29 24 21 / 0.8)" },
 };
 
 const STYLES = `
