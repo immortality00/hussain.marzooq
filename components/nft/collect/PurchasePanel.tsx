@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import { Button } from "@/components/shared/Button";
-import { ChainProgress, type ProgressStep } from "@/components/shared/chain-progress/ChainProgress";
 import { useNow } from "@/hooks/useNow";
 import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
-import type { LinePool } from "@/lib/nft/progress-lines";
 import { lineTotalMutez, statusRefusal } from "@/lib/nft/purchase";
 import { shortWallet } from "@/lib/nft/tezos-contracts";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
@@ -15,35 +13,11 @@ import { PurchaseStatus } from "./PurchaseStatus";
 import { QuantityStepper } from "./QuantityStepper";
 import { TezPrice } from "./TezPrice";
 import { itemTerms } from "./terms";
-import type { BuyStep, PurchasePhase } from "./usePurchase";
+import { BuyProgress } from "./BuyProgress";
+import { InCartNote } from "./cart/InCartNote";
+import { cartRoom } from "@/lib/nft/cart";
 
 const WIDE = "w-full justify-center disabled:opacity-60";
-
-const BUY_STEPS: ProgressStep[] = [
-  { key: "check", label: "the sale" },
-  { key: "wallet", label: "your wallet" },
-  { key: "chain", label: "the chain" },
-];
-const BUY_TEXT: Record<BuyStep, string> = {
-  check: "Checking the sale…",
-  wallet: "Waiting for your wallet…",
-  chain: "Waiting for the chain to confirm…",
-};
-const BUY_LINES: Record<BuyStep, LinePool> = { check: "check", wallet: "wallet", chain: "deliver" };
-
-/** A purchase while it runs: it stays until the chain answers, then the panel says how it went. */
-function BuyProgress({ phase }: { phase: Extract<PurchasePhase, { kind: "busy" }> }) {
-  return (
-    <ChainProgress
-      steps={BUY_STEPS}
-      current={phase.step}
-      text={BUY_TEXT[phase.step]}
-      pool={BUY_LINES[phase.step]}
-      seed={phase.seed}
-      blocks={phase.step === "chain" ? { level: null, head: phase.head, needed: 0 } : null}
-    />
-  );
-}
 
 /**
  * The NFT window's footer for an artwork minted and sold here: its price, copies and commercial rights as the
@@ -51,24 +25,44 @@ function BuyProgress({ phase }: { phase: Extract<PurchasePhase, { kind: "busy" }
  * itself), Buy — Collect for a free artwork — and Inquire. Buying is one wallet approval for the exact total;
  * the purchase belongs to the page (CollectProvider), so closing the window never loses it.
  */
-export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inquiryHref: string }) {
+export function PurchasePanel({
+  item,
+  inquiryHref,
+  onViewCart,
+}: {
+  item: PublicNftItem;
+  inquiryHref: string;
+  /** Opens the cart (the window closes first); the cart opens over the page otherwise. */
+  onViewCart?: () => void;
+}) {
   const now = useNow();
   const collect = useCollect();
   const [quantity, setQuantity] = useState(1);
-  const [withRights, setWithRights] = useState(false);
+  // The rights choice starts as the cart has it, so the window and the cart never disagree.
+  const [withRights, setWithRights] = useState(() => collect?.cart.lines.find((entry) => entry.id === item.id)?.commercial ?? false);
   const terms = now === null ? null : itemTerms(item, now);
   if (!terms || !collect) return null;
 
-  const { purchase, moves } = collect;
+  const { purchase, moves, cart } = collect;
   const phase = purchase.phaseOf(item.id);
-  if (phase.kind === "busy") return <BuyProgress phase={phase} />;
+  if (phase.kind === "busy") return <BuyProgress step={phase.step} seed={phase.seed} head={phase.head} />;
 
-  // Another artwork's purchase, or a send or burn, is still going: Buy waits for it.
-  const elsewhere = purchase.busyElsewhere(item.id) || moves.busy;
+  // Another artwork's purchase, the cart's, or a send or burn is still going: Buy waits for it.
+  const elsewhere = purchase.busyElsewhere(item.id) || moves.busy || cart.busy;
+  // In the cart, its rights choice is the cart's (one choice, shown in both places); more copies can still be added.
+  const cartLine = cart.lines.find((entry) => entry.id === item.id);
+  const single = item.token?.facts?.edition?.cap === 1;
+  const room = cartRoom(cartLine, terms.maxQuantity);
   const canBuy = terms.status === "available" && terms.priceMutez !== null && terms.maxQuantity > 0;
   const count = Math.min(Math.max(1, quantity), Math.max(1, terms.maxQuantity));
-  const rights = withRights && terms.commercialPriceMutez !== null;
+  const rights = (cartLine ? cartLine.commercial : withRights) && terms.commercialPriceMutez !== null;
+  const chooseRights = (checked: boolean) => {
+    setWithRights(checked);
+    if (cartLine) cart.change(item.id, { commercial: checked, quantity: 1 });
+  };
   const line = { tokenId: terms.tokenId, quantity: rights ? 1 : count, commercial: rights };
+  // The copies chosen go on top of what the cart holds, within what one purchase may take.
+  const addToCart = () => cart.add({ id: item.id, quantity: (cartLine?.quantity ?? 0) + Math.min(line.quantity, room), commercial: rights });
   const total = lineTotalMutez(line, terms);
   const free = terms.priceMutez !== null && terms.priceMutez <= FREE_MUTEZ;
   const holderRights = canBuy ? null : terms.rightsPriceMutez;
@@ -92,9 +86,9 @@ export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inqu
               <input
                 type="checkbox"
                 className="size-4 accent-foreground"
-                checked={withRights}
+                checked={rights}
                 disabled={elsewhere}
-                onChange={(event) => setWithRights(event.target.checked)}
+                onChange={(event) => chooseRights(event.target.checked)}
               />
               <span>
                 With commercial rights · +<TezPrice mutez={terms.commercialPriceMutez} />
@@ -126,7 +120,9 @@ export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inqu
       ) : null}
 
       {elsewhere ? (
-        <p className="text-sm text-muted-foreground">{moves.busy ? "A send or burn is going through." : "Another purchase is going through."}</p>
+        <p className="text-sm text-muted-foreground">
+          {moves.busy ? "A send or burn is going through." : cart.busy ? "The cart's purchase is going through." : "Another purchase is going through."}
+        </p>
       ) : null}
       <PurchaseStatus phase={phase} objktUrl={item.token?.objktUrl ?? null} />
 
@@ -150,7 +146,13 @@ export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inqu
               Buy the rights
             </Button>
           ) : null}
-          <Button href={inquiryHref} className={`${WIDE}${canBuy || holderRights !== null ? "" : " col-span-2"}`}>
+          {canBuy ? (
+            <Button className={WIDE} disabled={elsewhere || room === 0} onClick={addToCart}>
+              Add to cart
+            </Button>
+          ) : null}
+          {canBuy && cartLine ? <InCartNote line={cartLine} single={single} onView={onViewCart ?? cart.openWindow} className="col-span-2" /> : null}
+          <Button href={inquiryHref} className={`${WIDE}${holderRights !== null && !canBuy ? "" : " col-span-2"}`}>
             Inquire
           </Button>
         </div>

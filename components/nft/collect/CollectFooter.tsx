@@ -16,7 +16,7 @@ import { inFlight } from "./usePurchase";
  * own copies, Send and Burn (Hussain, NFT3f: "the goal is to avoid sending collectors to other places as much as
  * possible"). A send or burn under way belongs to the page, like a purchase: reopening the window shows it.
  */
-export function CollectFooter({ item, inquiryHref }: { item: PublicNftItem; inquiryHref: string }) {
+export function CollectFooter({ item, inquiryHref, onViewCart }: { item: PublicNftItem; inquiryHref: string; onViewCart?: () => void }) {
   const collect = useCollect();
   const { owned, single } = useOwnership(item);
   const [open, setOpen] = useState<MoveKind | null>(null);
@@ -26,8 +26,8 @@ export function CollectFooter({ item, inquiryHref }: { item: PublicNftItem; inqu
   const phase = moves.phaseOf(item.id);
   const holder = collector.address;
   const commercial = single && item.token?.commercialRights === "sold";
-  // Something else is going through (a purchase anywhere, or another artwork's send or burn): this one waits.
-  const waiting = Boolean(purchase.current && inFlight(purchase.current.phase)) || (moves.busy && phase.kind === "idle");
+  // Something else is going through (a purchase anywhere, the cart, or another artwork's send or burn): this one waits.
+  const waiting = Boolean(purchase.current && inFlight(purchase.current.phase)) || collect.cart.busy || (moves.busy && phase.kind === "idle");
 
   const close = () => {
     setOpen(null);
@@ -61,7 +61,7 @@ export function CollectFooter({ item, inquiryHref }: { item: PublicNftItem; inqu
 
   return (
     <div className="space-y-3">
-      <PurchasePanel item={item} inquiryHref={inquiryHref} />
+      <PurchasePanel item={item} inquiryHref={inquiryHref} onViewCart={onViewCart} />
       {holder && owned > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <span className="text-sm text-muted-foreground">{single ? "Your copy" : "Your copies"}</span>

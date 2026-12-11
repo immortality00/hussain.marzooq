@@ -59,6 +59,40 @@ export async function followOperation(
   return { state: "timeout" };
 }
 
+export type CartReply =
+  /** `missing`: the ids no longer sold here (hidden, retired). */
+  | { state: "read" | "confirmed"; items: PublicNftItem[]; missing: string[] }
+  | { state: "pending"; head?: number | null }
+  | { state: "failed" | "unrelated" };
+
+/** The cart's artworks fresh from the chain; with `hash`, whether that purchase of all of them is on the chain yet. */
+export function readCart(ids: string[], hash?: string): Promise<CartReply> {
+  return post<CartReply>("/api/nft/cart", hash ? { ids, hash } : { ids }, "The site couldn't read the cart's artworks. Try again.");
+}
+
+export type CartFollow =
+  | { state: "confirmed"; items: PublicNftItem[] }
+  | { state: "failed" }
+  | { state: "unrelated" }
+  | { state: "timeout" };
+
+/** The cart's purchase, followed as followOperation follows one artwork's: every 3 s for up to 3 minutes. */
+export async function followCart(
+  ids: string[],
+  hash: string,
+  { everyMs = 3_000, giveUpMs = 180_000, onPending }: { everyMs?: number; giveUpMs?: number; onPending?: (head: number | null) => void } = {}
+): Promise<CartFollow> {
+  const deadline = Date.now() + giveUpMs;
+  while (Date.now() < deadline) {
+    const reply = await readCart(ids, hash).catch(() => null);
+    if (reply?.state === "confirmed") return { state: "confirmed", items: reply.items };
+    if (reply?.state === "failed" || reply?.state === "unrelated") return { state: reply.state };
+    if (reply?.state === "pending") onPending?.(reply.head ?? null);
+    await pause(everyMs);
+  }
+  return { state: "timeout" };
+}
+
 async function post<T>(path: string, body: Record<string, unknown>, fallback: string): Promise<T> {
   let response: Response;
   try {

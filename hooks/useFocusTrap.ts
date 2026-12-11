@@ -70,6 +70,9 @@ export function useFocusTrap<T extends HTMLElement>(returnTo?: () => HTMLElement
 
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      // A window opened as this one closed (the cart, from an artwork's window) has the focus: it stays there.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && !container.contains(active) && active.closest('[aria-modal="true"]')) return;
       const target = focusTarget();
       if (!target?.focus) return;
       if (ringShown) target.focus({ preventScroll: true });

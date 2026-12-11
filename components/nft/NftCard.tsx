@@ -7,12 +7,16 @@ import {
   displayStatus,
   editionLabel,
   editionSubline,
+  isStamped,
   nftAction,
   statusLabel,
+  type NftAction,
 } from "./lib";
 import { NftPrice } from "./NftPrice";
 import { NftStatusBadge } from "./NftStatusBadge";
+import { EditionEndsInline, EditionEndsRow, useEditionEnded } from "./EditionEnds";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
+import { CardCartButtons } from "./collect/cart/CardCartButtons";
 import { expandOriginOf, rememberOrigin } from "@/lib/client/expand-origin";
 import { NFT_POPUP_IMAGE_SIZES, preloadPopupImage } from "@/lib/client/preload-popup-image";
 
@@ -33,10 +37,12 @@ export default function NftCard({
   onOpen: (item: PublicNftItem) => void;
   loadImageEagerly?: boolean;
 }) {
-  const shownStatus = displayStatus(item);
+  // An open edition whose end passes while the page is open turns Ended at that second, not at the next render.
+  const ended = useEditionEnded(item);
+  const shownStatus = ended ? "ended" : displayStatus(item);
   const inquiryHref = buildInquiryHref(item);
-  const action = nftAction(item);
-  const canBuy = action.kind === "buy" || action.kind === "collect";
+  const listed = nftAction(item);
+  const action: NftAction = ended && listed.kind === "collect" ? { kind: "inquire", href: inquiryHref } : listed;
 
   return (
     <article id={`nft-${item.id}`} data-cursor-expand className="hm-nft-card group h-[26rem]">
@@ -81,21 +87,22 @@ export default function NftCard({
             </div>
           ) : null}
 
-          {shownStatus === "sold" ? (
+          {isStamped(shownStatus) ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="rotate-[-14deg] rounded-md border-2 border-white/85 px-6 py-2 font-mono text-3xl font-semibold uppercase tracking-[0.32em] text-white/90">
-                Sold
+                {statusLabel(shownStatus)}
               </span>
             </div>
           ) : null}
 
           <div className="absolute inset-x-0 bottom-0 p-5">
             <div className="text-2xl font-semibold tracking-tight text-white wrap-anywhere">{item.title}</div>
-            <div className="mt-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/60">
-              {editionLabel(item)}
+            <div className="mt-1.5 flex items-baseline justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.2em] text-white/60">
+              <span>{editionLabel(item)}</span>
+              <EditionEndsInline item={item} className="shrink-0 text-right tabular-nums" />
             </div>
             <div className="mt-3 flex items-baseline justify-between gap-4 border-t border-white/15 pt-3 text-sm">
-              <span className="font-semibold text-white"><NftPrice item={item} /></span>
+              <span className="font-semibold text-white"><NftPrice item={item} closed={ended} /></span>
               <span className="text-white/70">{editionSubline(item)}</span>
             </div>
           </div>
@@ -118,9 +125,10 @@ export default function NftCard({
           </div>
 
           <dl className="mt-6 space-y-3.5 text-sm">
+            <EditionEndsRow item={item} />
             <div className="flex items-baseline justify-between gap-4 border-t border-white/10 pt-3.5">
               <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">Price</dt>
-              <dd className="font-semibold"><NftPrice item={item} /></dd>
+              <dd className="font-semibold"><NftPrice item={item} closed={ended} /></dd>
             </div>
             <div className="flex items-baseline justify-between gap-4 border-t border-white/10 pt-3.5">
               <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">Edition</dt>
@@ -141,14 +149,13 @@ export default function NftCard({
                 Buy
               </a>
             ) : action.kind === "collect" ? (
-              // Bought in its window: the press reaches the card, which opens it.
-              <span className={buttonClasses("solid", "w-full justify-center", true)}>{action.free ? "Collect" : "Buy"}</span>
+              <CardCartButtons item={item} free={action.free} />
             ) : null}
             <Link
               href={inquiryHref}
               tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className={buttonClasses("ghost", `w-full justify-center${canBuy ? "" : " col-span-2"}`, true)}
+              className={buttonClasses("ghost", `w-full justify-center${action.kind === "buy" ? "" : " col-span-2"}`, true)}
             >
               Inquire
             </Link>

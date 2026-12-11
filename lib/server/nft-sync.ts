@@ -2,11 +2,12 @@ import { after } from "next/server";
 import type { Db, Document } from "mongodb";
 import { resaleSummary } from "@/lib/nft/history";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { chainFactsOf, nftFieldsFromChain, parseChainEdition, parseChainSale, parseMutez, type TokenChainState } from "@/lib/nft/token-state";
+import { chainFactsOf, nftFieldsFromChain, type TokenChainState } from "@/lib/nft/token-state";
 import { getDb } from "./db";
 import { objktActiveListings } from "./objkt";
 import { isBuildPhase } from "./public-read";
-import { tzktBigMapValues, tzktOperationIndexed, tzktStorage, tzktTokenCounts } from "./tzkt";
+import { readTokenStates } from "./nft-chain";
+import { tzktOperationIndexed, tzktStorage } from "./tzkt";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
 // and that listing's pause, all sales paused, copies minted and burned, retired, owners) and pages work out what to show
@@ -81,35 +82,21 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
     saleStorage = await tzktStorage(TEZOS_CONTRACTS.sale);
   }
   const keys = [...new Set(docs.map((doc) => String(doc.nft.onchain.tokenId)))];
-  const [editions, sales, commercial, counts, listings] = await Promise.all([
-    tzktBigMapValues(TEZOS_CONTRACTS.collection, "editions", keys),
-    tzktBigMapValues(TEZOS_CONTRACTS.sale, "sales", keys),
-    tzktBigMapValues(TEZOS_CONTRACTS.sale, "commercial_prices", keys),
-    tzktTokenCounts(TEZOS_CONTRACTS.collection, keys),
+  const [states, listings] = await Promise.all([
+    readTokenStates(keys.map(Number), { saleStorage }),
     // Collectors' resale listings, from objkt's indexer: unknown (null) when it can't be read, which keeps
     // what the site had rather than clearing it.
     objktActiveListings(keys).catch(() => null),
   ]);
 
-  const readAt = new Date().toISOString();
   const now = options.now ?? new Date();
   let changed = 0;
   for (const doc of docs) {
     const tokenId = doc.nft.onchain.tokenId as number;
     const key = String(tokenId);
-    const edition = parseChainEdition(editions.get(key));
-    // A registered token always has its edition: a read without one is a partial answer, never a fact.
-    if (!edition) continue;
-    const state: TokenChainState = {
-      tokenId,
-      edition,
-      sale: parseChainSale(sales.get(key)),
-      commercialPriceMutez: parseMutez(commercial.get(key)),
-      salesPaused: saleStorage?.paused === true,
-      readAt,
-      holders: counts.get(key)?.holders ?? 0,
-      burned: counts.get(key)?.burned ?? 0,
-    };
+    // Left out when TzKT answered without its edition: a partial answer is never a fact.
+    const state = states.get(tokenId);
+    if (!state) continue;
     const update = chainUpdate(state, now);
     const set: Record<string, unknown> = chainChanged(doc.nft, update) ? { ...update } : {};
     if (listings) {

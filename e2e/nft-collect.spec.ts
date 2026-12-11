@@ -55,8 +55,39 @@ test.beforeAll(async () => {
   });
 });
 
+// A 1/1 offering its commercial rights, for the cart's rights choice (NFT3g).
+const SINGLE_ID = new ObjectId("64b0000000000000000c0114");
+const SINGLE_NAME = "e2e-minted-single";
+const SINGLE_TITLE = "E2E Minted Single";
+const singleEdition = { ...edition, cap: 1, minted: 0, commercialFloorMutez: 1_000_000 };
+
+test.beforeAll(async () => {
+  const db = await e2eDb();
+  const base = await db.collection("media").findOne({ _id: ID });
+  await db.collection("media").deleteOne({ _id: SINGLE_ID });
+  await db.collection("media").insertOne({
+    ...base,
+    _id: SINGLE_ID,
+    title: SINGLE_TITLE,
+    slug: SINGLE_NAME,
+    nft: {
+      ...base!.nft,
+      editionType: "1/1",
+      editionsTotal: 1,
+      editionsRemaining: 1,
+      onchain: { network: "shadownet", contract: COLLECTION, tokenId: TOKEN_ID - 1, metadataUri: "ipfs://bafkreie2emintedsingle" },
+      chain: {
+        ...base!.nft.chain,
+        minted: 0,
+        holders: 0,
+        facts: { edition: singleEdition, sale: { ...sale(3_000_000), maxPerBuy: 1 }, commercialPriceMutez: 5_000_000, salesPaused: false },
+      },
+    },
+  });
+});
+
 test.afterAll(async () => {
-  await (await e2eDb()).collection("media").deleteOne({ _id: ID });
+  await (await e2eDb()).collection("media").deleteMany({ _id: { $in: [ID, SINGLE_ID] } });
 });
 
 const WALLET_HOSTS = /octez\.io|teztnets\.com|walletconnect\.(org|com)/;
@@ -207,4 +238,104 @@ test("a wallet connected earlier: the artworks it holds say so, on the card and 
   await expect(page.getByRole("button", { name: "Connect wallet" })).toBeVisible();
   // Reading the address kept in the browser loads no wallet code.
   expect(wallet).toEqual([]);
+});
+
+const cartWindow = (page: Page) => page.getByRole("dialog", { name: "Cart" });
+
+test("Add to cart in the window: the cart opens with it, its total and the network costs, kept in this browser only", async ({ page }) => {
+  const wallet = walletRequests(page);
+  await page.goto(`/nft/${NAME}`);
+  const dialog = buyWindow(page);
+  await dialog.getByRole("button", { name: "Add to cart" }).click();
+  // In the cart: a note under the button (which stays), and its View cart opens the cart once the window has closed.
+  await expect(dialog.getByRole("status").filter({ hasText: "In cart: 1 copy." })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Add to cart" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "View cart" }).click();
+  await expect(dialog).toHaveCount(0);
+  const cart = cartWindow(page);
+  await expect(cart.getByRole("link", { name: TITLE })).toHaveAttribute("href", `/nft/${NAME}`);
+  await expect(cart.getByText("Total")).toBeVisible();
+  // One purchase's fee, and the storage of a wallet's first copy of it: 0.0035 + 0.01675 tez, rounded up.
+  await expect(cart.getByText(/^about 0\.021/)).toBeVisible();
+  await expect(cart.getByRole("button", { name: "Buy", exact: true })).toBeEnabled();
+  await expect(cart.getByRole("button", { name: "Close" })).toBeFocused();
+
+  const stored = await page.evaluate(() => Object.entries(window.localStorage).filter(([key]) => key.startsWith("hm.nft.cart.")));
+  expect(stored).toHaveLength(1);
+  expect(JSON.parse(stored[0][1])).toEqual([{ id: String(ID), quantity: 1, commercial: false }]);
+
+  await cart.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Cart, 1 artwork" })).toBeVisible();
+  expect(wallet).toEqual([]);
+});
+
+test("checkout re-reads every listing first: a price that moved is marked on its artwork, and nothing reaches a wallet", async ({ page }) => {
+  const wallet = walletRequests(page);
+  const asked: string[] = [];
+  await page.addInitScript(
+    ([key, id]) => window.localStorage.setItem(key, JSON.stringify([{ id, quantity: 2, commercial: false }])),
+    [`hm.nft.cart.${COLLECTION}`, String(ID)]
+  );
+  await page.route("**/api/nft/cart", async (route) => {
+    asked.push(route.request().postData() ?? "");
+    await route.fulfill({ json: { ok: true, state: "read", items: [listed(3_000_000).item], missing: [] } });
+  });
+  await page.goto(`/nft/${NAME}`);
+  await buyWindow(page).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Cart, 1 artwork" }).click();
+  const cart = cartWindow(page);
+  await expect(cart.getByText(/× 2/)).toBeVisible();
+  await cart.getByRole("button", { name: "Buy", exact: true }).click();
+  await expect(cart.getByText("The price is now 3 XTZ.")).toBeVisible();
+  await expect(cart.getByText("Some artworks changed since you added them. Check them, then buy again.")).toBeVisible();
+  expect(asked).toEqual([JSON.stringify({ ids: [String(ID)] })]);
+  // The new price is what the cart now shows, and Remove empties it.
+  await expect(cart.getByText(/^6(?![.\d])/)).toBeVisible();
+  await cart.getByRole("button", { name: `Remove “${TITLE}”` }).click();
+  await expect(cart.getByText("Your cart is empty.")).toBeVisible();
+  expect(wallet).toEqual([]);
+});
+
+test("in the cart, more copies are added from the window, up to what one purchase may take", async ({ page }) => {
+  await page.goto(`/nft/${NAME}`);
+  const dialog = buyWindow(page);
+  const add = dialog.getByRole("button", { name: "Add to cart" });
+  await add.click();
+  await expect(dialog.getByText("In cart: 1 copy.")).toBeVisible();
+  await dialog.getByRole("button", { name: "One copy more" }).click();
+  await add.click();
+  // 1 + 2, the listing's limit of 3: nothing more fits.
+  await expect(dialog.getByText("In cart: 3 copies.")).toBeVisible();
+  await expect(add).toBeDisabled();
+});
+
+test("a 1/1's commercial rights are one choice in the window and the cart; removing it from the cart clears the window", async ({ page }) => {
+  const singleWindow = page.getByRole("dialog", { name: SINGLE_TITLE });
+  const rights = (scope: ReturnType<Page["getByRole"]>) => scope.getByRole("checkbox", { name: /With commercial rights/ });
+  await page.goto(`/nft/${SINGLE_NAME}`);
+  await rights(singleWindow).check();
+  await singleWindow.getByRole("button", { name: "Add to cart" }).click();
+  await expect(singleWindow.getByText("In cart, with its commercial rights.")).toBeVisible();
+  await expect(singleWindow.getByRole("button", { name: "Add to cart" })).toBeDisabled();
+
+  // Unticked in the cart: the window shows it unticked too.
+  await singleWindow.getByRole("button", { name: "View cart" }).click();
+  const cart = cartWindow(page);
+  await rights(cart).uncheck();
+  await cart.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: `View ${SINGLE_TITLE}` }).click();
+  await expect(rights(singleWindow)).not.toBeChecked();
+  await expect(singleWindow.getByText("In cart.")).toBeVisible();
+
+  // Ticked in the window: the cart has it.
+  await rights(singleWindow).check();
+  await singleWindow.getByRole("button", { name: "View cart" }).click();
+  await expect(rights(cart)).toBeChecked();
+
+  // Removed from the cart: the window's note goes and Add to cart is open again.
+  await cart.getByRole("button", { name: `Remove “${SINGLE_TITLE}”` }).click();
+  await cart.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: `View ${SINGLE_TITLE}` }).click();
+  await expect(singleWindow.getByText(/In cart/)).toHaveCount(0);
+  await expect(singleWindow.getByRole("button", { name: "Add to cart" })).toBeEnabled();
 });

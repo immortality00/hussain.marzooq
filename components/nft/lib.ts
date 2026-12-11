@@ -31,23 +31,31 @@ export function hasOpenEditionEndedByDate(item: PublicNftItem) {
   return !Number.isNaN(end) && end <= Date.now();
 }
 
-export type ShownStatus = PublicNftItem["nft"]["status"] | "paused";
+export type ShownStatus = PublicNftItem["nft"]["status"] | "paused" | "ended";
 
-/** What the badge says. An artwork minted here follows its chain state: a paused listing reads Paused. */
+/**
+ * What the badge says. An artwork minted here follows its chain state: a paused listing reads Paused. An open
+ * edition has no cap, so it never sells out: closed, it has ended.
+ */
 export function displayStatus(item: PublicNftItem): ShownStatus {
   if (item.token?.state === "paused") return "paused";
+  if (item.nft.status === "sold" && item.nft.editionType === "open") return "ended";
   return item.nft.status;
 }
 
 export function statusLabel(status: ShownStatus) {
   if (status === "sold") return "Sold";
+  if (status === "ended") return "Ended";
   if (status === "coming-soon") return "Coming soon";
   if (status === "paused") return "Paused";
   return "Available";
 }
 
-/** The status tab an artwork falls under: a paused one isn't for sale now, like one coming soon. */
-export const statusGroup = (status: ShownStatus) => (status === "paused" ? "coming-soon" : status);
+/** The status tab an artwork falls under: a paused one isn't for sale now, like one coming soon; an ended one is Sold. */
+export const statusGroup = (status: ShownStatus) => (status === "paused" ? "coming-soon" : status === "ended" ? "sold" : status);
+
+/** Shown on the card as a stamp across the artwork, in place of its badge. */
+export const isStamped = (status: ShownStatus) => status === "sold" || status === "ended";
 
 export type NftAction =
   | { kind: "buy"; href: string }
@@ -71,6 +79,18 @@ export function nftAction(item: PublicNftItem): NftAction {
     return { kind: "buy", href: item.nft.marketplaceUrl };
   }
   return { kind: "inquire", href: buildInquiryHref(item) };
+}
+
+/**
+ * When an open edition closes: for one minted here, the earlier of its listing's end and its edition's (the chain
+ * facts the page rendered with); for one sold elsewhere, its own date. Null for any other edition, or with no end.
+ */
+export function openEditionEnd(item: PublicNftItem): string | null {
+  if (item.nft.editionType !== "open") return null;
+  const facts = item.token?.facts;
+  if (!facts) return item.nft.openUntil;
+  const ends = [facts.sale?.end, facts.edition?.mintEnd].filter((end): end is string => typeof end === "string" && !Number.isNaN(Date.parse(end)));
+  return ends.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
 }
 
 export function editionLabel(item: PublicNftItem) {

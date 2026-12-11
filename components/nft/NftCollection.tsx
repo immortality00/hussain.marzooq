@@ -13,6 +13,7 @@ import NftModal from "./NftModal";
 import { NoResults } from "@/components/shared/NoResults";
 import { displayStatus, statusGroup } from "./lib";
 import { CollectProvider } from "./collect/CollectProvider";
+import { CartWindow } from "./collect/cart/CartWindow";
 import { newerItem } from "./collect/terms";
 import { useDebouncedSearch } from "@/hooks/useDebouncedSearch";
 import { useEntryMemory } from "@/hooks/useEntryMemory";
@@ -72,7 +73,7 @@ export default function NftCollection({
   useModalNavbarLock(Boolean(popup.active));
 
   return (
-    // The page's purchases and its connected collector: shared by the cards, the window and the search bar.
+    // The page's purchases, its cart and its connected collector: shared by the cards, the window and the search bar.
     <CollectProvider onFresh={keepFresh}>
       <div className="mt-10 space-y-6">
         <NftFilters
@@ -108,6 +109,7 @@ export default function NftCollection({
             tagLinks={tagLinks}
           />
         ) : null}
+        <CartWindow items={current} />
       </div>
     </CollectProvider>
   );

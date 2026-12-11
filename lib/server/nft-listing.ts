@@ -85,26 +85,43 @@ export function forgetListingReads() {
 }
 
 /**
- * What TzKT shows of an operation a browser says bought, sent or burned copies of this artwork: not indexed yet,
+ * What TzKT shows of an operation a browser says bought, sent or burned copies of these artworks: not indexed yet,
  * refused (an operation group is all-or-nothing: anything in it not applied means nothing happened), not about
- * this artwork at all, or applied.
+ * every one of them (a cart's group buys each of its artworks), or applied.
  */
-export async function checkTokenOperation(hash: string, tokenId: number): Promise<OperationCheck> {
+export async function checkTokensOperation(hash: string, tokenIds: number[]): Promise<OperationCheck> {
+  const ids = new Set(tokenIds);
   const group = await tzktGroupTransactions(hash);
   if (!group.length) return { state: "pending" };
   const wallets = new Set<string>();
-  let related = false;
+  const touched = new Set<number>();
   for (const call of group) {
-    if (call.target === TEZOS_CONTRACTS.sale && PURCHASES.has(call.entrypoint) && tokenOf(call.value) === tokenId) {
-      related = true;
+    if (call.target === TEZOS_CONTRACTS.sale && PURCHASES.has(call.entrypoint)) {
+      const tokenId = tokenOf(call.value);
+      if (tokenId === null || !ids.has(tokenId)) continue;
+      touched.add(tokenId);
       wallets.add(call.sender);
     } else if (call.target === TEZOS_CONTRACTS.collection) {
-      const moved = movedBy(call.entrypoint, call.value, tokenId);
-      if (moved.length) related = true;
-      for (const wallet of moved) if (wallet) wallets.add(wallet);
+      for (const tokenId of ids) {
+        const moved = movedBy(call.entrypoint, call.value, tokenId);
+        if (moved.length) touched.add(tokenId);
+        for (const wallet of moved) if (wallet) wallets.add(wallet);
+      }
     }
   }
-  if (!related) return { state: "unrelated" };
+  if (!ids.size || touched.size !== ids.size) return { state: "unrelated" };
   if (group.some((call) => call.status !== "applied")) return { state: "failed" };
   return { state: "confirmed", wallets: [...wallets] };
+}
+
+/** The same for one artwork: a purchase, a send or a burn from its window. */
+export const checkTokenOperation = (hash: string, tokenId: number) => checkTokensOperation(hash, [tokenId]);
+
+/** Whether this artwork was read from the chain here within READ_EVERY_MS. */
+export const readRecently = (id: string) => Date.now() - (lastRead.get(id) ?? 0) < READ_EVERY_MS;
+
+/** Notes that these artworks were just read from the chain. */
+export function markRead(ids: string[]) {
+  const now = Date.now();
+  for (const id of ids) lastRead.set(id, now);
 }

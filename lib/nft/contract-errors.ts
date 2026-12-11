@@ -168,3 +168,22 @@ function operationErrorIds(error: unknown): string[] {
   if (!source || source.name !== "TezosOperationError" || !Array.isArray(source.errors)) return [];
   return source.errors.map((entry) => record(entry)?.id).filter((id): id is string => typeof id === "string");
 }
+
+/**
+ * Which of several calls sent together the contracts refused, counted among the group's transactions (a wallet's
+ * very first operation carries a reveal in front, which isn't one of them): the one whose own result failed, or
+ * one of whose internal calls failed (the collection refusing the sale's mint). The node's simulation marks the
+ * others backtracked or skipped. Null when it can't be told.
+ */
+export function refusedCallIndex(error: unknown): number | null {
+  const source = record(error);
+  if (!source || source.name !== "TezosOperationError" || !Array.isArray(source.operationsWithResults)) return null;
+  const transactions = source.operationsWithResults.filter((content) => record(content)?.kind === "transaction");
+  const index = transactions.findIndex((content) => {
+    const metadata = record(record(content)?.metadata);
+    if (record(metadata?.operation_result)?.status === "failed") return true;
+    const internal = Array.isArray(metadata?.internal_operation_results) ? metadata.internal_operation_results : [];
+    return internal.some((entry) => record(record(entry)?.result)?.status === "failed");
+  });
+  return index >= 0 ? index : null;
+}

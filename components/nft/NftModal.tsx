@@ -9,6 +9,7 @@ import type { TagLinks } from "@/components/media/types";
 import { buildInquiryHref, displayStatus, editionLabel, nftAction } from "./lib";
 import { NftDetails } from "./NftDetails";
 import { CollectFooter } from "./collect/CollectFooter";
+import { useCollect } from "./collect/CollectProvider";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { useArtworkCorner } from "./useArtworkCorner";
@@ -74,6 +75,12 @@ export default function NftModal({
   const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: item.id, nav, retarget });
   const frameRef = useRef<HTMLDivElement>(null);
   useArtworkCorner(frameRef);
+  const cart = useCollect()?.cart;
+  // The cart opens over the page: the window closes into its card first.
+  const viewCart = () => {
+    requestClose();
+    cart?.openWindow();
+  };
 
   return (
     <ModalPortal
@@ -136,7 +143,7 @@ export default function NftModal({
               <div className="border-t bg-background p-4">
                 {item.token?.collectHere ? (
                   // Keyed by artwork: moving to the next one starts its own panel.
-                  <CollectFooter key={item.id} item={item} inquiryHref={buildInquiryHref(item)} />
+                  <CollectFooter key={item.id} item={item} inquiryHref={buildInquiryHref(item)} onViewCart={viewCart} />
                 ) : action.kind === "buy" ? (
                   <a
                     href={action.href}

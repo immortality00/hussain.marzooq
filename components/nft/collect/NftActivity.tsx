@@ -8,6 +8,7 @@ import { explorerUrl, shortWallet, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contr
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { NftBox } from "../NftBox";
 import { TezPrice } from "./TezPrice";
+import { localDateTime } from "@/lib/nft/time-left";
 
 const SHOWN = 8;
 const LINK = "underline-offset-4 hover:text-foreground hover:underline";
@@ -21,8 +22,6 @@ function Who({ address }: { address: string | null }) {
     </a>
   );
 }
-
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function Row({ entry }: { entry: HistoryRow }) {
   const between = entry.event === "sent" || entry.event === "resale-sold";
@@ -49,7 +48,7 @@ function Row({ entry }: { entry: HistoryRow }) {
           <Who address={entry.who} />
         )}
         <a href={explorerUrl(entry.hash)} target="_blank" rel="noopener noreferrer" data-no-transition className={LINK}>
-          {when(entry.at)}
+          {localDateTime(entry.at)}
         </a>
       </div>
     </li>

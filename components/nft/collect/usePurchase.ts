@@ -9,13 +9,12 @@ import { chainFailure } from "@/lib/nft/contract-errors";
 import { newProgressSeed } from "@/lib/nft/progress-lines";
 import { priceText, purchaseCalls, rightsCall, termsChange, type PurchaseLine, type PurchaseTerms } from "@/lib/nft/purchase";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
+import type { BuyStep } from "./BuyProgress";
 import { itemTerms } from "./terms";
 
 /** A copy (or copies) of the artwork, or — for the wallet holding a 1/1 — its commercial rights. */
 export type PurchaseWhat = { kind: "copy"; line: PurchaseLine } | { kind: "rights" };
 
-/** The steps a purchase shows while it runs (ChainProgress): the sale re-read, the wallet, the chain. */
-export type BuyStep = "check" | "wallet" | "chain";
 
 export type PurchasePhase =
   | { kind: "idle" }

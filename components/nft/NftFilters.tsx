@@ -7,6 +7,7 @@ import { ChipScroller } from "@/components/shared/ChipScroller";
 import { StickyToolbar } from "@/components/shared/StickyToolbar";
 import { chipClasses } from "@/components/shared/chip-classes";
 import { CollectorButton, CollectorError } from "./collect/CollectorButton";
+import { CartButton } from "./collect/cart/CartButton";
 
 export type StatusFilter = "" | "available" | "sold" | "coming-soon";
 
@@ -30,7 +31,7 @@ export default function NftFilters({
   clearQuery: () => void;
   statusFilter: StatusFilter;
   setStatusFilter: (value: StatusFilter) => void;
-  /** The page has artworks minted here: Connect wallet shows. */
+  /** The page has artworks minted here: Connect wallet shows, and the cart once it holds one. */
   wallet?: boolean;
 }) {
   // A search brought back by Back opens with its words, without taking the focus.
@@ -65,7 +66,7 @@ export default function NftFilters({
           })}
         </ChipScroller>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {searchOpen ? (
             <div ref={searchRef} className="flex items-center gap-2">
               <SearchInput
@@ -102,7 +103,12 @@ export default function NftFilters({
               Search
             </button>
           )}
-          {wallet ? <CollectorButton /> : null}
+          {wallet ? (
+            <>
+              <CollectorButton />
+              <CartButton />
+            </>
+          ) : null}
         </div>
       </section>
       {wallet ? <CollectorError /> : null}

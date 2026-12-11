@@ -7,6 +7,7 @@ import { readHoldings } from "@/lib/client/nft-public-api";
 import { disconnectWallet } from "@/lib/client/tezos-wallet";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
+import { useCartStore, type CartStore } from "./cart/useCartStore";
 import { useMoveStore, type MoveStore } from "./useMoveStore";
 import { inFlight, usePurchaseStore, type PurchaseStore } from "./usePurchase";
 
@@ -22,15 +23,22 @@ export type Collector = {
   disconnect: () => Promise<void>;
 };
 
-export type Collect = { purchase: PurchaseStore; moves: MoveStore; collector: Collector };
+export type Collect = {
+  purchase: PurchaseStore;
+  moves: MoveStore;
+  cart: CartStore;
+  collector: Collector;
+  /** A purchase, the cart's checkout, a send or a burn is going through: everything else waits for it. */
+  busy: boolean;
+};
 
 const CollectContext = createContext<Collect | null>(null);
 
 const noAddress = () => null;
 
 /**
- * The NFT page's purchases, its sends and burns, and its connected collector, shared by the cards, the window and
- * the search bar.
+ * The NFT page's purchases, its cart, its sends and burns, and its connected collector, shared by the cards, the
+ * window and the search bar. One goes through at a time.
  * No wallet code loads until Connect wallet or Buy is pressed: the address kept from an earlier visit is enough
  * to ask the chain (through the site) which artworks that wallet holds.
  */
@@ -56,6 +64,8 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
   const purchase = usePurchaseStore(onFresh, () => setReads((count) => count + 1));
   // A confirmed send or burn: the same, so the label's count rolls down (or the label goes).
   const moves = useMoveStore(onFresh, () => setReads((count) => count + 1));
+  // A confirmed cart: the same, for every artwork it bought.
+  const cart = useCartStore(onFresh, () => setReads((count) => count + 1));
 
   async function connect() {
     setConnecting(true);
@@ -86,7 +96,8 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
     connect,
     disconnect,
   };
-  return <CollectContext.Provider value={{ purchase, moves, collector }}>{children}</CollectContext.Provider>;
+  const busy = Boolean(purchase.current && inFlight(purchase.current.phase)) || moves.busy || cart.busy;
+  return <CollectContext.Provider value={{ purchase, moves, cart, collector, busy }}>{children}</CollectContext.Provider>;
 }
 
 /** The page's purchases and collector; null outside the NFT page (a card shown elsewhere has neither). */
@@ -97,7 +108,10 @@ export function useOwnership(item: PublicNftItem) {
   const collect = useCollect();
   const tokenId = item.token?.tokenId;
   const owned = tokenId === undefined ? 0 : (collect?.collector.owned?.[String(tokenId)] ?? 0);
-  const collecting = Boolean(collect && inFlight(collect.purchase.phaseOf(item.id)) && collect.purchase.current?.id === item.id);
+  const collecting = Boolean(
+    collect &&
+      ((inFlight(collect.purchase.phaseOf(item.id)) && collect.purchase.current?.id === item.id) || (collect.cart.busy && collect.cart.has(item.id)))
+  );
   const single = item.token?.facts?.edition?.cap === 1 || item.nft.editionType === "1/1";
   return { owned, collecting, single };
 }

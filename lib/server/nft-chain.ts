@@ -7,7 +7,15 @@ import {
   type ChainEdition,
   type TokenChainState,
 } from "@/lib/nft/token-state";
-import { tzktBigMapValue, tzktCalls, tzktHeadLevel, tzktStorage, tzktTokenCounts, type TzktTransaction } from "./tzkt";
+import {
+  tzktBigMapValue,
+  tzktBigMapValues,
+  tzktCalls,
+  tzktHeadLevel,
+  tzktStorage,
+  tzktTokenCounts,
+  type TzktTransaction,
+} from "./tzkt";
 
 // The chain facts the site acts on and shows, read from TzKT. A registration counts only once final
 // (FINAL_DEPTH, lib/nft/tezos-contracts.ts).
@@ -33,6 +41,44 @@ export async function readTokenState(tokenId: number): Promise<TokenChainState> 
     holders: counts.get(key)?.holders ?? 0,
     burned: counts.get(key)?.burned ?? 0,
   };
+}
+
+/**
+ * Several tokens' chain state at once, by token id, in five TzKT requests (one each 100 tokens): the background
+ * sync and the cart's checkout. `saleStorage`, when given, is the sale contract's storage already read. A token
+ * TzKT answers without its edition is left out: a registered token always has one, so that is a partial answer,
+ * never a fact.
+ */
+export async function readTokenStates(
+  tokenIds: number[],
+  { saleStorage }: { saleStorage?: Record<string, unknown> | null } = {}
+): Promise<Map<number, TokenChainState>> {
+  const keys = [...new Set(tokenIds.map(String))];
+  const out = new Map<number, TokenChainState>();
+  if (!keys.length) return out;
+  const [editions, sales, commercial, storage, counts] = await Promise.all([
+    tzktBigMapValues(TEZOS_CONTRACTS.collection, "editions", keys),
+    tzktBigMapValues(TEZOS_CONTRACTS.sale, "sales", keys),
+    tzktBigMapValues(TEZOS_CONTRACTS.sale, "commercial_prices", keys),
+    saleStorage === undefined ? tzktStorage(TEZOS_CONTRACTS.sale) : saleStorage,
+    tzktTokenCounts(TEZOS_CONTRACTS.collection, keys),
+  ]);
+  const readAt = new Date().toISOString();
+  for (const key of keys) {
+    const edition = parseChainEdition(editions.get(key));
+    if (!edition) continue;
+    out.set(Number(key), {
+      tokenId: Number(key),
+      edition,
+      sale: parseChainSale(sales.get(key)),
+      commercialPriceMutez: parseMutez(commercial.get(key)),
+      salesPaused: storage?.paused === true,
+      readAt,
+      holders: counts.get(key)?.holders ?? 0,
+      burned: counts.get(key)?.burned ?? 0,
+    });
+  }
+  return out;
 }
 
 export type RegistrationCheck =
