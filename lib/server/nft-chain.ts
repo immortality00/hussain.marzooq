@@ -7,7 +7,7 @@ import {
   type ChainEdition,
   type TokenChainState,
 } from "@/lib/nft/token-state";
-import { tzktBigMapValue, tzktCalls, tzktHeadLevel, tzktStorage, tzktTokenHolders, type TzktTransaction } from "./tzkt";
+import { tzktBigMapValue, tzktCalls, tzktHeadLevel, tzktStorage, tzktTokenCounts, type TzktTransaction } from "./tzkt";
 
 // The chain facts the site acts on and shows, read from TzKT. A registration counts only once final
 // (FINAL_DEPTH, lib/nft/tezos-contracts.ts).
@@ -16,12 +16,12 @@ export { FINAL_DEPTH };
 
 export async function readTokenState(tokenId: number): Promise<TokenChainState> {
   const key = String(tokenId);
-  const [edition, sale, commercial, saleStorage, holders] = await Promise.all([
+  const [edition, sale, commercial, saleStorage, counts] = await Promise.all([
     tzktBigMapValue(TEZOS_CONTRACTS.collection, "editions", key),
     tzktBigMapValue(TEZOS_CONTRACTS.sale, "sales", key),
     tzktBigMapValue(TEZOS_CONTRACTS.sale, "commercial_prices", key),
     tzktStorage(TEZOS_CONTRACTS.sale),
-    tzktTokenHolders(TEZOS_CONTRACTS.collection, [key]),
+    tzktTokenCounts(TEZOS_CONTRACTS.collection, [key]),
   ]);
   return {
     tokenId,
@@ -30,7 +30,8 @@ export async function readTokenState(tokenId: number): Promise<TokenChainState> 
     commercialPriceMutez: parseMutez(commercial),
     salesPaused: saleStorage?.paused === true,
     readAt: new Date().toISOString(),
-    holders: holders.get(key) ?? 0,
+    holders: counts.get(key)?.holders ?? 0,
+    burned: counts.get(key)?.burned ?? 0,
   };
 }
 

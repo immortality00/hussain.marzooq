@@ -43,6 +43,8 @@ export type PublicNftToken = {
   priceMutez: number | null;
   /** Wallets holding a copy, as last read. */
   holders: number | null;
+  /** Copies burned by their holders, as last read (the edition still counts them as minted). */
+  burned: number;
   /** Collectors' resale listings as last read (the cheapest, how many): shown on the card when the artist's own
    * sale is closed. The NFT window reads them live. */
   resale: ResaleSummary | null;
@@ -105,6 +107,7 @@ export function publicNftToken(doc: Document, live?: { chain: TokenChainState; n
     readAt: live ? live.chain.readAt : null,
     priceMutez: sale && state && priceShown(state) ? sale.priceMutez : null,
     holders: typeof chain.holders === "number" && Number.isSafeInteger(chain.holders) && chain.holders >= 0 ? chain.holders : null,
+    burned: typeof chain.burned === "number" && Number.isSafeInteger(chain.burned) && chain.burned > 0 ? chain.burned : 0,
     resale: resaleOf(nft.resale),
   };
 }

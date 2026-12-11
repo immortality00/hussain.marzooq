@@ -6,10 +6,10 @@ import { chainFactsOf, nftFieldsFromChain, parseChainEdition, parseChainSale, pa
 import { getDb } from "./db";
 import { objktActiveListings } from "./objkt";
 import { isBuildPhase } from "./public-read";
-import { tzktBigMapValues, tzktOperationIndexed, tzktStorage, tzktTokenHolders } from "./tzkt";
+import { tzktBigMapValues, tzktOperationIndexed, tzktStorage, tzktTokenCounts } from "./tzkt";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
-// and that listing's pause, all sales paused, copies minted, retired, owners) and pages work out what to show
+// and that listing's pause, all sales paused, copies minted and burned, retired, owners) and pages work out what to show
 // from them when they render. They change on-chain four ways: the admin's own actions (each re-reads its token),
 // pausing or resuming all sales (re-reads every token, then refreshes the NFT page), a purchase on the NFT page
 // (its token is re-read once TzKT shows it: lib/server/nft-listing.ts), and anything done outside the site,
@@ -32,6 +32,8 @@ export function chainUpdate(state: TokenChainState, now: Date) {
       minted: state.edition?.minted ?? 0,
       commercial: state.edition?.commercial ?? false,
       holders: state.holders ?? null,
+      // Kept only once a copy is burned, so tokens with none keep their stored facts unchanged.
+      ...(state.burned ? { burned: state.burned } : {}),
       facts: chainFactsOf(state),
       readAt: state.readAt,
     },
@@ -79,11 +81,11 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
     saleStorage = await tzktStorage(TEZOS_CONTRACTS.sale);
   }
   const keys = [...new Set(docs.map((doc) => String(doc.nft.onchain.tokenId)))];
-  const [editions, sales, commercial, holders, listings] = await Promise.all([
+  const [editions, sales, commercial, counts, listings] = await Promise.all([
     tzktBigMapValues(TEZOS_CONTRACTS.collection, "editions", keys),
     tzktBigMapValues(TEZOS_CONTRACTS.sale, "sales", keys),
     tzktBigMapValues(TEZOS_CONTRACTS.sale, "commercial_prices", keys),
-    tzktTokenHolders(TEZOS_CONTRACTS.collection, keys),
+    tzktTokenCounts(TEZOS_CONTRACTS.collection, keys),
     // Collectors' resale listings, from objkt's indexer: unknown (null) when it can't be read, which keeps
     // what the site had rather than clearing it.
     objktActiveListings(keys).catch(() => null),
@@ -105,7 +107,8 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
       commercialPriceMutez: parseMutez(commercial.get(key)),
       salesPaused: saleStorage?.paused === true,
       readAt,
-      holders: holders.get(key) ?? 0,
+      holders: counts.get(key)?.holders ?? 0,
+      burned: counts.get(key)?.burned ?? 0,
     };
     const update = chainUpdate(state, now);
     const set: Record<string, unknown> = chainChanged(doc.nft, update) ? { ...update } : {};

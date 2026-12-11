@@ -32,7 +32,7 @@ vi.mock("@/lib/client/nft-public-api", () => ({
     return site.reads.shift();
   },
   // A look before the purchase lands reports the latest block.
-  followPurchase: async (_id: string, _hash: string, options?: { onPending?: (head: number | null) => void }) => {
+  followOperation: async (_id: string, _hash: string, options?: { onPending?: (head: number | null) => void }) => {
     options?.onPending?.(6_166_000);
     return site.follow;
   },
@@ -97,6 +97,7 @@ function artwork(over: { priceMutez?: number; minted?: number; commercialPriceMu
       readAt: new Date(NOW).toISOString(),
       priceMutez,
       holders: 2,
+      burned: 0,
       resale: null,
       facts: {
         edition: { cap, minted, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: commercialPriceMutez ? 1_000_000 : null, commercial: false },

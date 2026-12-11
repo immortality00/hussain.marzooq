@@ -83,6 +83,23 @@ export const buyRightsCall = (tokenId: number, amountMutez: number): ContractCal
   amountMutez,
 });
 
+/** Copies of one artwork that a send or a burn moves. */
+export type CopyMove = { tokenId: number; amount: number };
+
+/** Sends copies the wallet `from` holds to `to`, all in one call (FA2 `transfer`; only the holder can sign it). */
+export const transferCall = (from: string, to: string, copies: CopyMove[]): ContractCall => ({
+  contract: collection,
+  entrypoint: "transfer",
+  args: [{ from_: from, txs: copies.map((copy) => ({ to_: to, token_id: String(copy.tokenId), amount: String(copy.amount) })) }],
+});
+
+/** Destroys copies the wallet `from` holds (the collection lets only the holder burn; the edition never reopens). */
+export const burnCall = (from: string, copies: CopyMove[]): ContractCall => ({
+  contract: collection,
+  entrypoint: "burn",
+  args: copies.map((copy) => ({ from_: from, token_id: String(copy.tokenId), amount: String(copy.amount) })),
+});
+
 export type WalletRole = "admin" | "guardian";
 export type VoteAction = "propose" | "cancel" | "accept";
 

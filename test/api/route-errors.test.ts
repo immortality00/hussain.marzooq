@@ -56,6 +56,7 @@ const routes: [string, () => Promise<Response>][] = [
   ["nft listing", async () => (await import("@/app/api/nft/[id]/listing/route")).POST(new Request("http://l/x", json({})), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
   ["nft activity", async () => (await import("@/app/api/nft/[id]/activity/route")).POST(new Request("http://l/x", json({})), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
   ["nft holdings", async () => (await import("@/app/api/nft/holdings/route")).POST(new Request("http://l/x", json({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })))],
+  ["nft send check", async () => (await import("@/app/api/nft/send-check/route")).POST(new Request("http://l/x", json({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", recipient: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP" })))],
   ["admin sign-in", async () => (await import("@/app/admin/login/route")).POST(new Request("http://l/x", { method: "POST", body: new URLSearchParams({ password: "p" }) }))],
   ["admin passkey options", async () => (await import("@/app/admin/login/passkey/options/route")).POST(new Request("http://l/x", { method: "POST" }))],
   ["admin passkey answer", async () => (await import("@/app/admin/login/passkey/route")).POST(new Request("http://l/x", json({ id: "cred" })))],

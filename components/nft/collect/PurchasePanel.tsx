@@ -59,11 +59,12 @@ export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inqu
   const terms = now === null ? null : itemTerms(item, now);
   if (!terms || !collect) return null;
 
-  const { purchase } = collect;
+  const { purchase, moves } = collect;
   const phase = purchase.phaseOf(item.id);
   if (phase.kind === "busy") return <BuyProgress phase={phase} />;
 
-  const elsewhere = purchase.busyElsewhere(item.id);
+  // Another artwork's purchase, or a send or burn, is still going: Buy waits for it.
+  const elsewhere = purchase.busyElsewhere(item.id) || moves.busy;
   const canBuy = terms.status === "available" && terms.priceMutez !== null && terms.maxQuantity > 0;
   const count = Math.min(Math.max(1, quantity), Math.max(1, terms.maxQuantity));
   const rights = withRights && terms.commercialPriceMutez !== null;
@@ -124,7 +125,9 @@ export function PurchasePanel({ item, inquiryHref }: { item: PublicNftItem; inqu
         </p>
       ) : null}
 
-      {elsewhere ? <p className="text-sm text-muted-foreground">Another purchase is going through.</p> : null}
+      {elsewhere ? (
+        <p className="text-sm text-muted-foreground">{moves.busy ? "A send or burn is going through." : "Another purchase is going through."}</p>
+      ) : null}
       <PurchaseStatus phase={phase} objktUrl={item.token?.objktUrl ?? null} />
 
       {phase.kind === "choose-wallet" ? (

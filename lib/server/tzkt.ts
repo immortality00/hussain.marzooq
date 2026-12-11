@@ -53,12 +53,17 @@ export async function tzktBigMapEntries(contract: string, map: string): Promise<
     : [];
 }
 
-/** Several keys of a big map in one request each 100 keys: the active ones, by key. */
+/**
+ * Several keys of a big map in one request each 100 keys: the active ones, by key. TzKT refuses a `key.in` list of
+ * one ("must contain at least two items", 400), so a lone key — one minted artwork, or the last of a batch — is
+ * asked for with `key=`.
+ */
 export async function tzktBigMapValues(contract: string, map: string, keys: string[]): Promise<Map<string, unknown>> {
   const out = new Map<string, unknown>();
   for (let start = 0; start < keys.length; start += 100) {
-    const batch = keys.slice(start, start + 100).map(enc).join(",");
-    const body = await get(`/v1/contracts/${enc(contract)}/bigmaps/${enc(map)}/keys?active=true&limit=10000&select=key,value&key.in=${batch}`);
+    const batch = keys.slice(start, start + 100).map(enc);
+    const filter = batch.length === 1 ? `key=${batch[0]}` : `key.in=${batch.join(",")}`;
+    const body = await get(`/v1/contracts/${enc(contract)}/bigmaps/${enc(map)}/keys?active=true&limit=10000&select=key,value&${filter}`);
     if (!Array.isArray(body)) continue;
     for (const entry of body as { key?: unknown; value?: unknown }[]) {
       if (typeof entry.key === "string") out.set(entry.key, entry.value);
@@ -67,21 +72,26 @@ export async function tzktBigMapValues(contract: string, map: string, keys: stri
   return out;
 }
 
+/** How many wallets hold a token, and how many of its copies have been burned. */
+export type TokenCounts = { holders: number; burned: number };
+
 /**
- * How many wallets hold each token (TzKT's count), by token id, in one request each 100 tokens. A token no
- * copy has been minted of isn't in TzKT's list: it has no holder.
+ * Each token's holders and burned copies (TzKT's counts), by token id, in one request each 100 tokens. A token no
+ * copy has been minted of isn't in TzKT's list: it has no holder and nothing burned.
  */
-export async function tzktTokenHolders(contract: string, tokenIds: string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+export async function tzktTokenCounts(contract: string, tokenIds: string[]): Promise<Map<string, TokenCounts>> {
+  const out = new Map<string, TokenCounts>();
   for (let start = 0; start < tokenIds.length; start += 100) {
     const batch = tokenIds.slice(start, start + 100).map(enc).join(",");
-    const body = await get(`/v1/tokens?contract=${enc(contract)}&tokenId.in=${batch}&select=tokenId,holdersCount&limit=10000`);
+    const body = await get(`/v1/tokens?contract=${enc(contract)}&tokenId.in=${batch}&select=tokenId,holdersCount,totalBurned&limit=10000`);
     if (!Array.isArray(body)) continue;
-    for (const entry of body as { tokenId?: unknown; holdersCount?: unknown }[]) {
-      if (typeof entry.tokenId === "string" && typeof entry.holdersCount === "number") out.set(entry.tokenId, entry.holdersCount);
+    for (const entry of body as { tokenId?: unknown; holdersCount?: unknown; totalBurned?: unknown }[]) {
+      if (typeof entry.tokenId !== "string" || typeof entry.holdersCount !== "number") continue;
+      const burned = Number(entry.totalBurned);
+      out.set(entry.tokenId, { holders: entry.holdersCount, burned: Number.isSafeInteger(burned) && burned > 0 ? burned : 0 });
     }
   }
-  for (const id of tokenIds) if (!out.has(id)) out.set(id, 0);
+  for (const id of tokenIds) if (!out.has(id)) out.set(id, { holders: 0, burned: 0 });
   return out;
 }
 
@@ -168,6 +178,29 @@ export async function tzktWalletTokens(account: string, contract: string): Promi
     if (typeof id === "string" && Number.isSafeInteger(count) && count > 0) owned.set(id, count);
   }
   return owned;
+}
+
+/**
+ * Every address a wallet has sent tez or tokens to, newest first (its last 1,000 of each): the addresses a lookalike
+ * would imitate.
+ */
+export async function tzktRecipientsOf(wallet: string): Promise<Set<string>> {
+  const [calls, transfers] = await Promise.all([
+    get(`/v1/operations/transactions?sender=${enc(wallet)}&status=applied&select=target&sort.desc=id&limit=1000`),
+    get(`/v1/tokens/transfers?from=${enc(wallet)}&select=to&sort.desc=id&limit=1000`),
+  ]);
+  const out = new Set<string>();
+  for (const entry of [...(Array.isArray(calls) ? calls : []), ...(Array.isArray(transfers) ? transfers : [])]) {
+    const address = entry && typeof entry === "object" ? (entry as { address?: unknown }).address : null;
+    if (typeof address === "string" && address) out.add(address);
+  }
+  return out;
+}
+
+/** Whether Tezos has ever seen this address (TzKT calls an address it has never seen "empty"). */
+export async function tzktAccountUsed(address: string): Promise<boolean> {
+  const body = (await get(`/v1/accounts/${enc(address)}?metadata=false`)) as { type?: unknown } | null;
+  return Boolean(body && typeof body.type === "string" && body.type !== "empty");
 }
 
 /** An applied call, as the history reads it. */

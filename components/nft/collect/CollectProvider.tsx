@@ -7,6 +7,7 @@ import { readHoldings } from "@/lib/client/nft-public-api";
 import { disconnectWallet } from "@/lib/client/tezos-wallet";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
+import { useMoveStore, type MoveStore } from "./useMoveStore";
 import { inFlight, usePurchaseStore, type PurchaseStore } from "./usePurchase";
 
 /** The connected collector, as the NFT page knows them: a public address and what it holds of this collection. */
@@ -21,14 +22,15 @@ export type Collector = {
   disconnect: () => Promise<void>;
 };
 
-export type Collect = { purchase: PurchaseStore; collector: Collector };
+export type Collect = { purchase: PurchaseStore; moves: MoveStore; collector: Collector };
 
 const CollectContext = createContext<Collect | null>(null);
 
 const noAddress = () => null;
 
 /**
- * The NFT page's purchases and its connected collector, shared by the cards, the window and the search bar.
+ * The NFT page's purchases, its sends and burns, and its connected collector, shared by the cards, the window and
+ * the search bar.
  * No wallet code loads until Connect wallet or Buy is pressed: the address kept from an earlier visit is enough
  * to ask the chain (through the site) which artworks that wallet holds.
  */
@@ -52,6 +54,8 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
 
   // A confirmed purchase: read the wallet's copies again, so its label appears (or its count rolls) at once.
   const purchase = usePurchaseStore(onFresh, () => setReads((count) => count + 1));
+  // A confirmed send or burn: the same, so the label's count rolls down (or the label goes).
+  const moves = useMoveStore(onFresh, () => setReads((count) => count + 1));
 
   async function connect() {
     setConnecting(true);
@@ -82,7 +86,7 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
     connect,
     disconnect,
   };
-  return <CollectContext.Provider value={{ purchase, collector }}>{children}</CollectContext.Provider>;
+  return <CollectContext.Provider value={{ purchase, moves, collector }}>{children}</CollectContext.Provider>;
 }
 
 /** The page's purchases and collector; null outside the NFT page (a card shown elsewhere has neither). */

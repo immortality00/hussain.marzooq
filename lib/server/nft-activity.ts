@@ -49,6 +49,12 @@ export async function walletHoldings(address: string): Promise<Record<string, nu
   return owned;
 }
 
+/** After an operation on this artwork: its history and those wallets' copies are read fresh next time. */
+export function forgetAfterOperation(tokenId: number, wallets: string[]) {
+  kept.delete(tokenId);
+  for (const wallet of wallets) keptHoldings.delete(wallet);
+}
+
 /** For tests: forget what was kept. */
 export function forgetActivity() {
   kept.clear();

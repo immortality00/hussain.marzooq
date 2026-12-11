@@ -8,7 +8,7 @@ import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
 import { buildInquiryHref, displayStatus, editionLabel, nftAction } from "./lib";
 import { NftDetails } from "./NftDetails";
-import { PurchasePanel } from "./collect/PurchasePanel";
+import { CollectFooter } from "./collect/CollectFooter";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { useArtworkCorner } from "./useArtworkCorner";
@@ -136,7 +136,7 @@ export default function NftModal({
               <div className="border-t bg-background p-4">
                 {item.token?.collectHere ? (
                   // Keyed by artwork: moving to the next one starts its own panel.
-                  <PurchasePanel key={item.id} item={item} inquiryHref={buildInquiryHref(item)} />
+                  <CollectFooter key={item.id} item={item} inquiryHref={buildInquiryHref(item)} />
                 ) : action.kind === "buy" ? (
                   <a
                     href={action.href}

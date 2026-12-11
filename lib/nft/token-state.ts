@@ -25,6 +25,8 @@ export type TokenChainState = {
   readAt: string;
   /** Wallets holding a copy (TzKT's count), when it was read with the rest. */
   holders?: number | null;
+  /** Copies their holders burned (TzKT's count): the edition still counts them as minted. */
+  burned?: number | null;
 };
 
 export type TokenStatus = "retired" | "sold-out" | "ended" | "not-listed" | "paused" | "scheduled" | "available";

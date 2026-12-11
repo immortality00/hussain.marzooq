@@ -7,16 +7,18 @@ import { fromAnotherSite } from "@/lib/auth/same-site";
 import { getDb } from "@/lib/server/db";
 import { mintingOpen } from "@/lib/server/nft-collection";
 import { OPERATION_HASH } from "@/lib/server/nft-draft-chain";
-import { checkPurchase, findListedArtwork, refreshListedArtwork } from "@/lib/server/nft-listing";
+import { forgetAfterOperation } from "@/lib/server/nft-activity";
+import { checkTokenOperation, findListedArtwork, refreshListedArtwork } from "@/lib/server/nft-listing";
 import { tzktHeadLevel } from "@/lib/server/tzkt";
 import { toPublicNftItems } from "@/lib/server/public-nfts";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
 
 export const dynamic = "force-dynamic";
 
-// The NFT page's Buy panel asks here: before a purchase, for the artwork as the chain holds it now; after one,
-// with the operation's hash, until TzKT shows it applied (the browser asks again: nothing here waits). Every
-// fact comes from TzKT. Public, so same-site only and limited per visitor and for the whole site.
+// The NFT page's Buy panel asks here: before a purchase, for the artwork as the chain holds it now; after a
+// purchase, a send or a burn of its copies, with the operation's hash, until TzKT shows it applied (the browser
+// asks again: nothing here waits). Every fact comes from TzKT. Public, so same-site only and limited per visitor
+// and for the whole site.
 
 const WINDOW_MS = 10 * 60_000;
 const PER_VISITOR = 60;
@@ -46,12 +48,13 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
 
   try {
     if (typeof hash === "string") {
-      const check = await checkPurchase(hash, artwork.tokenId);
+      const check = await checkTokenOperation(hash, artwork.tokenId);
       if (check.state === "pending") {
-        // The latest block, for the buyer's progress view while the purchase waits for one.
+        // The latest block, for the progress view while the operation waits for one.
         return noStoreJson({ ok: true, state: "pending", head: await tzktHeadLevel().catch(() => null) });
       }
       if (check.state !== "confirmed") return noStoreJson({ ok: true, state: check.state });
+      forgetAfterOperation(artwork.tokenId, check.wallets);
     }
     const { doc, changed } = await refreshListedArtwork(db, artwork, { force: typeof hash === "string" });
     // The NFT page and every artwork's own page show the new numbers on their next visit.

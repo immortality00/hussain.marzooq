@@ -13,8 +13,11 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** An artwork minted here, as the chain holds it: where its token lives, its licence and its rights. */
+/** An artwork minted here, as the chain holds it: where its token lives, its licence, its rights, and the copies left in circulation once any is burned. */
 export function NftTokenRows({ token }: { token: PublicNftToken }) {
+  // Shown only once a copy has been burned: the edition still counts burned copies as minted.
+  const minted = token.facts?.edition?.minted ?? null;
+  const circulating = token.burned > 0 && minted !== null ? Math.max(0, minted - token.burned) : null;
   return (
     <div className="space-y-3">
       <DetailRows
@@ -25,6 +28,7 @@ export function NftTokenRows({ token }: { token: PublicNftToken }) {
           ["Royalty", token.royaltyPercent !== null ? `${token.royaltyPercent}%` : null],
           ["Licence", token.licenceUrl && token.licenceName ? <Out key="licence" href={token.licenceUrl}>{token.licenceName}</Out> : null],
           ["Commercial", token.commercialRights === "sold" ? "Rights sold" : token.commercialRights === "offered" ? "Rights available" : null],
+          ["In circulation", circulating !== null ? String(circulating) : null],
         ]}
       />
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">

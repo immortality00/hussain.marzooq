@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { connectNewWallet, rememberedWallet, useTezosWallet } from "@/hooks/useTezosWallet";
 import { rememberCollector } from "@/lib/client/collector-wallet";
-import { followPurchase, readListing } from "@/lib/client/nft-public-api";
+import { followOperation, readListing } from "@/lib/client/nft-public-api";
 import { sendCalls } from "@/lib/client/tezos-wallet";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import { newProgressSeed } from "@/lib/nft/progress-lines";
@@ -73,7 +73,7 @@ export function usePurchaseStore(onFresh: (item: PublicNftItem) => void, onColle
     });
     if (buyer) rememberCollector(buyer);
     step(id, "chain");
-    const follow = await followPurchase(id, sent.hash, { onPending: (head) => step(id, "chain", head) });
+    const follow = await followOperation(id, sent.hash, { onPending: (head) => step(id, "chain", head) });
     if (follow.state === "confirmed") {
       onFresh(follow.item);
       if (buyer) onCollected?.(buyer);

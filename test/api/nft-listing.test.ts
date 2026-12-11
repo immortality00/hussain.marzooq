@@ -38,7 +38,7 @@ vi.mock("@/lib/server/tzkt", () => {
       if (map === "editions") chain.reads += 1;
       return chain.bigmaps.get(`${map}:${key}`) ?? null;
     },
-    tzktTokenHolders: async (_contract: string, ids: string[]) => (up(), new Map(ids.map((id) => [id, chain.holders]))),
+    tzktTokenCounts: async (_contract: string, ids: string[]) => (up(), new Map(ids.map((id) => [id, { holders: chain.holders, burned: 0 }]))),
     tzktGroupTransactions: async () => (up(), chain.group),
   };
 });
@@ -232,5 +232,31 @@ describe("a purchase's confirmation", () => {
   test("a holder's commercial rights are confirmed the same way", async () => {
     chain.group = [buy("applied", "4", "buy_commercial_rights")];
     expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe("confirmed");
+  });
+  test("a send or a burn of its copies is confirmed too; one of another artwork isn't", async () => {
+    const holder = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    const send = (tokenId: string) => ({
+      ...buy("applied"),
+      target: TEZOS_CONTRACTS.collection,
+      entrypoint: "transfer",
+      value: [{ from_: holder, txs: [{ to_: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", token_id: tokenId, amount: "1" }] }],
+    });
+    const burn = (tokenId: string) => ({
+      ...buy("applied"),
+      target: TEZOS_CONTRACTS.collection,
+      entrypoint: "burn",
+      value: [{ from_: holder, token_id: tokenId, amount: "1" }],
+    });
+    for (const [group, state] of [
+      [[send("4")], "confirmed"],
+      [[burn("4")], "confirmed"],
+      [[send("9")], "unrelated"],
+      [[burn("9")], "unrelated"],
+      [[{ ...burn("4"), status: "failed" }], "failed"],
+    ] as const) {
+      forgetListingReads();
+      chain.group = [...group];
+      expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe(state);
+    }
   });
 });

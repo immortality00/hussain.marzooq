@@ -47,6 +47,12 @@ const WORDS: Record<string, string> = {
   NO_MINT_ENTRYPOINT: "The sale can't reach the collection.",
   NO_RIGHTS_ENTRYPOINT: "The sale can't reach the collection.",
   NO_PAYOUT: "The collection can't reach the payout contract.",
+  // Sending and burning copies (the collection's FA2 transfer and burn).
+  FA2_INSUFFICIENT_BALANCE: "This wallet doesn't hold that many copies.",
+  FA2_NOT_OWNER: "Only the wallet holding the copies can burn them.",
+  FA2_NOT_OPERATOR: "This wallet can't move those copies.",
+  FA2_TOKEN_UNDEFINED: "The contract doesn't know this artwork.",
+  FA2_TX_DENIED: "Transfers are switched off.",
 };
 
 // What a collector reads instead, where the admin's words name an admin's task.

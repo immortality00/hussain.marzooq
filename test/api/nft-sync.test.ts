@@ -13,6 +13,7 @@ const { chain, revalidated } = vi.hoisted(() => ({
     bigmaps: new Map<string, unknown>(),
     indexed: [] as boolean[],
     holders: new Map<string, number>(),
+    burned: new Map<string, number>(),
     // objkt's valid resale listings by token id, or "fail" when objkt doesn't answer.
     listings: new Map<string, unknown[]>() as Map<string, unknown[]> | "fail",
   },
@@ -30,7 +31,8 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async () => ({ paused: chain.paused.length > 1 ? chain.paused.shift() : chain.paused[0] }),
   tzktBigMapValues: async (_contract: string, map: string, keys: string[]) =>
     new Map(keys.flatMap((key) => (chain.bigmaps.has(`${map}:${key}`) ? [[key, chain.bigmaps.get(`${map}:${key}`)]] : []))),
-  tzktTokenHolders: async (_contract: string, ids: string[]) => new Map(ids.map((id) => [id, chain.holders.get(id) ?? 0])),
+  tzktTokenCounts: async (_contract: string, ids: string[]) =>
+    new Map(ids.map((id) => [id, { holders: chain.holders.get(id) ?? 0, burned: chain.burned.get(id) ?? 0 }])),
   tzktOperationIndexed: async () => chain.indexed.shift() ?? true,
 }));
 
@@ -78,6 +80,7 @@ beforeEach(() => {
   chain.paused = [false];
   chain.indexed = [];
   chain.holders = new Map();
+  chain.burned = new Map();
   chain.listings = new Map();
   chain.bigmaps = new Map<string, unknown>([
     ["editions:2", EDITION],

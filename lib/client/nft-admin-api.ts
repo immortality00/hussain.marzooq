@@ -5,6 +5,7 @@ import type { CollectionSettings } from "@/lib/nft/collection-settings";
 import type { Registration } from "@/lib/nft/registration";
 import type { TokenChainState } from "@/lib/nft/token-state";
 import type { ContractsState } from "@/lib/server/nft-contracts-state";
+import type { WalletCopy } from "@/lib/server/nft-wallet-copies";
 import type { SavedMedia } from "@/app/admin/(protected)/media/lib/media-store";
 
 // The admin's NFT requests. Every write goes through adminWrite and names the admin data it changes.
@@ -60,6 +61,14 @@ export async function readChain(): Promise<{ contracts: ContractsState; balances
   if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The chain could not be read (${res.status}).`);
   const balances = body.balances && typeof body.balances === "object" ? (body.balances as Record<string, number>) : {};
   return { contracts: body.contracts as ContractsState, balances };
+}
+
+/** The copies of this collection a wallet holds, each with its artwork on the site (Copies in this wallet). */
+export async function readWalletCopies(wallet: string): Promise<WalletCopy[]> {
+  const res = await fetch(`${NFT_API}/wallet-copies?wallet=${encodeURIComponent(wallet)}`, { cache: "no-store" });
+  const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
+  if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The wallet's copies could not be read (${res.status}).`);
+  return Array.isArray(body.copies) ? (body.copies as WalletCopy[]) : [];
 }
 
 export async function readContracts(): Promise<ContractsState> {

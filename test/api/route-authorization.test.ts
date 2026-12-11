@@ -499,6 +499,12 @@ const routes: Route[] = [
     load: () => import("@/app/api/admin/nft/chain/route"),
   },
   {
+    name: "GET /api/admin/nft/wallet-copies",
+    method: "GET",
+    path: "/api/admin/nft/wallet-copies?wallet=tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
+    load: () => import("@/app/api/admin/nft/wallet-copies/route"),
+  },
+  {
     name: "POST /api/admin/nft/tokens/[id]/refresh",
     method: "POST",
     path: `/api/admin/nft/tokens/${OID}/refresh`,

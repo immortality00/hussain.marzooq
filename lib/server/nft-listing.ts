@@ -46,14 +46,37 @@ export async function refreshListedArtwork(
   return { doc: (await db.collection("media").findOne({ _id: artwork.doc._id })) ?? artwork.doc, changed: true };
 }
 
-export type PurchaseCheck = { state: "pending" } | { state: "failed" } | { state: "unrelated" } | { state: "confirmed" };
+export type OperationCheck =
+  | { state: "pending" }
+  | { state: "failed" }
+  | { state: "unrelated" }
+  /** Applied; `wallets` are the addresses whose copies it changed (to forget what was kept of them). */
+  | { state: "confirmed"; wallets: string[] };
 
 const PURCHASES = new Set(["buy", "buy_commercial_rights"]);
+
+const isTokenId = (raw: unknown): raw is string => typeof raw === "string" && /^\d{1,18}$/.test(raw);
+const records = (value: unknown) =>
+  (Array.isArray(value) ? value : []).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object");
+const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** The token a purchase names: `buy` takes a record, `buy_commercial_rights` the token id alone. */
 function tokenOf(value: unknown): number | null {
   const raw = value && typeof value === "object" ? (value as { token_id?: unknown }).token_id : value;
-  return typeof raw === "string" && /^\d{1,18}$/.test(raw) ? Number(raw) : null;
+  return isTokenId(raw) ? Number(raw) : null;
+}
+
+/** The wallets a collection call moves copies of this token for: a send's holder and recipients, a burn's holder. */
+function movedBy(entrypoint: string, value: unknown, tokenId: number): string[] {
+  const id = String(tokenId);
+  if (entrypoint === "transfer") {
+    return records(value).flatMap((transfer) => {
+      const touched = records(transfer.txs).filter((tx) => tx.token_id === id);
+      return touched.length ? [text(transfer.from_), ...touched.map((tx) => text(tx.to_))] : [];
+    });
+  }
+  if (entrypoint === "burn") return records(value).filter((action) => action.token_id === id).map((action) => text(action.from_));
+  return [];
 }
 
 /** For testing: forget when artworks were last read. */
@@ -62,17 +85,26 @@ export function forgetListingReads() {
 }
 
 /**
- * What TzKT shows of an operation a browser says bought this artwork: not indexed yet, refused (an operation
- * group is all-or-nothing: anything in it not applied means nothing was bought), not a purchase of this
- * artwork at all, or applied.
+ * What TzKT shows of an operation a browser says bought, sent or burned copies of this artwork: not indexed yet,
+ * refused (an operation group is all-or-nothing: anything in it not applied means nothing happened), not about
+ * this artwork at all, or applied.
  */
-export async function checkPurchase(hash: string, tokenId: number): Promise<PurchaseCheck> {
+export async function checkTokenOperation(hash: string, tokenId: number): Promise<OperationCheck> {
   const group = await tzktGroupTransactions(hash);
   if (!group.length) return { state: "pending" };
-  const purchases = group.filter(
-    (call) => call.target === TEZOS_CONTRACTS.sale && PURCHASES.has(call.entrypoint) && tokenOf(call.value) === tokenId
-  );
-  if (!purchases.length) return { state: "unrelated" };
+  const wallets = new Set<string>();
+  let related = false;
+  for (const call of group) {
+    if (call.target === TEZOS_CONTRACTS.sale && PURCHASES.has(call.entrypoint) && tokenOf(call.value) === tokenId) {
+      related = true;
+      wallets.add(call.sender);
+    } else if (call.target === TEZOS_CONTRACTS.collection) {
+      const moved = movedBy(call.entrypoint, call.value, tokenId);
+      if (moved.length) related = true;
+      for (const wallet of moved) if (wallet) wallets.add(wallet);
+    }
+  }
+  if (!related) return { state: "unrelated" };
   if (group.some((call) => call.status !== "applied")) return { state: "failed" };
-  return { state: "confirmed" };
+  return { state: "confirmed", wallets: [...wallets] };
 }

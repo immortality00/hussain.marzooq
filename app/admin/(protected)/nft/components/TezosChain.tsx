@@ -17,6 +17,7 @@ import { CollectionSettingsForm } from "./CollectionSettingsForm";
 import { ContractsSection } from "./ContractsSection";
 import { RoleRow } from "./RoleRow";
 import { UnfinishedMints } from "./UnfinishedMints";
+import { WalletCopies } from "./WalletCopies";
 import { useChainAction } from "./useChainAction";
 import { useChainRead } from "./useChainRead";
 
@@ -29,8 +30,8 @@ type Props = {
   ask: AskConfirm;
 };
 
-/** Tezos's tab: the connected wallet beside the chain tabs, then the collection's wallets, its contracts, its settings
- * and its unfinished mints. A row or card an unread alert is about carries its badge (the menu's count, followed down
+/** Tezos's tab: the connected wallet beside the chain tabs, then the collection's wallets, the copies the connected
+ * wallet holds, its contracts, its settings and its unfinished mints. A row or card an unread alert is about carries its badge (the menu's count, followed down
  * to its place); one an alert's link opened is outlined. */
 export function TezosChain({ tabs, focus, setFeedback, ask }: Props) {
   const { chain, error, reload } = useChainRead();
@@ -78,6 +79,7 @@ export function TezosChain({ tabs, focus, setFeedback, ask }: Props) {
             status
           )}
         </AdminCard>
+        <WalletCopies key={wallet.address ?? "none"} me={wallet.address} action={action} setFeedback={setFeedback} />
         <ContractsSection contracts={contracts} me={wallet.address} now={now} action={action} status={status} />
         <CollectionSettingsForm setFeedback={setFeedback} />
         <UnfinishedMints setFeedback={setFeedback} ask={ask} />

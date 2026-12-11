@@ -44,6 +44,7 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
       "A purchase is a transaction on the Tezos blockchain, public and permanent: your wallet address, the artwork, the amount and the time can be seen by anyone, and no one — this site included — can remove them.",
       "To make it, your browser talks to a Tezos node, and to your wallet through Beacon's relay servers, or WalletConnect for a phone wallet. They see your IP address; what passes between your wallet and this site is encrypted. Your wallet has its own privacy policy. The site reads the blockchain through TzKT from its own server, and the artworks' files are kept on IPFS through Pinata.",
       "When you connect a wallet, its public address is kept in your browser so the page can show which artworks you own; Disconnect removes it. To find them, the site asks the blockchain about that address from its own server and keeps nothing. An artwork's history and its resale listings come from TzKT and from objkt's public index of Tezos marketplaces, read by the site's server.",
+      "Before you send a copy to someone, the site checks their address against the blockchain from its own server, to catch a mistyped address or a lookalike of one you have sent to. Both addresses are public on the chain; nothing is kept.",
     ],
   },
   {

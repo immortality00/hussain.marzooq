@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
+  burnCall,
   controlVoteCalls,
   historyCall,
   minterCall,
   payoutVoteCall,
   registerCall,
   setSaleCall,
+  transferCall,
 } from "@/lib/nft/contract-calls";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
@@ -13,6 +15,25 @@ const URI = "ipfs://bafkreifsop56ykvqvjuwu6wl3lscobxdvrqs66e73od3fv5xj4sgplbuqi"
 const { collection, sale, payout } = TEZOS_CONTRACTS;
 
 describe("contract calls", () => {
+  test("a send moves the holder's copies of several artworks to one address in one call", () => {
+    const from = "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP";
+    const to = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    expect(transferCall(from, to, [{ tokenId: 4, amount: 2 }, { tokenId: 6, amount: 1 }])).toEqual({
+      contract: collection,
+      entrypoint: "transfer",
+      args: [{ from_: from, txs: [{ to_: to, token_id: "4", amount: "2" }, { to_: to, token_id: "6", amount: "1" }] }],
+    });
+  });
+
+  test("a burn names the holder for every artwork", () => {
+    const from = "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP";
+    expect(burnCall(from, [{ tokenId: 4, amount: 1 }])).toEqual({
+      contract: collection,
+      entrypoint: "burn",
+      args: [{ from_: from, token_id: "4", amount: "1" }],
+    });
+  });
+
   test("register sends the link as bytes and the floors in mutez", () => {
     expect(registerCall(URI, { cap: 1, mintEnd: null, floorMutez: 2_000_000, commercialFloorMutez: 20_000_000 })).toEqual({
       contract: collection,

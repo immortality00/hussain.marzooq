@@ -13,8 +13,9 @@ export type ChainRun = {
   question: ConfirmQuestion | null;
   calls: () => ContractCall[] | Promise<ContractCall[]>;
   done: string;
-  /** Runs once the chain has applied it, before the done message (pausing all sales re-reads every artwork). */
-  afterConfirmed?: () => Promise<unknown>;
+  /** Runs once the chain has applied it, before the done message (pausing all sales re-reads every artwork; a send
+   * or burn re-reads its artworks, waiting on the operation's hash for TzKT to show it). */
+  afterConfirmed?: (hash: string) => Promise<unknown>;
 };
 
 type Options = {
@@ -47,7 +48,7 @@ export function useChainAction({ reload, setFeedback, ask, shownFor }: Options) 
       setFeedback({ type: "info", text: "Waiting for the chain to confirm…", persist: true });
       await sent.confirmed();
       if (afterConfirmed) setFeedback({ type: "info", text: "Updating the site…", persist: true });
-      const followed = afterConfirmed ? await afterConfirmed().then(() => null, (error: unknown) => chainFailure(error).text) : null;
+      const followed = afterConfirmed ? await afterConfirmed(sent.hash).then(() => null, (error: unknown) => chainFailure(error).text) : null;
       await reload();
       window.setTimeout(() => void reload(), INDEX_DELAY_MS);
       setFeedback(followed ? { type: "err", text: `${done} The site didn't follow yet: ${followed}` } : { type: "ok", text: done, drawn: true });

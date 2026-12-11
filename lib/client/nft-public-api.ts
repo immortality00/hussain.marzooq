@@ -1,7 +1,9 @@
 import type { HistoryRow, ResaleListing } from "@/lib/nft/history";
+import type { RecipientCheck } from "@/lib/nft/send-address";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 
-// The NFT page's calls to the site: an artwork as the chain holds it now, and a purchase's confirmation.
+// The NFT page's calls to the site: an artwork as the chain holds it now, and the confirmation of a purchase, a
+// send or a burn of its copies.
 
 export type ListingReply =
   | { state: "read" | "confirmed"; item: PublicNftItem }
@@ -11,7 +13,7 @@ export type ListingReply =
 
 const TIMEOUT_MS = 20_000;
 
-/** The artwork fresh from the chain; with `hash`, whether that purchase of it is on the chain yet. */
+/** The artwork fresh from the chain; with `hash`, whether that purchase, send or burn of it is on the chain yet. */
 export async function readListing(id: string, hash?: string): Promise<ListingReply> {
   let response: Response;
   try {
@@ -34,18 +36,18 @@ export async function readListing(id: string, hash?: string): Promise<ListingRep
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export type PurchaseFollow = { state: "confirmed"; item: PublicNftItem } | { state: "failed" } | { state: "unrelated" } | { state: "timeout" };
+export type OperationFollow = { state: "confirmed"; item: PublicNftItem } | { state: "failed" } | { state: "unrelated" } | { state: "timeout" };
 
 /**
- * Asks until TzKT shows the purchase applied (or refused), every 3 s for up to 3 minutes; each look in
- * between reports the latest block (`onPending`). A failed look (TzKT slow, a dropped request) is just another
- * look later.
+ * Asks until TzKT shows the operation (a purchase, a send or a burn) applied (or refused), every 3 s for up to 3
+ * minutes; each look in between reports the latest block (`onPending`). A failed look (TzKT slow, a dropped
+ * request) is just another look later.
  */
-export async function followPurchase(
+export async function followOperation(
   id: string,
   hash: string,
   { everyMs = 3_000, giveUpMs = 180_000, onPending }: { everyMs?: number; giveUpMs?: number; onPending?: (head: number | null) => void } = {}
-): Promise<PurchaseFollow> {
+): Promise<OperationFollow> {
   const deadline = Date.now() + giveUpMs;
   while (Date.now() < deadline) {
     const reply = await readListing(id, hash).catch(() => null);
@@ -80,6 +82,12 @@ export type ArtworkActivityReply = { history: HistoryRow[]; resale: ResaleListin
 /** An artwork's history and its collectors' resale listings (NftHistory, FromCollectors). */
 export function readActivity(id: string): Promise<ArtworkActivityReply> {
   return post<ArtworkActivityReply>(`/api/nft/${encodeURIComponent(id)}/activity`, {}, "The history couldn't be read. Try again.");
+}
+
+/** What the chain says about `recipient` for the wallet sending to it (a lookalike, a contract, never used). */
+export async function checkRecipient(wallet: string, recipient: string): Promise<RecipientCheck> {
+  const reply = await post<{ check: RecipientCheck }>("/api/nft/send-check", { wallet, recipient }, "The address couldn't be checked. Try again.");
+  return reply.check;
 }
 
 /** How many copies of each artwork minted here a wallet holds, by token id. */
