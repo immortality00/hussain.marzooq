@@ -16,7 +16,7 @@ const COLLECTION = "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx";
 const READ_AT = "2026-11-30T12:00:00.000Z";
 
 const edition = { cap: 10, minted: 2, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false };
-const sale = (priceMutez: number) => ({ priceMutez, start: "2026-11-30T10:00:00.000Z", end: null, maxPerBuy: 3, paused: false });
+const sale = (priceMutez: number) => ({ priceMutez, start: "2026-11-30T10:00:00.000Z", end: null, maxPerWallet: 3, paused: false });
 
 test.beforeAll(async () => {
   const db = await e2eDb();
@@ -80,7 +80,7 @@ test.beforeAll(async () => {
         ...base!.nft.chain,
         minted: 0,
         holders: 0,
-        facts: { edition: singleEdition, sale: { ...sale(3_000_000), maxPerBuy: 1 }, commercialPriceMutez: 5_000_000, salesPaused: false },
+        facts: { edition: singleEdition, sale: { ...sale(3_000_000), maxPerWallet: 1 }, commercialPriceMutez: 5_000_000, salesPaused: false },
       },
     },
   });
@@ -149,7 +149,7 @@ function listed(priceMutez: number) {
 const buyWindow = (page: Page) => page.getByRole("dialog", { name: TITLE });
 const priceBox = (page: Page) => buyWindow(page).getByText("Price", { exact: true }).locator("..");
 
-test("the panel draws the chain's terms: price, copies up to the listing's limit, the total", async ({ page }) => {
+test("the panel draws the chain's terms: price, copies up to the limit per wallet, the total", async ({ page }) => {
   const wallet = walletRequests(page);
   await page.goto(`/nft/${NAME}`);
   const dialog = buyWindow(page);
@@ -157,6 +157,8 @@ test("the panel draws the chain's terms: price, copies up to the listing's limit
   await expect(priceBox(page)).toContainText(/Price\s*2\.5/);
   await expect(dialog.getByText("2 of 10 collected")).toBeVisible();
   await expect(dialog.getByText("2 owners")).toBeVisible();
+  // No wallet known: the listing's limit itself.
+  await expect(dialog.getByText("Up to 3 per wallet.")).toBeVisible();
 
   const more = dialog.getByRole("button", { name: "One copy more" });
   await more.click();
@@ -220,16 +222,20 @@ test("the window reads the artwork's history and its collectors' listings from t
   await expect(dialog.getByRole("link", { name: "Buy on objkt" })).toHaveAttribute("href", /objkt\.com\/tokens\//);
 });
 
-test("a wallet connected earlier: the artworks it holds say so, on the card and in the window; Disconnect forgets it", async ({ page }) => {
+test("a wallet connected earlier: what it holds and what it may still collect, on the card and in the window; Disconnect forgets it", async ({ page }) => {
   const wallet = walletRequests(page);
   await page.addInitScript(() => window.localStorage.setItem("hm.nft.wallet", "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq"));
-  await page.route("**/api/nft/holdings", (route) => route.fulfill({ json: { ok: true, owned: { [String(TOKEN_ID)]: 3 } } }));
+  // It holds 3 (one was sent to it) and bought 2: the limit counts what it bought.
+  await page.route("**/api/nft/holdings", (route) =>
+    route.fulfill({ json: { ok: true, owned: { [String(TOKEN_ID)]: 3 }, bought: { [String(TOKEN_ID)]: 2 } } })
+  );
   // The artwork's own page renders on request, with the collection behind its window. /nft itself is made at build
   // time (revalidate 300), from the seeded database — this test's artwork is inserted after the build, so it isn't
   // there on a production server (CI), only on `next dev`.
   await page.goto(`/nft/${NAME}`);
   const dialog = buyWindow(page);
   await expect(dialog.getByText("You own 3 editions")).toBeVisible();
+  await expect(dialog.getByText("You can collect 1 more.")).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("You own 3", { exact: true }).first()).toBeVisible();
@@ -255,8 +261,9 @@ test("Add to cart in the window: the cart opens with it, its total and the netwo
   const cart = cartWindow(page);
   await expect(cart.getByRole("link", { name: TITLE })).toHaveAttribute("href", `/nft/${NAME}`);
   await expect(cart.getByText("Total")).toBeVisible();
-  // One purchase's fee, and the storage of a wallet's first copy of it: 0.0035 + 0.01675 tez, rounded up.
-  await expect(cart.getByText(/^about 0\.021/)).toBeVisible();
+  // One purchase's fee, the storage of a wallet's first copy of it and of its count on the sale contract:
+  // 0.0035 + 2 × 0.01675 tez, rounded up.
+  await expect(cart.getByText(/^about 0\.037/)).toBeVisible();
   await expect(cart.getByRole("button", { name: "Buy", exact: true })).toBeEnabled();
   await expect(cart.getByRole("button", { name: "Close" })).toBeFocused();
 

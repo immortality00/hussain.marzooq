@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { connectNewWallet, rememberedWallet, useTezosWallet } from "@/hooks/useTezosWallet";
-import { rememberCollector } from "@/lib/client/collector-wallet";
+import { readCollector, rememberCollector } from "@/lib/client/collector-wallet";
 import { followOperation, readListing } from "@/lib/client/nft-public-api";
 import { sendCalls } from "@/lib/client/tezos-wallet";
 import { chainFailure } from "@/lib/nft/contract-errors";
@@ -101,10 +101,10 @@ export function usePurchaseStore(onFresh: (item: PublicNftItem) => void, onColle
     job.current = { terms: null, seed: newProgressSeed() };
     return run(item.id, async () => {
       step(item.id, "check");
-      const reply = await readListing(item.id);
+      const reply = await readListing(item.id, { wallet: wallet.address ?? readCollector() ?? undefined });
       if (reply.state !== "read") throw new Error("The site couldn't read the artwork. Try again.");
       onFresh(reply.item);
-      const now = itemTerms(reply.item, Date.now());
+      const now = itemTerms(reply.item, Date.now(), reply.bought ?? null);
       if (!now) return set(item.id, { kind: "error", text: "This artwork isn't sold here." });
       job.current = { terms: now, seed: job.current?.seed ?? newProgressSeed() };
       const change = what.kind === "copy" ? termsChange(what.line, seen, now) : rightsChange(seen, now);

@@ -5,7 +5,7 @@ import { Minus, Plus } from "lucide-react";
 const STEP =
   "hm-press hm-press-quick grid size-9 place-items-center rounded-full text-foreground hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-40";
 
-/** How many copies, from 1 up to `max` (the listing's limit per purchase and the copies left). */
+/** How many copies, from 1 up to `max` (what the wallet may still collect, and the copies left). */
 export function QuantityStepper({
   value,
   max,

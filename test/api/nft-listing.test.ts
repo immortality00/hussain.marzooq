@@ -13,6 +13,8 @@ const { chain, limits, revalidated } = vi.hoisted(() => ({
     paused: false,
     group: [] as Record<string, unknown>[],
     down: false,
+    /** What the wallet asked about has bought on the sale contract, by token id. */
+    bought: new Map<string, number>(),
     reads: 0,
   },
   limits: new Set<string>(),
@@ -40,11 +42,14 @@ vi.mock("@/lib/server/tzkt", () => {
     },
     tzktTokenCounts: async (_contract: string, ids: string[]) => (up(), new Map(ids.map((id) => [id, { holders: chain.holders, burned: 0 }]))),
     tzktGroupTransactions: async () => (up(), chain.group),
+    tzktWalletTokens: async () => (up(), new Map<string, number>()),
+    tzktWalletBought: async () => (up(), chain.bought),
   };
 });
 
 import { POST } from "@/app/api/nft/[id]/listing/route";
 import { forgetListingReads, READ_EVERY_MS } from "@/lib/server/nft-listing";
+import { forgetActivity } from "@/lib/server/nft-activity";
 
 const NOW = new Date("2026-11-30T12:00:00Z");
 const ARTWORK = new ObjectId();
@@ -52,7 +57,7 @@ const HIDDEN = new ObjectId();
 const ELSEWHERE = new ObjectId();
 const HASH = `oo${"A".repeat(49)}`;
 const EDITION = { cap: "10", floor: "1000000", minted: "2", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
-const SALE = { end: null, price: "2500000", start: "2026-11-30T10:00:00Z", paused: false, max_per_buy: "3" };
+const SALE = { end: null, price: "2500000", start: "2026-11-30T10:00:00Z", paused: false, max_per_wallet: "3" };
 
 const minted = (_id: ObjectId, over: Record<string, unknown> = {}) => ({
   _id,
@@ -100,7 +105,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   forgetListingReads();
-  Object.assign(chain, { holders: 0, paused: false, group: [], down: false, reads: 0 });
+  forgetActivity();
+  Object.assign(chain, { holders: 0, paused: false, group: [], down: false, reads: 0, bought: new Map() });
   chain.bigmaps = new Map<string, unknown>([
     ["editions:4", EDITION],
     ["sales:4", SALE],
@@ -130,6 +136,9 @@ describe("refusals before anything is read", () => {
     expect((await post(String(ARTWORK), { hash: "op123" })).status).toBe(400);
     expect((await post(String(ARTWORK), { hash: 42 })).status).toBe(400);
     expect((await post(String(ARTWORK), { hash: "A".repeat(5_000) })).status).toBe(400);
+    for (const wallet of ["", "tz1short", 42, TEZOS_CONTRACTS.sale, "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLW0", "A".repeat(5_000)]) {
+      expect((await post(String(ARTWORK), { wallet })).status).toBe(400);
+    }
     expect(chain.reads).toBe(0);
   });
 
@@ -166,11 +175,21 @@ describe("the artwork as the chain holds it now", () => {
       state: "read",
       item: {
         nft: { status: "available", price: 2.5, editionsTotal: 10, editionsRemaining: 8 },
-        token: { tokenId: 4, collectHere: true, priceMutez: 2_500_000, holders: 2, facts: { sale: { maxPerBuy: 3 } } },
+        token: { tokenId: 4, collectHere: true, priceMutez: 2_500_000, holders: 2, facts: { sale: { maxPerWallet: 3 } } },
       },
     });
     expect(stored()).toMatchObject({ status: "available", chain: { minted: 2, holders: 2 } });
     expect(revalidated).toEqual(["/(site)/nft:layout"]);
+  });
+
+  test("with a wallet: how many copies it has bought of this artwork (0 when none), for its limit per wallet", async () => {
+    chain.bought = new Map([["4", 2], ["9", 5]]);
+    expect(await (await post(String(ARTWORK), { wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })).json()).toMatchObject({ ok: true, state: "read", bought: 2 });
+    forgetActivity();
+    chain.bought = new Map([["9", 5]]);
+    expect(await (await post(String(ARTWORK), { wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })).json()).toMatchObject({ bought: 0 });
+    // Without one, nothing about any wallet is read or answered.
+    expect((await (await post(String(ARTWORK))).json()).bought).toBeUndefined();
   });
 
   test("read again within 10 s: the stored facts answer, TzKT isn't asked", async () => {

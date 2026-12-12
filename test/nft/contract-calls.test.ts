@@ -55,10 +55,10 @@ describe("contract calls", () => {
   });
 
   test("a listing goes to the sale contract", () => {
-    expect(setSaleCall(4, { priceMutez: 3_000_000, start: "2026-11-28T11:59:00.000Z", end: null, maxPerBuy: 1 })).toEqual({
+    expect(setSaleCall(4, { priceMutez: 3_000_000, start: "2026-11-28T11:59:00.000Z", end: null, maxPerWallet: 1 })).toEqual({
       contract: sale,
       entrypoint: "set_sale",
-      args: { token_id: "4", price: "3000000", start: "2026-11-28T11:59:00.000Z", end: null, max_per_buy: "1" },
+      args: { token_id: "4", price: "3000000", start: "2026-11-28T11:59:00.000Z", end: null, max_per_wallet: "1" },
     });
   });
 

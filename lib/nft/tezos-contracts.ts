@@ -27,10 +27,10 @@ export type TezosContracts = {
 
 export const TEZOS_CONTRACTS: TezosContracts = {
   network: "shadownet",
-  tag: "tezos-shadownet-v2",
+  tag: "tezos-shadownet-v3",
   payout: "KT1MMHoyb2hmQet7FcSJ9UvMqDtXf8PEuyPT",
   collection: "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx",
-  sale: "KT1FJAwejtFW4z8V81LBCkuMBDuBRdJU3b73",
+  sale: "KT1BiUWBX5X6ZnhxMZeg5U21B5Z2ehb3Brgd",
   creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
   rpcUrl: "https://rpc.shadownet.teztnets.com",
   tzktApi: "https://api.shadownet.tzkt.io",

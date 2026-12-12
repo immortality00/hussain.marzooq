@@ -97,7 +97,9 @@ describe("a purchase's refusals", () => {
     expect(chainFailure(refused("NOT_STARTED")).text).toBe("This sale hasn't started yet.");
     expect(chainFailure(refused("SALE_ENDED")).text).toBe("This sale has ended.");
     expect(chainFailure(refused("MINTING_ENDED")).text).toBe("This edition has closed.");
-    expect(chainFailure(refused("BAD_QUANTITY")).text).toBe("That many copies can't be bought at once.");
+    expect(chainFailure(refused("BAD_QUANTITY")).text).toBe("That number of copies can't be bought.");
+    expect(chainFailure(refused("WALLET_LIMIT")).text).toBe("This wallet has bought as many copies as the listing allows.");
+    expect(chainFailure(refused("WALLET_LIMIT"), "collector").text).toBe("This wallet has collected as many copies as one wallet may.");
     expect(chainFailure(refused("WRONG_AMOUNT")).text).toBe("The price has just changed.");
     expect(chainFailure(refused("NOT_HOLDER")).text).toBe("Only the wallet holding this artwork can buy its commercial rights.");
   });

@@ -14,7 +14,7 @@ export function useNftMintState(initial: MediaItem | null) {
   const [where, setWhere] = useState<NftWhere>(startWhere);
   const [file, setFile] = useState<File | null>(null);
   const [free, setFree] = useState(false);
-  const [maxPerBuy, setMaxPerBuy] = useState("1");
+  const [maxPerWallet, setMaxPerWallet] = useState("1");
   const [commercial, setCommercial] = useState(false);
   const [commercialPrice, setCommercialPrice] = useState("");
   const [royalty, setRoyalty] = useState(String(nft.settings.royaltyPercent));
@@ -26,7 +26,7 @@ export function useNftMintState(initial: MediaItem | null) {
     setWhere(nft.mintingOpen ? "site" : "elsewhere");
     setFile(null);
     setFree(false);
-    setMaxPerBuy("1");
+    setMaxPerWallet("1");
     setCommercial(false);
     setCommercialPrice("");
     setRoyalty(String(nft.settings.royaltyPercent));
@@ -44,8 +44,8 @@ export function useNftMintState(initial: MediaItem | null) {
     setFile,
     free,
     setFree,
-    maxPerBuy,
-    setMaxPerBuy,
+    maxPerWallet,
+    setMaxPerWallet,
     commercial,
     setCommercial,
     commercialPrice,

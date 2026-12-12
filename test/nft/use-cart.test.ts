@@ -31,7 +31,7 @@ vi.mock("@/lib/client/nft-public-api", () => ({
     return site.follow;
   },
 }));
-vi.mock("@/lib/client/collector-wallet", () => ({ rememberCollector: (address: string) => kept.push(address) }));
+vi.mock("@/lib/client/collector-wallet", () => ({ readCollector: () => null, rememberCollector: (address: string) => kept.push(address) }));
 vi.mock("@/lib/client/tezos-wallet", () => ({
   onWalletAccount: () => {},
   hasStoredWallet: () => Boolean(wallet.remembered),
@@ -87,7 +87,7 @@ function artwork(tokenId: number, over: { priceMutez?: number; minted?: number; 
       resale: null,
       facts: {
         edition: { cap, minted, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: commercialPriceMutez ? 1_000_000 : null, commercial: false },
-        sale: { priceMutez, start: "2026-12-11T10:00:00Z", end: null, maxPerBuy: 3, paused: false },
+        sale: { priceMutez, start: "2026-12-11T10:00:00Z", end: null, maxPerWallet: 3, paused: false },
         commercialPriceMutez,
         salesPaused: false,
       },

@@ -2,7 +2,7 @@ import { buildHistory, type HistoryRow, type ResaleListing } from "@/lib/nft/his
 import { textToHex } from "@/lib/nft/ipfs-cid";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { objktActiveListings, objktMarketEvents } from "./objkt";
-import { tzktAppliedCalls, tzktTokenTransfers, tzktWalletTokens } from "./tzkt";
+import { tzktAppliedCalls, tzktTokenTransfers, tzktWalletBought, tzktWalletTokens } from "./tzkt";
 
 // What the NFT window reads when it opens an artwork minted here: its history and the resale listings of it.
 // Every chain fact comes from TzKT; the marketplace side from objkt's indexer, which a failure there leaves out
@@ -37,16 +37,23 @@ export async function artworkActivity(onchain: { tokenId: number; metadataUri: s
   return activity;
 }
 
-/** A wallet's copies of the artworks minted here, by token id. Kept 10 s per wallet. */
-const keptHoldings = new Map<string, { at: number; owned: Record<string, number> }>();
+/**
+ * A wallet and the artworks minted here, by token id: the copies it holds ("You own …"), and the copies it has
+ * bought on the sale contract, which its limit per wallet counts (what it holds, sends or receives changes nothing
+ * there). Kept 10 s per wallet.
+ */
+export type WalletHoldings = { owned: Record<string, number>; bought: Record<string, number> };
 
-export async function walletHoldings(address: string): Promise<Record<string, number>> {
+const keptHoldings = new Map<string, { at: number; holdings: WalletHoldings }>();
+
+export async function walletHoldings(address: string): Promise<WalletHoldings> {
   const cached = keptHoldings.get(address);
-  if (cached && Date.now() - cached.at < 10_000) return cached.owned;
-  const owned = Object.fromEntries(await tzktWalletTokens(address, TEZOS_CONTRACTS.collection));
+  if (cached && Date.now() - cached.at < 10_000) return cached.holdings;
+  const [owned, bought] = await Promise.all([tzktWalletTokens(address, TEZOS_CONTRACTS.collection), tzktWalletBought(address)]);
+  const holdings = { owned: Object.fromEntries(owned), bought: Object.fromEntries(bought) };
   if (keptHoldings.size > 500) keptHoldings.clear();
-  keptHoldings.set(address, { at: Date.now(), owned });
-  return owned;
+  keptHoldings.set(address, { at: Date.now(), holdings });
+  return holdings;
 }
 
 /** After an operation on this artwork: its history and those wallets' copies are read fresh next time. */

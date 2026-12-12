@@ -34,7 +34,7 @@ function openEdition(status: PublicNftItem["nft"]["status"] = "available"): Publ
       priceMutez: 3_000_000,
       facts: {
         edition: { cap: null, minted: 4, mintEnd: END, floorMutez: 1, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false },
-        sale: { priceMutez: 3_000_000, start: "2026-12-11T09:00:00.000Z", end: null, maxPerBuy: 2, paused: false },
+        sale: { priceMutez: 3_000_000, start: "2026-12-11T09:00:00.000Z", end: null, maxPerWallet: 2, paused: false },
         commercialPriceMutez: null,
         salesPaused: false,
       },

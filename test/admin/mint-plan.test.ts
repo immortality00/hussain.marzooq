@@ -12,7 +12,7 @@ const form: MintForm = {
   until: "",
   free: false,
   price: "",
-  maxPerBuy: "1",
+  maxPerWallet: "1",
   commercial: false,
   commercialPrice: "",
 };
@@ -27,7 +27,7 @@ describe("planMint", () => {
 
   test("a price lists it from a minute ago, so the chain's clock has passed the start", () => {
     const planned = planMint({ ...form, price: "6" }, settings, NOW);
-    expect(planned.ok && planned.plan.listing).toEqual({ priceMutez: 6_000_000, start: "2026-11-28T11:59:00.000Z", end: null, maxPerBuy: 1 });
+    expect(planned.ok && planned.plan.listing).toEqual({ priceMutez: 6_000_000, start: "2026-11-28T11:59:00.000Z", end: null, maxPerWallet: 1 });
     expect(planned.ok && planned.plan.belowMinimum).toBe(false);
   });
 
@@ -44,8 +44,8 @@ describe("planMint", () => {
   });
 
   test("an edition keeps its copies per purchase; commercial rights are for a 1/1, at least the minimum", () => {
-    const edition = planMint({ ...form, editionType: "limited", total: "10", price: "6", maxPerBuy: "3" }, settings, NOW);
-    expect(edition.ok && edition.plan.listing?.maxPerBuy).toBe(3);
+    const edition = planMint({ ...form, editionType: "limited", total: "10", price: "6", maxPerWallet: "3" }, settings, NOW);
+    expect(edition.ok && edition.plan.listing?.maxPerWallet).toBe(3);
     expect(planMint({ ...form, editionType: "limited", total: "10", commercial: true }, settings, NOW)).toEqual({
       ok: false,
       error: "Commercial rights are for single-copy artworks only.",

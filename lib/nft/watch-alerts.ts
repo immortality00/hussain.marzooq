@@ -197,10 +197,10 @@ function describer(ctx: WatchAlertContext) {
         const name = artwork(payload.token_id);
         const from = text(payload.start) ? `, from ${dubaiTime(text(payload.start))}` : "";
         const until = text(payload.end) ? ` until ${dubaiTime(text(payload.end))}` : "";
-        const most = count(payload.max_per_buy);
+        const most = count(payload.max_per_wallet);
         return {
           title: `Listed — ${name}`,
-          sentence: `${startSentence(name)} listed at ${priceText(count(payload.price))}${from}${until}${most ? `, up to ${most} per purchase` : ""}.`,
+          sentence: `${startSentence(name)} listed at ${priceText(count(payload.price))}${from}${until}${most ? `, up to ${most} per wallet` : ""}.`,
           kind: "artwork",
         };
       }

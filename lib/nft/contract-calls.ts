@@ -31,7 +31,7 @@ export const setSaleCall = (tokenId: number, listing: Listing): ContractCall => 
     price: String(listing.priceMutez),
     start: listing.start,
     end: listing.end,
-    max_per_buy: String(listing.maxPerBuy),
+    max_per_wallet: String(listing.maxPerWallet),
   },
 });
 

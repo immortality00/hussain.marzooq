@@ -5,7 +5,7 @@ import { useNow } from "@/hooks/useNow";
 import { cartRoom } from "@/lib/nft/cart";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCollect } from "../CollectProvider";
-import { itemTerms } from "../terms";
+import { boughtIn, itemTerms } from "../terms";
 import { InCartNote } from "./InCartNote";
 
 const WIDE = "w-full justify-center disabled:opacity-60";
@@ -23,7 +23,7 @@ export function CardCartButtons({ item, free }: { item: PublicNftItem; free: boo
 
   const { cart, busy } = collect;
   const cartLine = cart.lines.find((entry) => entry.id === item.id);
-  const terms = now === null ? null : itemTerms(item, now);
+  const terms = now === null ? null : itemTerms(item, now, boughtIn(collect.collector.bought, item));
   const room = terms ? cartRoom(cartLine, terms.maxQuantity) : cartLine ? 0 : 1;
   const press = (action: () => void) => (event: React.MouseEvent) => {
     event.stopPropagation();

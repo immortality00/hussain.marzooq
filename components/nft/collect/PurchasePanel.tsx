@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/shared/Button";
 import { useNow } from "@/hooks/useNow";
 import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
-import { lineTotalMutez, statusRefusal } from "@/lib/nft/purchase";
+import { buyRefusal, lineTotalMutez, walletLimitText } from "@/lib/nft/purchase";
 import { shortWallet } from "@/lib/nft/tezos-contracts";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCollect } from "./CollectProvider";
@@ -12,7 +12,7 @@ import { Countdown } from "./Countdown";
 import { PurchaseStatus } from "./PurchaseStatus";
 import { QuantityStepper } from "./QuantityStepper";
 import { TezPrice } from "./TezPrice";
-import { itemTerms } from "./terms";
+import { boughtIn, itemTerms } from "./terms";
 import { BuyProgress } from "./BuyProgress";
 import { InCartNote } from "./cart/InCartNote";
 import { cartRoom } from "@/lib/nft/cart";
@@ -40,7 +40,7 @@ export function PurchasePanel({
   const [quantity, setQuantity] = useState(1);
   // The rights choice starts as the cart has it, so the window and the cart never disagree.
   const [withRights, setWithRights] = useState(() => collect?.cart.lines.find((entry) => entry.id === item.id)?.commercial ?? false);
-  const terms = now === null ? null : itemTerms(item, now);
+  const terms = now === null ? null : itemTerms(item, now, boughtIn(collect?.collector.bought, item));
   if (!terms || !collect) return null;
 
   const { purchase, moves, cart } = collect;
@@ -66,7 +66,8 @@ export function PurchasePanel({
   const total = lineTotalMutez(line, terms);
   const free = terms.priceMutez !== null && terms.priceMutez <= FREE_MUTEZ;
   const holderRights = canBuy ? null : terms.rightsPriceMutez;
-  const reason = canBuy || holderRights !== null ? null : statusRefusal(terms.status);
+  const reason = canBuy || holderRights !== null ? null : buyRefusal(terms);
+  const limit = walletLimitText(terms);
 
   return (
     <div className="space-y-3">
@@ -81,6 +82,7 @@ export function PurchasePanel({
               <QuantityStepper value={count} max={terms.maxQuantity} disabled={elsewhere} onChange={setQuantity} />
             ) : null}
           </div>
+          {limit ? <p className="text-xs text-muted-foreground">{limit}</p> : null}
           {terms.commercialPriceMutez !== null ? (
             <label className="flex items-center gap-2.5 text-sm">
               <input

@@ -45,7 +45,7 @@ export function NftListingForm({
   const sale = chain.sale;
   const edition = chain.edition;
   const [price, setPrice] = useState(sale ? mutezToTez(sale.priceMutez) : "");
-  const [perBuy, setPerBuy] = useState(String(sale?.maxPerBuy ?? 1));
+  const [perWallet, setPerWallet] = useState(String(sale?.maxPerWallet ?? 1));
   const [end, setEnd] = useState(sale?.end ? localInput(sale.end) : "");
   if (!edition || edition.retired) return null;
   const single = edition.cap === 1;
@@ -57,7 +57,7 @@ export function NftListingForm({
         priceMutez: tezToMutez(price),
         start: sale ? new Date(sale.start) : new Date(Date.now() - START_LEEWAY_MS),
         end: end ? new Date(end) : null,
-        maxPerBuy: Number(perBuy),
+        maxPerWallet: Number(perWallet),
       },
       { floorMutez: edition!.floorMutez, singleCopy: single }
     );
@@ -85,8 +85,8 @@ export function NftListingForm({
         </div>
         {!single ? (
           <label className="space-y-1">
-            <span className="text-sm font-medium">Copies per purchase</span>
-            <input value={perBuy} onChange={(e) => setPerBuy(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" className={adminInputClasses()} />
+            <span className="text-sm font-medium">Copies per wallet</span>
+            <input value={perWallet} onChange={(e) => setPerWallet(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" className={adminInputClasses()} />
           </label>
         ) : null}
         <label className="space-y-1">

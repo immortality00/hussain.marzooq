@@ -98,18 +98,29 @@ export const cartTotalMutez = (checks: LineCheck[]) => buyable(checks).reduce((s
 
 /**
  * What the network takes on top of the prices, measured on Shadownet (2026-12-11): a purchase's fee was 0.0012 to
- * 0.0033 tez, and the first copy of an artwork in a wallet stores 67 bytes at 250 mutez a byte. Storage is priced
- * the same on mainnet. An estimate, a little above the measures: the wallet shows the exact figure.
+ * 0.0033 tez, and the first copy of an artwork in a wallet stores 67 bytes at 250 mutez a byte. The first purchase
+ * of an artwork by a wallet also stores its count on the sale contract (the limit per wallet, NFT2c), an entry of
+ * the same shape. Storage is priced the same on mainnet. An estimate, a little above the measures: the wallet shows
+ * the exact figure.
  */
 export const FEE_PER_PURCHASE_MUTEZ = 3_500;
 export const STORAGE_PER_NEW_ARTWORK_MUTEZ = 67 * 250;
+export const STORAGE_PER_NEW_COUNT_MUTEZ = 67 * 250;
 
-/** The estimate for these artworks; `owned` (copies the wallet holds, by token id) leaves out storage already paid. */
-export function networkCostMutez(tokenIds: number[], owned: Record<string, number> | null): number {
-  return tokenIds.reduce(
-    (sum, tokenId) => sum + FEE_PER_PURCHASE_MUTEZ + ((owned?.[String(tokenId)] ?? 0) > 0 ? 0 : STORAGE_PER_NEW_ARTWORK_MUTEZ),
-    0
-  );
+/**
+ * The estimate for these artworks, bought for the wallet itself: `owned` (copies it holds) and `bought` (copies it
+ * has bought on the sale contract), by token id, leave out storage already paid; unknown counts as none.
+ */
+export function networkCostMutez(
+  tokenIds: number[],
+  owned: Record<string, number> | null,
+  bought: Record<string, number> | null = null
+): number {
+  return tokenIds.reduce((sum, tokenId) => {
+    const holds = (owned?.[String(tokenId)] ?? 0) > 0;
+    const counted = (bought?.[String(tokenId)] ?? 0) > 0;
+    return sum + FEE_PER_PURCHASE_MUTEZ + (holds ? 0 : STORAGE_PER_NEW_ARTWORK_MUTEZ) + (counted ? 0 : STORAGE_PER_NEW_COUNT_MUTEZ);
+  }, 0);
 }
 
 /** An estimate in tez, rounded up to a thousandth: "0.061". */

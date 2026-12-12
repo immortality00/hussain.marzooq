@@ -34,6 +34,11 @@ vi.mock("@/lib/server/tzkt", () => ({
     if (chain.failing) throw new Error("TzKT answered 500.");
     return new Map([["4", 2]]);
   },
+  // Bought 3 of token 4 and 1 of token 5, whatever it holds now (it sent some away).
+  tzktWalletBought: async () => {
+    if (chain.failing) throw new Error("TzKT answered 500.");
+    return new Map([["4", 3], ["5", 1]]);
+  },
 }));
 vi.mock("@/lib/server/objkt", () => ({
   objktMarketEvents: async () => {
@@ -112,9 +117,9 @@ describe("POST /api/nft/[id]/activity", () => {
 });
 
 describe("POST /api/nft/holdings", () => {
-  test("a wallet's copies by token id", async () => {
+  test("a wallet's copies, and what it has bought on the sale contract, by token id", async () => {
     const response = await askHoldings({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" });
-    expect(await response.json()).toEqual({ ok: true, owned: { 4: 2 } });
+    expect(await response.json()).toEqual({ ok: true, owned: { 4: 2 }, bought: { 4: 3, 5: 1 } });
   });
 
   test("refusals: not a wallet address, another site, too many requests, TzKT down", async () => {

@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { connectNewWallet, rememberedWallet, useTezosWallet } from "@/hooks/useTezosWallet";
-import { rememberCollector } from "@/lib/client/collector-wallet";
+import { readCollector, rememberCollector } from "@/lib/client/collector-wallet";
 import { cartLinesOf, readCartText, subscribeCart, writeCart } from "@/lib/client/nft-cart";
 import { followCart, readCart } from "@/lib/client/nft-public-api";
 import { sendCalls } from "@/lib/client/tezos-wallet";
@@ -12,7 +12,7 @@ import { newProgressSeed } from "@/lib/nft/progress-lines";
 import { purchaseCalls, termsChange, type PurchaseLine, type PurchaseTerms } from "@/lib/nft/purchase";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { BuyStep } from "../BuyProgress";
-import { itemTerms } from "../terms";
+import { boughtIn, itemTerms } from "../terms";
 
 export type CartPhase =
   | { kind: "idle" }
@@ -36,11 +36,19 @@ const noCart = () => null;
 /** The cart as stored right now: edits read it here, so two in a row (or one from another tab) never undo each other. */
 const storedLines = () => cartLinesOf(readCartText());
 
-/** Each cart line checked against what the page knows of its artwork now. */
-export function cartChecks(lines: CartLine[], items: Map<string, PublicNftItem>, now: number): LineCheck[] {
+/**
+ * Each cart line checked against what the page knows of its artwork now; `bought`: the copies the collector's
+ * wallet has bought of each, by token id, when known (its limit per wallet counts them).
+ */
+export function cartChecks(
+  lines: CartLine[],
+  items: Map<string, PublicNftItem>,
+  now: number,
+  bought: Record<string, number> | null = null
+): LineCheck[] {
   return lines.map((line) => {
     const item = items.get(line.id);
-    return checkLine(line, item ? itemTerms(item, now) : null);
+    return checkLine(line, item ? itemTerms(item, now, boughtIn(bought, item)) : null);
   });
 }
 
@@ -115,17 +123,20 @@ export function useCartStore(onFresh: (item: PublicNftItem) => void, onCollected
     }
   }
 
-  /** Checks out every line that can be bought on the terms the window shows (`items`: the page's artworks). */
-  function checkout(items: Map<string, PublicNftItem>) {
+  /**
+   * Checks out every line that can be bought on the terms the window shows (`items`: the page's artworks;
+   * `bought`: what the collector's wallet has bought of each, when known).
+   */
+  function checkout(items: Map<string, PublicNftItem>, bought: Record<string, number> | null = null) {
     if (running.current) return;
     job.current = { ready: [], seed: newProgressSeed() };
     setNotes({});
     return run(async () => {
-      const seen = buyable(cartChecks(lines, items, Date.now()));
+      const seen = buyable(cartChecks(lines, items, Date.now(), bought));
       if (!seen.length) throw new Error("Nothing in the cart can be bought right now.");
       step("check");
       const ids = seen.map((check) => check.line.id);
-      const reply = await readCart(ids);
+      const reply = await readCart(ids, { wallet: wallet.address ?? readCollector() ?? undefined });
       if (reply.state !== "read") throw new Error("The site couldn't read the cart's artworks. Try again.");
       reply.items.forEach(onFresh);
       const fresh = new Map(reply.items.map((item) => [item.id, item]));
@@ -135,8 +146,8 @@ export function useCartStore(onFresh: (item: PublicNftItem) => void, onCollected
       for (const check of seen) {
         const item = fresh.get(check.line.id);
         const before = items.get(check.line.id);
-        const terms = item ? itemTerms(item, now) : null;
-        const shown = before ? itemTerms(before, now) : null;
+        const terms = item ? itemTerms(item, now, boughtIn(reply.bought, item)) : null;
+        const shown = before ? itemTerms(before, now, boughtIn(bought, before)) : null;
         const change = !terms || !shown ? "This artwork is no longer available." : termsChange(check.purchase, shown, terms);
         if (change) changed[check.line.id] = change;
         else if (item && terms) ready.push({ id: item.id, title: item.title, href: item.href, purchase: check.purchase, terms });

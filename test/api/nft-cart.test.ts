@@ -12,6 +12,8 @@ const { chain, limits, revalidated } = vi.hoisted(() => ({
     paused: false,
     group: [] as Record<string, unknown>[],
     down: false,
+    /** What the wallet asked about has bought on the sale contract, by token id. */
+    bought: new Map<string, number>(),
     /** Requests for the editions big map: one per read of the whole cart. */
     reads: 0,
   },
@@ -40,11 +42,14 @@ vi.mock("@/lib/server/tzkt", () => {
     },
     tzktTokenCounts: async (_contract: string, ids: string[]) => (up(), new Map(ids.map((id) => [id, { holders: 1, burned: 0 }]))),
     tzktGroupTransactions: async () => (up(), chain.group),
+    tzktWalletTokens: async () => (up(), new Map<string, number>()),
+    tzktWalletBought: async () => (up(), chain.bought),
   };
 });
 
 import { POST } from "@/app/api/nft/cart/route";
 import { forgetListingReads, READ_EVERY_MS } from "@/lib/server/nft-listing";
+import { forgetActivity } from "@/lib/server/nft-activity";
 
 const NOW = new Date("2026-12-11T12:00:00Z");
 const FOUR = new ObjectId();
@@ -52,7 +57,7 @@ const FIVE = new ObjectId();
 const HIDDEN = new ObjectId();
 const HASH = `oo${"A".repeat(49)}`;
 const EDITION = { cap: "10", floor: "1000000", minted: "2", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
-const SALE = { end: null, price: "2000000", start: "2026-12-11T10:00:00Z", paused: false, max_per_buy: "3" };
+const SALE = { end: null, price: "2000000", start: "2026-12-11T10:00:00Z", paused: false, max_per_wallet: "3" };
 
 const minted = (_id: ObjectId, tokenId: number, over: Record<string, unknown> = {}) => ({
   _id,
@@ -101,12 +106,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   forgetListingReads();
-  Object.assign(chain, { paused: false, group: [], down: false, reads: 0 });
+  forgetActivity();
+  Object.assign(chain, { paused: false, group: [], down: false, reads: 0, bought: new Map() });
   chain.bigmaps = new Map<string, unknown>([
     ["editions:4", EDITION],
     ["sales:4", SALE],
     ["editions:5", { ...EDITION, cap: "1", minted: "0" }],
-    ["sales:5", { ...SALE, price: "5000000", max_per_buy: "1" }],
+    ["sales:5", { ...SALE, price: "5000000", max_per_wallet: "1" }],
   ]);
   limits.clear();
   revalidated.length = 0;
@@ -168,6 +174,16 @@ describe("the cart's artworks as the chain holds them now", () => {
     expect(chain.reads).toBe(1);
     expect(storedChain(FOUR)).toMatchObject({ minted: 2 });
     expect(revalidated).toEqual(["/(site)/nft:layout"]);
+  });
+
+  test("with a wallet: what it has bought of each, by token id; a malformed wallet is refused", async () => {
+    chain.bought = new Map([["4", 1]]);
+    const body = await (await post({ ids: ids(FOUR, FIVE), wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })).json();
+    expect(body).toMatchObject({ ok: true, state: "read", bought: { 4: 1 } });
+    expect((await (await post({ ids: ids(FOUR) })).json()).bought).toBeUndefined();
+    for (const wallet of ["", "tz1short", 42, TEZOS_CONTRACTS.collection]) {
+      expect((await post({ ids: ids(FOUR), wallet })).status).toBe(400);
+    }
   });
 
   test("read again within 10 s: the stored facts answer; later, TzKT is asked again", async () => {

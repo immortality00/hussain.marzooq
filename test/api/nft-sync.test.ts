@@ -56,7 +56,7 @@ const LISTED = new ObjectId();
 const UNLISTED = new ObjectId();
 const ELSEWHERE = new ObjectId();
 const EDITION = { cap: "1", floor: "2000000", minted: "0", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
-const SALE = { end: null, price: "5000000", start: "2026-11-29T10:00:00Z", paused: false, max_per_buy: "1" };
+const SALE = { end: null, price: "5000000", start: "2026-11-29T10:00:00Z", paused: false, max_per_wallet: "1" };
 
 const minted = (_id: ObjectId, tokenId: number, title: string) => ({
   _id,

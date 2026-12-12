@@ -35,7 +35,7 @@ export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; m
       <WizardSummaryRow label="Status" value={status} />
       <WizardSummaryRow label="Edition" value={editionText} />
       <WizardSummaryRow label="Floor" value={edition ? `${mutezToTez(edition.floorMutez)} tez` : "—"} />
-      {sale ? <WizardSummaryRow label="Price" value={`${mutezToTez(sale.priceMutez)} tez · ${sale.maxPerBuy} per purchase`} /> : null}
+      {sale ? <WizardSummaryRow label="Price" value={`${mutezToTez(sale.priceMutez)} tez · ${sale.maxPerWallet} per wallet`} /> : null}
       {edition?.commercialFloorMutez != null ? (
         <WizardSummaryRow
           label="Commercial rights"

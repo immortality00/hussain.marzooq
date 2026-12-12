@@ -6,8 +6,9 @@ import { withRouteErrors } from "@/app/api/_lib/route-errors";
 import { fromAnotherSite } from "@/lib/auth/same-site";
 import { getDb } from "@/lib/server/db";
 import { mintingOpen } from "@/lib/server/nft-collection";
+import { isWalletAddress } from "@/lib/nft/tezos-contracts";
 import { OPERATION_HASH } from "@/lib/server/nft-draft-chain";
-import { forgetAfterOperation } from "@/lib/server/nft-activity";
+import { forgetAfterOperation, walletHoldings } from "@/lib/server/nft-activity";
 import { checkTokenOperation, findListedArtwork, refreshListedArtwork } from "@/lib/server/nft-listing";
 import { tzktHeadLevel } from "@/lib/server/tzkt";
 import { toPublicNftItems } from "@/lib/server/public-nfts";
@@ -17,8 +18,9 @@ export const dynamic = "force-dynamic";
 
 // The NFT page's Buy panel asks here: before a purchase, for the artwork as the chain holds it now; after a
 // purchase, a send or a burn of its copies, with the operation's hash, until TzKT shows it applied (the browser
-// asks again: nothing here waits). Every fact comes from TzKT. Public, so same-site only and limited per visitor
-// and for the whole site.
+// asks again: nothing here waits). With `wallet`, also how many copies that wallet has bought of it (its limit per
+// wallet counts them). Every fact comes from TzKT. Public, so same-site only and limited per visitor and for the
+// whole site.
 
 const WINDOW_MS = 10 * 60_000;
 const PER_VISITOR = 60;
@@ -34,6 +36,8 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!body) return refuse(400, "Send a JSON object.");
   const hash = body.hash;
   if (hash !== undefined && (typeof hash !== "string" || !OPERATION_HASH.test(hash))) return refuse(400, "Invalid operation.");
+  const wallet = body.wallet;
+  if (wallet !== undefined && (typeof wallet !== "string" || !isWalletAddress(wallet))) return refuse(400, "Invalid wallet address.");
   // Nothing is sold on a site where minting isn't open (hussain.art while the contracts are on a test network).
   if (!mintingOpen()) return refuse(404, "This artwork isn't sold here.");
 
@@ -60,7 +64,8 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
     // The NFT page and every artwork's own page show the new numbers on their next visit.
     if (changed) revalidatePublicTree("/nft");
     const [item] = await toPublicNftItems(db, [doc]);
-    return noStoreJson({ ok: true, state: typeof hash === "string" ? "confirmed" : "read", item });
+    const bought = typeof wallet === "string" ? ((await walletHoldings(wallet)).bought[String(artwork.tokenId)] ?? 0) : undefined;
+    return noStoreJson({ ok: true, state: typeof hash === "string" ? "confirmed" : "read", item, bought });
   } catch (error) {
     if (error instanceof Error && /TzKT/.test(error.message)) {
       console.error("[nft-listing] TzKT", error.message);

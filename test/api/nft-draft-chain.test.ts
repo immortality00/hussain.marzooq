@@ -254,7 +254,7 @@ describe("a minted artwork's token", () => {
   test("refresh keeps the site's copy in step with the chain, leaving updatedAt alone", async () => {
     seedMinted();
     chain.bigmaps.set("editions:7", { ...EDITION, minted: "0" });
-    chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: false, max_per_buy: "1" });
+    chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: false, max_per_wallet: "1" });
     const json = await (await call(refresh, MEDIA)).json();
     expect(json.chain.sale.priceMutez).toBe(3_000_000);
     const doc = memory.collections.media![0] as { nft: Record<string, unknown>; updatedAt: Date };
@@ -265,7 +265,7 @@ describe("a minted artwork's token", () => {
   test("after an action, refresh waits for TzKT to show its operation, then keeps the chain facts", async () => {
     seedMinted();
     chain.bigmaps.set("editions:7", { ...EDITION, minted: "0" });
-    chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: true, max_per_buy: "1" });
+    chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: true, max_per_wallet: "1" });
     chain.indexed = [false, true];
     chain.indexedAsked = 0;
     vi.useFakeTimers({ toFake: ["setTimeout"] });

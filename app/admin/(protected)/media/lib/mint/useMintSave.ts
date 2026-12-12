@@ -100,7 +100,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
         until: editor.nftOpenUntil,
         free: mint.free,
         price: editor.nftPrice,
-        maxPerBuy: mint.maxPerBuy,
+        maxPerWallet: mint.maxPerWallet,
         commercial: mint.commercial,
         commercialPrice: mint.commercialPrice,
       },

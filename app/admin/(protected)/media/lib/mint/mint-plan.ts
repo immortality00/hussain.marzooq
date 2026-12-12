@@ -13,7 +13,7 @@ export type MintForm = {
   until: string;
   free: boolean;
   price: string;
-  maxPerBuy: string;
+  maxPerWallet: string;
   commercial: boolean;
   commercialPrice: string;
 };
@@ -45,7 +45,7 @@ export function planMint(form: MintForm, settings: CollectionSettings, now: Date
   if (form.free || form.price.trim()) {
     const priceMutez = form.free ? FREE_MUTEZ : tezToMutez(form.price);
     const listed = listingFor(
-      { priceMutez, start: new Date(now.getTime() - START_LEEWAY_MS), end: null, maxPerBuy: Number(form.maxPerBuy) },
+      { priceMutez, start: new Date(now.getTime() - START_LEEWAY_MS), end: null, maxPerWallet: Number(form.maxPerWallet) },
       { floorMutez: form.free ? FREE_MUTEZ : settings.absoluteMinimumMutez, singleCopy }
     );
     if (!listed.ok) return listed;

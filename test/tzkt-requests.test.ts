@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { tzktAccountUsed, tzktBigMapValues, tzktRecipientsOf, tzktTokenCounts } from "@/lib/server/tzkt";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { tzktAccountUsed, tzktBigMapValues, tzktRecipientsOf, tzktTokenCounts, tzktWalletBought } from "@/lib/server/tzkt";
 
 // The TzKT requests themselves, with fetch stubbed: what is asked, and how the answers are read.
 
@@ -45,6 +46,21 @@ describe("TzKT requests", () => {
     expect(await tzktRecipientsOf("tz1me")).toEqual(new Set(["KT1a", "tz1b"]));
     expect(asked.some((url) => url.includes("sender=tz1me"))).toBe(true);
     expect(asked.some((url) => url.includes("from=tz1me"))).toBe(true);
+  });
+
+  test("what a wallet has bought, by token id: the sale's bought map filtered by buyer; anything else in the answer is dropped", async () => {
+    const W = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    answer(() => [
+      { key: { token_id: "4", buyer: W }, value: "3" },
+      { key: { token_id: "5", buyer: W }, value: "1" },
+      { key: { token_id: "6", buyer: "tz1other" }, value: "9" },
+      { key: { token_id: "x", buyer: W }, value: "2" },
+      { key: { token_id: "7", buyer: W }, value: "-1" },
+      { key: "4", value: "2" },
+    ]);
+    expect(await tzktWalletBought(W)).toEqual(new Map([["4", 3], ["5", 1]]));
+    expect(asked[0]).toContain(`/v1/contracts/${TEZOS_CONTRACTS.sale}/bigmaps/bought/keys?active=true`);
+    expect(asked[0]).toMatch(new RegExp(`&key\\.buyer=${W}$`));
   });
 
   test("an address TzKT calls empty has never been used", async () => {

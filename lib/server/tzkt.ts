@@ -72,6 +72,24 @@ export async function tzktBigMapValues(contract: string, map: string, keys: stri
   return out;
 }
 
+/**
+ * The copies a wallet has bought of each artwork on the sale contract, by token id: its `bought` big map, keyed by
+ * token id and buyer (the wallet that called `buy`). One request: a wallet has at most one key per artwork.
+ */
+export async function tzktWalletBought(wallet: string): Promise<Map<string, number>> {
+  const sale = enc(TEZOS_CONTRACTS.sale);
+  const body = await get(`/v1/contracts/${sale}/bigmaps/bought/keys?active=true&limit=10000&select=key,value&key.buyer=${enc(wallet)}`);
+  const out = new Map<string, number>();
+  if (!Array.isArray(body)) return out;
+  for (const entry of body as { key?: { token_id?: unknown; buyer?: unknown }; value?: unknown }[]) {
+    const tokenId = entry.key?.token_id;
+    const count = Number(entry.value);
+    if (entry.key?.buyer !== wallet || typeof tokenId !== "string" || !/^\d{1,18}$/.test(tokenId)) continue;
+    if (Number.isSafeInteger(count) && count > 0) out.set(tokenId, count);
+  }
+  return out;
+}
+
 /** How many wallets hold a token, and how many of its copies have been burned. */
 export type TokenCounts = { holders: number; burned: number };
 

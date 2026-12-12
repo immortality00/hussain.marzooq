@@ -14,7 +14,7 @@ import { CurrencyMark } from "../../CurrencyMark";
 import { BuyProgress } from "../BuyProgress";
 import { useCollect } from "../CollectProvider";
 import { TezPrice } from "../TezPrice";
-import { itemTerms } from "../terms";
+import { boughtIn, itemTerms } from "../terms";
 import { CartLineRow } from "./CartLineRow";
 import { cartChecks } from "./useCartStore";
 
@@ -34,11 +34,11 @@ export function CartWindow({ items }: { items: PublicNftItem[] }) {
 
   const { cart, collector } = collect;
   const { phase } = cart;
-  const checks = cartChecks(cart.lines, byId, now);
+  const checks = cartChecks(cart.lines, byId, now, collector.bought);
   const ready = buyable(checks);
   const total = cartTotalMutez(checks);
   const free = ready.length > 0 && ready.every((check) => check.totalMutez <= FREE_MUTEZ * check.purchase.quantity && !check.purchase.commercial);
-  const costs = networkCostMutez(ready.map((check) => check.purchase.tokenId), collector.owned);
+  const costs = networkCostMutez(ready.map((check) => check.purchase.tokenId), collector.owned, collector.bought);
   // Another artwork's purchase, or a send or burn, is going through: checkout waits for it.
   const elsewhere = collect.busy && !cart.busy;
   const locked = cart.busy || elsewhere;
@@ -71,7 +71,7 @@ export function CartWindow({ items }: { items: PublicNftItem[] }) {
                     key={check.line.id}
                     check={check}
                     item={item}
-                    terms={item ? itemTerms(item, now) : null}
+                    terms={item ? itemTerms(item, now, boughtIn(collector.bought, item)) : null}
                     note={cart.notes[check.line.id] ?? null}
                     disabled={locked}
                     onRemove={() => cart.remove(check.line.id)}
@@ -155,7 +155,7 @@ export function CartWindow({ items }: { items: PublicNftItem[] }) {
               </Button>
             </div>
           ) : phase.kind !== "busy" && ready.length ? (
-            <Button variant="solid" className={WIDE} disabled={locked} onClick={() => void cart.checkout(byId)}>
+            <Button variant="solid" className={WIDE} disabled={locked} onClick={() => void cart.checkout(byId, collector.bought)}>
               {ready.length === 1 ? label : `${label} ${ready.length} artworks`}
             </Button>
           ) : null}

@@ -63,23 +63,24 @@ describe("registration", () => {
 describe("listing", () => {
   const start = new Date("2026-11-28T11:59:00.000Z");
 
-  test("checks the price against the artwork's floor, and a 1/1 sells one per purchase", () => {
-    expect(listingFor({ priceMutez: 2_000_000, start, end: null, maxPerBuy: 9 }, { floorMutez: 2_000_000, singleCopy: true })).toEqual({
+  test("checks the price against the artwork's floor, and a 1/1 sells one per wallet", () => {
+    expect(listingFor({ priceMutez: 2_000_000, start, end: null, maxPerWallet: 9 }, { floorMutez: 2_000_000, singleCopy: true })).toEqual({
       ok: true,
-      value: { priceMutez: 2_000_000, start: start.toISOString(), end: null, maxPerBuy: 1 },
+      value: { priceMutez: 2_000_000, start: start.toISOString(), end: null, maxPerWallet: 1 },
     });
-    expect(listingFor({ priceMutez: 1_999_999, start, end: null, maxPerBuy: 1 }, { floorMutez: 2_000_000, singleCopy: true })).toEqual({
+    expect(listingFor({ priceMutez: 1_999_999, start, end: null, maxPerWallet: 1 }, { floorMutez: 2_000_000, singleCopy: true })).toEqual({
       ok: false,
       error: "Price not allowed: below the absolute minimum of 2 tez.",
     });
   });
 
   test.each([
-    [{ priceMutez: null, start, end: null, maxPerBuy: 1 }, "Price: use a number in tez, up to six decimals."],
-    [{ priceMutez: 9, start, end: null, maxPerBuy: 0 }, "Copies per purchase: 1 to 100."],
-    [{ priceMutez: 9, start, end: null, maxPerBuy: 101 }, "Copies per purchase: 1 to 100."],
-    [{ priceMutez: 9, start: new Date("x"), end: null, maxPerBuy: 1 }, "Choose when the sale starts."],
-    [{ priceMutez: 9, start, end: start, maxPerBuy: 1 }, "The sale must end after it starts."],
+    [{ priceMutez: null, start, end: null, maxPerWallet: 1 }, "Price: use a number in tez, up to six decimals."],
+    [{ priceMutez: 9, start, end: null, maxPerWallet: 0 }, "Copies per wallet: 1 to 10,000."],
+    [{ priceMutez: 9, start, end: null, maxPerWallet: 10_001 }, "Copies per wallet: 1 to 10,000."],
+    [{ priceMutez: 9, start, end: null, maxPerWallet: 1.5 }, "Copies per wallet: 1 to 10,000."],
+    [{ priceMutez: 9, start: new Date("x"), end: null, maxPerWallet: 1 }, "Choose when the sale starts."],
+    [{ priceMutez: 9, start, end: start, maxPerWallet: 1 }, "The sale must end after it starts."],
   ])("refuses %j", (input, error) => {
     expect(listingFor(input, { floorMutez: 1, singleCopy: false })).toEqual({ ok: false, error });
   });

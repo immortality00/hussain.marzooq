@@ -13,7 +13,7 @@ import {
 const NOW = new Date("2026-11-28T12:00:00Z");
 // Token 0's records as TzKT returned them on 2026-11-28.
 const EDITION = { cap: "1", floor: "1000000", minted: "1", retired: false, mint_end: null, commercial: true, history_count: "0", commercial_floor: "2000000" };
-const SALE = { end: null, price: "1000000", start: "2026-11-16T11:00:00Z", paused: false, max_per_buy: "1" };
+const SALE = { end: null, price: "1000000", start: "2026-11-16T11:00:00Z", paused: false, max_per_wallet: "1" };
 
 const state = (over: Partial<TokenChainState> = {}): TokenChainState => ({
   tokenId: 3,
@@ -37,7 +37,7 @@ describe("chain records", () => {
       commercialFloorMutez: 2_000_000,
       commercial: true,
     });
-    expect(parseChainSale(SALE)).toEqual({ priceMutez: 1_000_000, start: "2026-11-16T11:00:00Z", end: null, maxPerBuy: 1, paused: false });
+    expect(parseChainSale(SALE)).toEqual({ priceMutez: 1_000_000, start: "2026-11-16T11:00:00Z", end: null, maxPerWallet: 1, paused: false });
     expect(parseChainEdition({ ...EDITION, cap: null })?.cap).toBeNull();
   });
 

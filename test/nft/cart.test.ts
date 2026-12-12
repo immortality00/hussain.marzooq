@@ -28,6 +28,9 @@ const terms = (over: Partial<PurchaseTerms> = {}): PurchaseTerms => ({
   status: "available",
   priceMutez: 2_000_000,
   maxQuantity: 3,
+  perWallet: 3,
+  bought: null,
+  left: 10,
   commercialPriceMutez: null,
   rightsPriceMutez: null,
   start: null,
@@ -110,8 +113,12 @@ describe("a line against the chain's terms", () => {
 
 describe("network costs", () => {
   test("a fee for each purchase, and storage only for artworks the wallet doesn't hold yet", () => {
-    expect(networkCostMutez([4, 5], null)).toBe(2 * (3_500 + 16_750));
-    expect(networkCostMutez([4, 5], { "4": 2 })).toBe(3_500 + 3_500 + 16_750);
+    // A first purchase stores the copy in the wallet and the wallet's count on the sale contract.
+    expect(networkCostMutez([4, 5], null)).toBe(2 * (3_500 + 16_750 + 16_750));
+    expect(networkCostMutez([4, 5], { "4": 2 })).toBe(3_500 + 16_750 + 3_500 + 16_750 + 16_750);
+    expect(networkCostMutez([4, 5], { "4": 2 }, { "4": 2 })).toBe(3_500 + 3_500 + 16_750 + 16_750);
+    // Holding copies it didn't buy (sent to it): the count is still new.
+    expect(networkCostMutez([4], { "4": 1 }, {})).toBe(3_500 + 16_750);
     expect(estimateText(40_500)).toBe("0.041");
     expect(estimateText(3_500)).toBe("0.004");
   });

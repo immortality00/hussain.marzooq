@@ -5,7 +5,8 @@ import { FREE_MUTEZ, mutezToTez, type MintChoices, type MintEdition, type MintFi
 // for the editor's checks and the server's build. The contract enforces the same rules again.
 
 export const MAX_EDITION = 10_000;
-export const MAX_PER_BUY = 100;
+/** The most a listing may set as copies per wallet (a wallet's limit can't usefully pass the largest edition). */
+export const MAX_PER_WALLET = MAX_EDITION;
 const MIN_OPEN_MS = 10 * 60_000;
 const MAX_OPEN_MS = 10 * 366 * 24 * 3_600_000;
 
@@ -60,20 +61,21 @@ export function registrationFor(edition: MintEdition, choices: MintChoices, sett
   return { registration, fields };
 }
 
-export type Listing = { priceMutez: number; start: string; end: string | null; maxPerBuy: number };
+/** A listing as the sale contract takes it; `maxPerWallet` counts every purchase a wallet makes of the artwork. */
+export type Listing = { priceMutez: number; start: string; end: string | null; maxPerWallet: number };
 
 /** A listing the contract will accept for this artwork, or why not (checked before the wallet opens). */
 export function listingFor(
-  input: { priceMutez: number | null; start: Date; end: Date | null; maxPerBuy: number },
+  input: { priceMutez: number | null; start: Date; end: Date | null; maxPerWallet: number },
   artwork: { floorMutez: number; singleCopy: boolean }
 ): Result<Listing> {
   if (input.priceMutez === null) return { ok: false, error: "Price: use a number in tez, up to six decimals." };
   if (input.priceMutez < artwork.floorMutez) {
     return { ok: false, error: `Price not allowed: below the absolute minimum of ${mutezToTez(artwork.floorMutez)} tez.` };
   }
-  const limit = artwork.singleCopy ? 1 : input.maxPerBuy;
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PER_BUY) {
-    return { ok: false, error: `Copies per purchase: 1 to ${MAX_PER_BUY}.` };
+  const limit = artwork.singleCopy ? 1 : input.maxPerWallet;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PER_WALLET) {
+    return { ok: false, error: `Copies per wallet: 1 to ${MAX_PER_WALLET.toLocaleString("en")}.` };
   }
   if (Number.isNaN(input.start.getTime())) return { ok: false, error: "Choose when the sale starts." };
   if (input.end && !(input.end.getTime() > input.start.getTime())) {
@@ -85,7 +87,7 @@ export function listingFor(
       priceMutez: input.priceMutez,
       start: input.start.toISOString(),
       end: input.end ? input.end.toISOString() : null,
-      maxPerBuy: limit,
+      maxPerWallet: limit,
     },
   };
 }

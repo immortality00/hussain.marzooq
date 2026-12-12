@@ -6,6 +6,8 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 // 2026-12-02; the vote events from hussain-nft-contracts' source).
 
 const { collection, sale, payout } = TEZOS_CONTRACTS;
+/** An address as the alerts shorten it: its first 7 and last 5 characters. */
+const short = (address: string) => `${address.slice(0, 7)}…${address.slice(-5)}`;
 const ADMIN = "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP";
 const GUARDIAN = "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb";
 const COLLECTOR = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
@@ -85,8 +87,8 @@ describe("control events: one alert per operation, always security", () => {
     expect(security).toHaveLength(1);
     expect(security[0]!.message.title).toBe("Minter added");
     expect(security[0]!.message.lines.slice(0, 2)).toEqual([
-      "Both wallets voted to add the sale contract (KT1FJAw…U3b73) as a minter.",
-      "The sale contract (KT1FJAw…U3b73) can now mint copies.",
+      `Both wallets voted to add the sale contract (${short(sale)}) as a minter.`,
+      `The sale contract (${short(sale)}) can now mint copies.`,
     ]);
   });
 
@@ -162,7 +164,7 @@ describe("artwork changes: one summary a check", () => {
   test("registering, listing, history and pauses are routine, in one alert", () => {
     const events = [
       event(collection, "registered", { cap: "1", floor: "1000000", mint_end: null, token_id: "0", metadata_uri: "69", commercial_floor: "2000000" }, 40),
-      event(sale, "sale_set", { end: null, price: "1000000", start: "2026-11-16T11:00:00Z", token_id: "0", max_per_buy: "1" }, 41),
+      event(sale, "sale_set", { end: null, price: "1000000", start: "2026-11-16T11:00:00Z", token_id: "0", max_per_wallet: "1" }, 41),
       event(collection, "history_added", { uri: null, text: "65786869626974656420617320612074657374", index: "0", token_id: "2" }, 42),
       event(sale, "sale_paused", { paused: true, token_id: "2" }, 43),
       event(sale, "sale_removed", "2", 44),
@@ -178,7 +180,7 @@ describe("artwork changes: one summary a check", () => {
     expect(message.title).toBe("9 artwork changes");
     expect(message.lines).toEqual([
       "“Muse” registered as token #0: a 1/1, floor 1 XTZ, commercial rights from 2 XTZ.",
-      "“Muse” listed at 1 XTZ, from 16 Nov 2026, 15:00 Dubai time, up to 1 per purchase.",
+      "“Muse” listed at 1 XTZ, from 16 Nov 2026, 15:00 Dubai time, up to 1 per wallet.",
       "Added to the history of “Between the Seen”: “exhibited as a test”.",
       "The sale of “Between the Seen” is paused.",
       "The listing of “Between the Seen” was removed.",

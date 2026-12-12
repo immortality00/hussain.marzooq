@@ -6,21 +6,25 @@ import type { PublicNftItem } from "@/lib/server/public-nfts";
 // send or a burn of its copies.
 
 export type ListingReply =
-  | { state: "read" | "confirmed"; item: PublicNftItem }
+  /** `bought`: the copies the wallet asked about has bought of it (its limit per wallet counts them). */
+  | { state: "read" | "confirmed"; item: PublicNftItem; bought?: number }
   /** Not on the chain yet; `head` is the latest block, for the progress view. */
   | { state: "pending"; head?: number | null }
   | { state: "failed" | "unrelated" };
 
 const TIMEOUT_MS = 20_000;
 
-/** The artwork fresh from the chain; with `hash`, whether that purchase, send or burn of it is on the chain yet. */
-export async function readListing(id: string, hash?: string): Promise<ListingReply> {
+/**
+ * The artwork fresh from the chain; with `hash`, whether that purchase, send or burn of it is on the chain yet;
+ * with `wallet`, how many copies that wallet has bought of it.
+ */
+export async function readListing(id: string, { hash, wallet }: { hash?: string; wallet?: string } = {}): Promise<ListingReply> {
   let response: Response;
   try {
     response = await fetch(`/api/nft/${encodeURIComponent(id)}/listing`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(hash ? { hash } : {}),
+      body: JSON.stringify({ ...(hash ? { hash } : {}), ...(wallet ? { wallet } : {}) }),
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -50,7 +54,7 @@ export async function followOperation(
 ): Promise<OperationFollow> {
   const deadline = Date.now() + giveUpMs;
   while (Date.now() < deadline) {
-    const reply = await readListing(id, hash).catch(() => null);
+    const reply = await readListing(id, { hash }).catch(() => null);
     if (reply?.state === "confirmed") return { state: "confirmed", item: reply.item };
     if (reply?.state === "failed" || reply?.state === "unrelated") return { state: reply.state };
     if (reply?.state === "pending") onPending?.(reply.head ?? null);
@@ -60,14 +64,19 @@ export async function followOperation(
 }
 
 export type CartReply =
-  /** `missing`: the ids no longer sold here (hidden, retired). */
-  | { state: "read" | "confirmed"; items: PublicNftItem[]; missing: string[] }
+  /** `missing`: the ids no longer sold here (hidden, retired). `bought`: what the wallet asked about has bought of
+   * each, by token id. */
+  | { state: "read" | "confirmed"; items: PublicNftItem[]; missing: string[]; bought?: Record<string, number> }
   | { state: "pending"; head?: number | null }
   | { state: "failed" | "unrelated" };
 
-/** The cart's artworks fresh from the chain; with `hash`, whether that purchase of all of them is on the chain yet. */
-export function readCart(ids: string[], hash?: string): Promise<CartReply> {
-  return post<CartReply>("/api/nft/cart", hash ? { ids, hash } : { ids }, "The site couldn't read the cart's artworks. Try again.");
+/**
+ * The cart's artworks fresh from the chain; with `hash`, whether that purchase of all of them is on the chain yet;
+ * with `wallet`, how many copies that wallet has bought of each.
+ */
+export function readCart(ids: string[], { hash, wallet }: { hash?: string; wallet?: string } = {}): Promise<CartReply> {
+  const body = { ids, ...(hash ? { hash } : {}), ...(wallet ? { wallet } : {}) };
+  return post<CartReply>("/api/nft/cart", body, "The site couldn't read the cart's artworks. Try again.");
 }
 
 export type CartFollow =
@@ -84,7 +93,7 @@ export async function followCart(
 ): Promise<CartFollow> {
   const deadline = Date.now() + giveUpMs;
   while (Date.now() < deadline) {
-    const reply = await readCart(ids, hash).catch(() => null);
+    const reply = await readCart(ids, { hash }).catch(() => null);
     if (reply?.state === "confirmed") return { state: "confirmed", items: reply.items };
     if (reply?.state === "failed" || reply?.state === "unrelated") return { state: reply.state };
     if (reply?.state === "pending") onPending?.(reply.head ?? null);
@@ -124,8 +133,10 @@ export async function checkRecipient(wallet: string, recipient: string): Promise
   return reply.check;
 }
 
-/** How many copies of each artwork minted here a wallet holds, by token id. */
-export async function readHoldings(wallet: string): Promise<Record<string, number>> {
-  const reply = await post<{ owned: Record<string, number> }>("/api/nft/holdings", { wallet }, "The wallet's artworks couldn't be read.");
-  return reply.owned ?? {};
+export type Holdings = { owned: Record<string, number>; bought: Record<string, number> };
+
+/** How many copies of each artwork minted here a wallet holds, and how many it has bought, by token id. */
+export async function readHoldings(wallet: string): Promise<Holdings> {
+  const reply = await post<Partial<Holdings>>("/api/nft/holdings", { wallet }, "The wallet's artworks couldn't be read.");
+  return { owned: reply.owned ?? {}, bought: reply.bought ?? {} };
 }

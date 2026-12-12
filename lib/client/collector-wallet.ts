@@ -1,3 +1,5 @@
+import { isWalletAddress } from "@/lib/nft/tezos-contracts";
+
 // The collector's wallet address the NFT page keeps in this browser — public, it is on the chain — so it can
 // show which artworks that wallet holds without loading any wallet code. Kept when a wallet connects through
 // the site (Connect wallet, or a purchase); gone on Disconnect. Every read and write survives a browser that
@@ -5,12 +7,11 @@
 
 const KEY = "hm.nft.wallet";
 const EVENT = "hm-collector-wallet";
-const WALLET = /^tz[1-4][1-9A-HJ-NP-Za-km-z]{33}$/;
 
 export function readCollector(): string | null {
   try {
     const value = window.localStorage.getItem(KEY);
-    return value && WALLET.test(value) ? value : null;
+    return value && isWalletAddress(value) ? value : null;
   } catch {
     return null;
   }
@@ -27,7 +28,7 @@ function write(value: string | null) {
 }
 
 export const rememberCollector = (address: string) => {
-  if (WALLET.test(address) && readCollector() !== address) write(address);
+  if (isWalletAddress(address) && readCollector() !== address) write(address);
 };
 
 export const forgetCollector = () => write(null);

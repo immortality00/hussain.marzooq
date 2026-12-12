@@ -97,8 +97,8 @@ export function NftMintFields({ editor }: { editor: Editor }) {
         />
 
         {!single ? (
-          <Field label="Copies per purchase">
-            <input value={mint.maxPerBuy} onChange={(e) => mint.setMaxPerBuy(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" className={adminInputClasses()} />
+          <Field label="Copies per wallet">
+            <input value={mint.maxPerWallet} onChange={(e) => mint.setMaxPerWallet(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" className={adminInputClasses()} />
           </Field>
         ) : null}
 

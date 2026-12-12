@@ -14,7 +14,9 @@ export type ChainEdition = {
   commercial: boolean;
 };
 
-export type ChainSale = { priceMutez: number; start: string; end: string | null; maxPerBuy: number; paused: boolean };
+/** A listing on the sale contract. `maxPerWallet`: the most copies one wallet may buy of the artwork, over all its
+ * purchases (the sale contract counts each buyer's copies). */
+export type ChainSale = { priceMutez: number; start: string; end: string | null; maxPerWallet: number; paused: boolean };
 
 export type TokenChainState = {
   tokenId: number;
@@ -62,10 +64,10 @@ export function parseChainSale(value: unknown): ChainSale | null {
   const source = record(value);
   if (!source) return null;
   const priceMutez = count(source.price);
-  const maxPerBuy = count(source.max_per_buy);
+  const maxPerWallet = count(source.max_per_wallet);
   const start = time(source.start);
-  if (priceMutez === null || maxPerBuy === null || !start) return null;
-  return { priceMutez, start, end: time(source.end), maxPerBuy, paused: source.paused === true };
+  if (priceMutez === null || maxPerWallet === null || !start) return null;
+  return { priceMutez, start, end: time(source.end), maxPerWallet, paused: source.paused === true };
 }
 
 export const parseMutez = count;
@@ -153,10 +155,10 @@ function storedSale(value: unknown): ChainSale | null | undefined {
   const source = record(value);
   if (!source) return undefined;
   const end = timeOrNull(source.end);
-  if (!isCount(source.priceMutez) || !isTime(source.start) || end === undefined || !isCount(source.maxPerBuy) || typeof source.paused !== "boolean") {
+  if (!isCount(source.priceMutez) || !isTime(source.start) || end === undefined || !isCount(source.maxPerWallet) || typeof source.paused !== "boolean") {
     return undefined;
   }
-  return { priceMutez: source.priceMutez, start: source.start, end, maxPerBuy: source.maxPerBuy, paused: source.paused };
+  return { priceMutez: source.priceMutez, start: source.start, end, maxPerWallet: source.maxPerWallet, paused: source.paused };
 }
 
 /** Stored facts read back, checked field by field: a record older than the facts, or not in their shape, gives null. */
