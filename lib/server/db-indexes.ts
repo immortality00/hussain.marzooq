@@ -1,4 +1,4 @@
-import type { CreateIndexesOptions, Db } from "mongodb";
+import type { Db, IndexOptions } from "mongodb";
 
 // Relative imports only: the deploy-succeeded Netlify function bundles this file and cannot resolve "@/".
 
@@ -6,7 +6,7 @@ type IndexKeys = Record<string, 1 | -1>;
 type IndexRule = {
   collection: string;
   keys: IndexKeys;
-  options?: CreateIndexesOptions;
+  options?: IndexOptions;
   /** A unique index on a field: refuse with the duplicates named, instead of Mongo's bare error. */
   noDuplicatesIn?: string;
 };
@@ -124,18 +124,22 @@ async function assertNoDuplicates(db: Db, collection: string, field: string) {
   throw new Error(`${collection}.${field} has duplicate values, so a unique index cannot be created: ${list}`);
 }
 
+/** Index options and the command's options apart: the driver deprecated the form that mixes them (7.8). */
+const createIndex = (collection: ReturnType<Db["collection"]>, rule: IndexRule) =>
+  collection.createIndex(rule.keys, rule.options ?? {}, {});
+
 /** Creates the index, or drops and rebuilds a same-key index whose options changed. Never drops anything else. */
 async function ensureIndex(db: Db, rule: IndexRule): Promise<{ name: string; recreated: boolean }> {
   const collection = db.collection(rule.collection);
   try {
-    return { name: await collection.createIndex(rule.keys, rule.options ?? {}), recreated: false };
+    return { name: await createIndex(collection, rule), recreated: false };
   } catch (error) {
     if (!REBUILDABLE_CONFLICTS.has((error as { codeName?: string }).codeName ?? "")) throw error;
   }
   const existing = await collection.indexes();
   const conflicting = existing.find((index) => JSON.stringify(index.key) === JSON.stringify(rule.keys));
   if (conflicting?.name) await collection.dropIndex(conflicting.name);
-  return { name: await collection.createIndex(rule.keys, rule.options ?? {}), recreated: true };
+  return { name: await createIndex(collection, rule), recreated: true };
 }
 
 async function ensureCollection(db: Db, collection: string, rules: IndexRule[]) {

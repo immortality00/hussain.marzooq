@@ -89,7 +89,8 @@ async function main() {
     const db = client.db(dbName);
     const collection = db.collection(collectionName);
 
-    await collection.createIndex({ geonameId: 1 }, { unique: true });
+    // The index's options, then the command's: the driver deprecated the form that mixes them (7.8).
+    await collection.createIndex({ geonameId: 1 }, { unique: true }, {});
     await collection.createIndex({ searchNames: 1 });
     await collection.createIndex({ countryCode: 1, population: -1 });
     await collection.createIndex({ population: -1 });

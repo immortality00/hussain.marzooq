@@ -58,6 +58,7 @@ graphify-out/
 
 # claude / session working files — local only, never committed
 CLAUDE.md
+AGENTS.md
 SESSION-QUEUE.md
 SESSION-ARCHIVE.md
 skills-lock.json
