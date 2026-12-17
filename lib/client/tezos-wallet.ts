@@ -102,7 +102,14 @@ export async function walletPublicKey(): Promise<string> {
   return (await load()).wallet.getPK();
 }
 
-export type SentOperation = { hash: string; confirmed: () => Promise<void> };
+/**
+ * The operation the wallet sent: its hash, as soon as the wallet hands it back. Whether the chain applied it is read
+ * from TzKT through the site (the admin's followAdminOperation, the NFT page's followOperation), never by scanning
+ * blocks over the node: that scan starts from the moment the wallet was asked, so an approval left waiting a few
+ * minutes put it hundreds of slow block reads behind, past Taquito's 3-minute limit (Gate 2, 2026-12-16: a Close
+ * applied while the panel said it wasn't).
+ */
+export type SentOperation = { hash: string };
 
 /**
  * Asks the contracts first, through the node's simulation, as the connected account: a refusal comes back
@@ -160,14 +167,5 @@ export async function sendCalls(calls: ContractCall[] | ((sender: string) => Con
   const batch = tezos.wallet.batch();
   for (const { method, options } of methods) batch.withContractCall(method, options);
   const op = await batch.send();
-  return {
-    hash: op.opHash,
-    confirmed: async () => {
-      await op.confirmation(1);
-      const status = await op.status();
-      if (status === "applied") return;
-      const results = await op.operationResults().catch(() => undefined);
-      throw new Error(`The chain refused it (${status}): ${JSON.stringify(results ?? []).slice(0, 2000)}`);
-    },
-  };
+  return { hash: op.opHash };
 }

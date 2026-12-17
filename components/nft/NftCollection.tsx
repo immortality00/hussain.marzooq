@@ -14,6 +14,7 @@ import { NoResults } from "@/components/shared/NoResults";
 import { displayStatus, statusGroup } from "./lib";
 import { CollectProvider } from "./collect/CollectProvider";
 import { CartWindow } from "./collect/cart/CartWindow";
+import { ResaleWindow } from "./collect/resale/ResaleWindow";
 import { newerItem } from "./collect/terms";
 import { useDebouncedSearch } from "@/hooks/useDebouncedSearch";
 import { useEntryMemory } from "@/hooks/useEntryMemory";
@@ -110,6 +111,7 @@ export default function NftCollection({
           />
         ) : null}
         <CartWindow items={current} />
+        <ResaleWindow items={current} />
       </div>
     </CollectProvider>
   );

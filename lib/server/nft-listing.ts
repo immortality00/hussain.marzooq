@@ -50,25 +50,31 @@ export type OperationCheck =
   | { state: "pending" }
   | { state: "failed" }
   | { state: "unrelated" }
-  /** Applied; `wallets` are the addresses whose copies it changed (to forget what was kept of them). */
-  | { state: "confirmed"; wallets: string[] };
-
-const PURCHASES = new Set(["buy", "buy_commercial_rights"]);
+  /**
+   * Applied; `wallets` are the addresses whose copies it changed (to forget what was kept of them). `resale`: it
+   * bought a collector's listing on objkt's marketplace.
+   */
+  | { state: "confirmed"; wallets: string[]; resale: boolean };
 
 const isTokenId = (raw: unknown): raw is string => typeof raw === "string" && /^\d{1,18}$/.test(raw);
 const records = (value: unknown) =>
   (Array.isArray(value) ? value : []).filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === "object");
 const text = (value: unknown) => (typeof value === "string" ? value : "");
+const record = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 
-/** The token a purchase names: `buy` takes a record, `buy_commercial_rights` the token id alone. */
+/** The token a purchase names: the collection's `buy` takes a record, the sale's `buy_commercial_rights` the token id alone. */
 function tokenOf(value: unknown): number | null {
   const raw = value && typeof value === "object" ? (value as { token_id?: unknown }).token_id : value;
   return isTokenId(raw) ? Number(raw) : null;
 }
 
-/** The wallets a collection call moves copies of this token for: a send's holder and recipients, a burn's holder. */
-function movedBy(entrypoint: string, value: unknown, tokenId: number): string[] {
+/**
+ * The wallets a collection call moves copies of this token for: a purchase's buyer and recipient, a send's holder and
+ * recipients, a burn's holder.
+ */
+function movedBy(entrypoint: string, value: unknown, tokenId: number, sender: string): string[] {
   const id = String(tokenId);
+  if (entrypoint === "buy") return tokenOf(value) === tokenId ? [sender, text(record(value).recipient)] : [];
   if (entrypoint === "transfer") {
     return records(value).flatMap((transfer) => {
       const touched = records(transfer.txs).filter((tx) => tx.token_id === id);
@@ -85,9 +91,10 @@ export function forgetListingReads() {
 }
 
 /**
- * What TzKT shows of an operation a browser says bought, sent or burned copies of these artworks: not indexed yet,
- * refused (an operation group is all-or-nothing: anything in it not applied means nothing happened), not about
- * every one of them (a cart's group buys each of its artworks), or applied.
+ * What TzKT shows of an operation a browser says bought (the collection's `buy`, the sale's `buy_commercial_rights`, or
+ * a collector's listing on objkt — the collection's transfer inside it names the token), sent or burned copies of these
+ * artworks: not indexed yet, refused (an operation group is all-or-nothing: anything in it not applied means nothing
+ * happened), not about every one of them (a cart's group buys each of its artworks), or applied.
  */
 export async function checkTokensOperation(hash: string, tokenIds: number[]): Promise<OperationCheck> {
   const ids = new Set(tokenIds);
@@ -95,23 +102,27 @@ export async function checkTokensOperation(hash: string, tokenIds: number[]): Pr
   if (!group.length) return { state: "pending" };
   const wallets = new Set<string>();
   const touched = new Set<number>();
+  let resale = false;
   for (const call of group) {
-    if (call.target === TEZOS_CONTRACTS.sale && PURCHASES.has(call.entrypoint)) {
+    if (call.target === TEZOS_CONTRACTS.objktMarketplace && call.entrypoint === "fulfill_ask") resale = true;
+    if (call.target === TEZOS_CONTRACTS.sale && call.entrypoint === "buy_commercial_rights") {
       const tokenId = tokenOf(call.value);
       if (tokenId === null || !ids.has(tokenId)) continue;
       touched.add(tokenId);
       wallets.add(call.sender);
     } else if (call.target === TEZOS_CONTRACTS.collection) {
       for (const tokenId of ids) {
-        const moved = movedBy(call.entrypoint, call.value, tokenId);
+        const moved = movedBy(call.entrypoint, call.value, tokenId, call.sender);
         if (moved.length) touched.add(tokenId);
         for (const wallet of moved) if (wallet) wallets.add(wallet);
       }
     }
   }
+  // A purchase's own hand-over is a transfer from the collection: it holds no copies a collector would be shown.
+  wallets.delete(TEZOS_CONTRACTS.collection);
   if (!ids.size || touched.size !== ids.size) return { state: "unrelated" };
   if (group.some((call) => call.status !== "applied")) return { state: "failed" };
-  return { state: "confirmed", wallets: [...wallets] };
+  return { state: "confirmed", wallets: [...wallets], resale };
 }
 
 /** The same for one artwork: a purchase, a send or a burn from its window. */

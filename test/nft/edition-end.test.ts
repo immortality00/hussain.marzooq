@@ -32,7 +32,7 @@ function item(editionType: PublicNftItem["nft"]["editionType"], facts: Partial<C
   };
 }
 
-const edition = (mintEnd: string | null) => ({ cap: null, minted: 3, mintEnd, floorMutez: 1, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false });
+const edition = (mintEnd: string | null) => ({ cap: null, minted: 3, sold: 3, closed: false, mintEnd, floorMutez: 1, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false });
 const sale = (end: string | null) => ({ priceMutez: 1, start: "2026-12-01T00:00:00.000Z", end, maxPerWallet: 5, paused: false });
 
 describe("openEditionEnd", () => {

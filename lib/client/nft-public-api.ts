@@ -1,9 +1,10 @@
 import type { HistoryRow, ResaleListing } from "@/lib/nft/history";
+import type { ResaleAsk } from "@/lib/nft/resale";
 import type { RecipientCheck } from "@/lib/nft/send-address";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 
-// The NFT page's calls to the site: an artwork as the chain holds it now, and the confirmation of a purchase, a
-// send or a burn of its copies.
+// The NFT page's calls to the site: an artwork (or a collector's listing of it) as the chain holds it now, and the
+// confirmation of a purchase, a send or a burn of its copies.
 
 export type ListingReply =
   /** `bought`: the copies the wallet asked about has bought of it (its limit per wallet counts them). */
@@ -102,6 +103,21 @@ export async function followCart(
   return { state: "timeout" };
 }
 
+/** A refused or unanswered read; `late` when the site, or the chain behind it, answered too late to count. */
+export class ReadFailure extends Error {
+  constructor(
+    message: string,
+    readonly late: boolean,
+    /** The site's answer, when it gave one: a refusal can carry more than its words. */
+    readonly reply: unknown = null
+  ) {
+    super(message);
+  }
+}
+
+/** The site's answer when it couldn't read the chain in time (502), was busy (503) or got no answer (504). */
+const LATE_STATUSES = new Set([502, 503, 504]);
+
 async function post<T>(path: string, body: Record<string, unknown>, fallback: string): Promise<T> {
   let response: Response;
   try {
@@ -113,11 +129,60 @@ async function post<T>(path: string, body: Record<string, unknown>, fallback: st
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    throw new Error(navigator.onLine === false ? "No connection." : "The site didn't answer. Try again.");
+    const offline = navigator.onLine === false;
+    throw new ReadFailure(offline ? "No connection." : "The site didn't answer. Try again.", !offline);
   }
   const reply = (await response.json().catch(() => null)) as ({ ok?: boolean; error?: unknown } & T) | null;
-  if (!response.ok || !reply?.ok) throw new Error(typeof reply?.error === "string" ? reply.error : fallback);
+  if (!response.ok || !reply?.ok) {
+    throw new ReadFailure(typeof reply?.error === "string" ? reply.error : fallback, LATE_STATUSES.has(response.status), reply);
+  }
   return reply;
+}
+
+const AGAIN_AFTER_MS = [3_000, 8_000];
+
+/**
+ * A read that runs by itself (a window opening, the page remembering a wallet), asked again after 3 s and after 8 s
+ * when it came back late: one slow TzKT answer must not leave the "You own" labels or the history off until the next
+ * visit. A refusal, or a page that no longer wants the answer (`live` false), ends it at once.
+ */
+export async function readPatiently<T>(read: () => Promise<T>, live: () => boolean, wait: (ms: number) => Promise<unknown> = pause): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      const delay = AGAIN_AFTER_MS[attempt];
+      if (!(error instanceof ReadFailure) || !error.late || delay === undefined || !live()) throw error;
+      await wait(delay);
+      if (!live()) throw error;
+    }
+  }
+}
+
+/** A collector's listing of the artwork on objkt, as the chain holds it now (a refusal comes back as the error). */
+export async function readResaleAsk(id: string, ask: number): Promise<ResaleAsk> {
+  try {
+    const reply = await post<{ ask: ResaleAsk }>(`/api/nft/${encodeURIComponent(id)}/resale`, { ask }, "The listing couldn't be read. Try again.");
+    return reply.ask;
+  } catch (error) {
+    const item = error instanceof ReadFailure ? artworkIn(error.reply) : null;
+    throw item && error instanceof Error ? new ListingRefused(error.message, item) : error;
+  }
+}
+
+/** A collector's listing the site won't buy (sold, taken down…): why, and the artwork as the site now holds it. */
+export class ListingRefused extends Error {
+  constructor(
+    message: string,
+    readonly item: PublicNftItem
+  ) {
+    super(message);
+  }
+}
+
+function artworkIn(reply: unknown): PublicNftItem | null {
+  const item = reply && typeof reply === "object" ? (reply as { item?: unknown }).item : null;
+  return item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string" ? (item as PublicNftItem) : null;
 }
 
 export type ArtworkActivityReply = { history: HistoryRow[]; resale: ResaleListing[] };

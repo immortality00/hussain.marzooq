@@ -9,6 +9,7 @@ export type TezosContracts = {
   tag: string;
   payout: string;
   collection: string;
+  /** The sale contract a purchase names: the collection's `buy` hands over the copies and asks it to record the sale. */
   sale: string;
   /** The collection's admin wallet: the creator written into every token's metadata. */
   creator: string;
@@ -23,20 +24,25 @@ export type TezosContracts = {
   /** objkt's public data API on this network (server only): resale listings and marketplace events, from every
    * Tezos marketplace its indexer follows. */
   objktData: string;
+  /** objkt's marketplace (v6.2, the same code on Shadownet and mainnet): a collector's listing of an artwork minted
+   * here is bought on the site through its `fulfill_ask` (NFT3h). Mainnet: KT1SwbTqhSKF6Pdokiu1K4Fpi17ahPPzmt1X. */
+  objktMarketplace: string;
 };
 
 export const TEZOS_CONTRACTS: TezosContracts = {
   network: "shadownet",
-  tag: "tezos-shadownet-v3",
+  tag: "tezos-shadownet-v4",
+  // v2's payout contract; the collection and sale deployed 2026-12-15 (NFT2d): copies exist from registration.
   payout: "KT1MMHoyb2hmQet7FcSJ9UvMqDtXf8PEuyPT",
-  collection: "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx",
-  sale: "KT1BiUWBX5X6ZnhxMZeg5U21B5Z2ehb3Brgd",
+  collection: "KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq",
+  sale: "KT1EKqvJjAznCVBwkpbFKuTHxqCKeWQb5vwU",
   creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
   rpcUrl: "https://rpc.shadownet.teztnets.com",
   tzktApi: "https://api.shadownet.tzkt.io",
   explorer: "https://shadownet.tzkt.io",
   objkt: "https://shadownet.objkt.com",
   objktData: "https://data.shadownet.objkt.com/v3/graphql",
+  objktMarketplace: "KT1UErZCry4DLRwqwWon5tECgpKRaMfQ5yEP",
 };
 
 export const TOKEN_SYMBOL = "HART";

@@ -77,6 +77,49 @@ export async function readContracts(): Promise<ContractsState> {
 
 export type TokenRefresh = SavedMedia & { chain: TokenChainState };
 
+export type OperationState = { state: "pending" | "applied" | "failed"; errors: string[] };
+
+/** Whether the chain has applied an operation the admin's wallet sent, as the site reads it from TzKT. */
+export async function readOperation(hash: string): Promise<OperationState> {
+  const reply = await post(`${NFT_API}/operation`, { hash });
+  const state = reply.state === "applied" || reply.state === "failed" ? reply.state : "pending";
+  return { state, errors: Array.isArray(reply.errors) ? reply.errors.filter((error): error is string => typeof error === "string") : [] };
+}
+
+/** Four minutes went by and the chain hadn't shown the operation: it may still land, so it isn't "not done". */
+export class OperationNotSeen extends Error {
+  constructor() {
+    super("Sent, but the chain hasn't shown it after 4 minutes. It may still land: reload this page in a minute.");
+    this.name = "OperationNotSeen";
+  }
+}
+
+const FOLLOW_EVERY_MS = 3_000;
+const FOLLOW_FOR_MS = 240_000;
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits until the chain has applied an operation the admin's wallet sent: the site asked every 3 s (TzKT shows it a
+ * few seconds after its block), for up to 4 minutes; a look that fails (TzKT slow, a dropped request) is just another
+ * look later. Throws the chain's refusal, or OperationNotSeen. Never scans blocks over the node (see SentOperation).
+ */
+export async function followAdminOperation(
+  hash: string,
+  { everyMs = FOLLOW_EVERY_MS, giveUpMs = FOLLOW_FOR_MS, wait = pause }: { everyMs?: number; giveUpMs?: number; wait?: (ms: number) => Promise<void> } = {}
+): Promise<void> {
+  const deadline = Date.now() + giveUpMs;
+  while (Date.now() < deadline) {
+    const reply = await readOperation(hash).catch(() => null);
+    if (reply?.state === "applied") return;
+    if (reply?.state === "failed") {
+      const why = reply.errors.length ? ` (${reply.errors.join(", ")})` : "";
+      throw new Error(`the chain refused it${why}. Only the network fee was spent.`);
+    }
+    await wait(everyMs);
+  }
+  throw new OperationNotSeen();
+}
+
 /** Re-reads a minted artwork's token; after an action, its operation's hash makes the read wait for TzKT to show it. */
 export async function refreshMintedToken(mediaId: string, hash?: string): Promise<TokenRefresh> {
   return (await post(`${NFT_API}/tokens/${mediaId}/refresh`, hash ? { hash } : {}, ["media"])) as unknown as TokenRefresh;

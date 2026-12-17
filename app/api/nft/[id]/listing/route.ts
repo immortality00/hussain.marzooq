@@ -10,6 +10,7 @@ import { isWalletAddress } from "@/lib/nft/tezos-contracts";
 import { OPERATION_HASH } from "@/lib/server/nft-draft-chain";
 import { forgetAfterOperation, walletHoldings } from "@/lib/server/nft-activity";
 import { checkTokenOperation, findListedArtwork, refreshListedArtwork } from "@/lib/server/nft-listing";
+import { refreshResale } from "@/lib/server/nft-resale";
 import { tzktHeadLevel } from "@/lib/server/tzkt";
 import { toPublicNftItems } from "@/lib/server/public-nfts";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
@@ -17,7 +18,7 @@ import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
 export const dynamic = "force-dynamic";
 
 // The NFT page's Buy panel asks here: before a purchase, for the artwork as the chain holds it now; after a
-// purchase, a send or a burn of its copies, with the operation's hash, until TzKT shows it applied (the browser
+// purchase (from the sale, or a collector's listing on objkt), a send or a burn of its copies, with the operation's hash, until TzKT shows it applied (the browser
 // asks again: nothing here waits). With `wallet`, also how many copies that wallet has bought of it (its limit per
 // wallet counts them). Every fact comes from TzKT. Public, so same-site only and limited per visitor and for the
 // whole site.
@@ -51,6 +52,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!artwork) return refuse(404, "This artwork isn't sold here.");
 
   try {
+    let resale = false;
     if (typeof hash === "string") {
       const check = await checkTokenOperation(hash, artwork.tokenId);
       if (check.state === "pending") {
@@ -59,8 +61,15 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
       }
       if (check.state !== "confirmed") return noStoreJson({ ok: true, state: check.state });
       forgetAfterOperation(artwork.tokenId, check.wallets);
+      resale = check.resale;
     }
-    const { doc, changed } = await refreshListedArtwork(db, artwork, { force: typeof hash === "string" });
+    let { doc, changed } = await refreshListedArtwork(db, artwork, { force: typeof hash === "string" });
+    if (resale) {
+      // A collector's listing was bought: the card's "Resale from X" follows at once.
+      const fresh = await refreshResale(db, { doc, tokenId: artwork.tokenId });
+      doc = fresh.doc;
+      changed ||= fresh.changed;
+    }
     // The NFT page and every artwork's own page show the new numbers on their next visit.
     if (changed) revalidatePublicTree("/nft");
     const [item] = await toPublicNftItems(db, [doc]);

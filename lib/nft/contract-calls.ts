@@ -61,17 +61,35 @@ export const historyCall = (tokenId: number, text: string, uri: string | null): 
   args: { token_id: String(tokenId), text: textToHex(text), uri: uri ? textToHex(uri) : null },
 });
 
+/** A mistaken registration, while nothing has sold: its held copies are destroyed and it can never be sold. */
 export const retireCall = (tokenId: number): ContractCall => ({ contract: collection, entrypoint: "retire", args: String(tokenId) });
+
+/** Ends the edition at what has sold: the copies the collection still holds are destroyed, nothing more can be bought. */
+export const closeCall = (tokenId: number): ContractCall => ({ contract: collection, entrypoint: "close", args: String(tokenId) });
+
+/**
+ * What closing or retiring an edition would leave on the sale contract (its listing, its commercial rights price):
+ * removed in the same approval, as nothing can be bought or priced on it any more.
+ */
+export function saleLeftoverCalls(tokenId: number, chain: { sale: unknown; commercialPriceMutez: number | null }): ContractCall[] {
+  return [
+    ...(chain.sale ? [removeSaleCall(tokenId)] : []),
+    ...(chain.commercialPriceMutez !== null ? [removeCommercialPriceCall(tokenId)] : []),
+  ];
+}
 
 export const pauseAllCall = (paused: boolean): ContractCall => ({ contract: sale, entrypoint: "set_paused", args: paused });
 
 export type BuyInput = { tokenId: number; quantity: number; recipient: string; commercial: boolean; amountMutez: number };
 
-/** A purchase: `quantity` copies for `recipient`, with the commercial rights when `commercial` (one copy only). */
+/**
+ * A purchase: `quantity` copies for `recipient`, with the commercial rights when `commercial` (one copy only). It is
+ * the collection's `buy`, naming the sale contract: the collection hands over the copies and the sale records it.
+ */
 export const buyCall = ({ tokenId, quantity, recipient, commercial, amountMutez }: BuyInput): ContractCall => ({
-  contract: sale,
+  contract: collection,
   entrypoint: "buy",
-  args: { token_id: String(tokenId), quantity: String(quantity), recipient, commercial },
+  args: { seller: sale, token_id: String(tokenId), quantity: String(quantity), recipient, commercial },
   amountMutez,
 });
 
@@ -98,6 +116,18 @@ export const burnCall = (from: string, copies: CopyMove[]): ContractCall => ({
   contract: collection,
   entrypoint: "burn",
   args: copies.map((copy) => ({ from_: from, token_id: String(copy.tokenId), amount: String(copy.amount) })),
+});
+
+/**
+ * A collector's listing on objkt's marketplace, bought: `copies` of ask `askId`, paying exactly `amountMutez` (the
+ * listed price per copy times the copies). The payout contract is named as the referrer, so a referral bonus the
+ * seller offered reaches it like a royalty (Hussain, NFT3h).
+ */
+export const fulfillAskCall = (askId: number, copies: number, amountMutez: number): ContractCall => ({
+  contract: TEZOS_CONTRACTS.objktMarketplace,
+  entrypoint: "fulfill_ask",
+  args: { ask_id: String(askId), amount: String(copies), proxy_for: null, condition_extra: null, referrers: { [payout]: "10000" } },
+  amountMutez,
 });
 
 export type WalletRole = "admin" | "guardian";

@@ -13,22 +13,23 @@ describe("Tezos contract constants", () => {
   test("are the addresses recorded for the tagged deployment", () => {
     expect(TEZOS_CONTRACTS).toEqual({
       network: "shadownet",
-      tag: "tezos-shadownet-v3",
+      tag: "tezos-shadownet-v4",
       payout: "KT1MMHoyb2hmQet7FcSJ9UvMqDtXf8PEuyPT",
-      collection: "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx",
-      sale: "KT1BiUWBX5X6ZnhxMZeg5U21B5Z2ehb3Brgd",
+      collection: "KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq",
+      sale: "KT1EKqvJjAznCVBwkpbFKuTHxqCKeWQb5vwU",
       creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
       rpcUrl: "https://rpc.shadownet.teztnets.com",
       tzktApi: "https://api.shadownet.tzkt.io",
       explorer: "https://shadownet.tzkt.io",
       objkt: "https://shadownet.objkt.com",
       objktData: "https://data.shadownet.objkt.com/v3/graphql",
+      objktMarketplace: "KT1UErZCry4DLRwqwWon5tECgpKRaMfQ5yEP",
     });
     expect(TOKEN_SYMBOL).toBe("HART");
   });
 
   test("links and the wallet's relay servers", () => {
-    expect(objktTokenUrl(3)).toBe("https://shadownet.objkt.com/tokens/KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx/3");
+    expect(objktTokenUrl(3)).toBe("https://shadownet.objkt.com/tokens/KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq/3");
     expect(explorerUrl("oonA5Ux")).toBe("https://shadownet.tzkt.io/oonA5Ux");
     expect(BEACON_RELAY_NODES).toHaveLength(8);
     expect(BEACON_RELAY_NODES[0]).toBe("https://beacon-node-1.octez.io");
@@ -36,8 +37,8 @@ describe("Tezos contract constants", () => {
   });
 
   test("each is a well-formed address of its kind, and all three contracts differ", () => {
-    const { payout, collection, sale, creator } = TEZOS_CONTRACTS;
-    for (const address of [payout, collection, sale]) expect(isContractAddress(address)).toBe(true);
+    const { payout, collection, sale, creator, objktMarketplace } = TEZOS_CONTRACTS;
+    for (const address of [payout, collection, sale, objktMarketplace]) expect(isContractAddress(address)).toBe(true);
     expect(isWalletAddress(creator)).toBe(true);
     expect(new Set([payout, collection, sale]).size).toBe(3);
   });

@@ -1,11 +1,15 @@
 import { describe, expect, test } from "vitest";
 import {
   burnCall,
+  buyCall,
+  closeCall,
   controlVoteCalls,
   historyCall,
   minterCall,
   payoutVoteCall,
   registerCall,
+  retireCall,
+  saleLeftoverCalls,
   setSaleCall,
   transferCall,
 } from "@/lib/nft/contract-calls";
@@ -60,6 +64,24 @@ describe("contract calls", () => {
       entrypoint: "set_sale",
       args: { token_id: "4", price: "3000000", start: "2026-11-28T11:59:00.000Z", end: null, max_per_wallet: "1" },
     });
+  });
+
+  test("a purchase is the collection's buy, naming the sale contract that records it; close and retire end an edition there", () => {
+    const buyer = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    expect(buyCall({ tokenId: 4, quantity: 2, recipient: buyer, commercial: false, amountMutez: 6_000_000 })).toEqual({
+      contract: collection,
+      entrypoint: "buy",
+      args: { seller: sale, token_id: "4", quantity: "2", recipient: buyer, commercial: false },
+      amountMutez: 6_000_000,
+    });
+    expect(closeCall(4)).toEqual({ contract: collection, entrypoint: "close", args: "4" });
+    expect(retireCall(4)).toEqual({ contract: collection, entrypoint: "retire", args: "4" });
+    // Closing or retiring removes what would be left on the sale contract, in the same approval.
+    const listing = { priceMutez: 3_000_000 };
+    expect(saleLeftoverCalls(4, { sale: null, commercialPriceMutez: null })).toEqual([]);
+    expect(saleLeftoverCalls(4, { sale: listing, commercialPriceMutez: null })).toEqual([{ contract: sale, entrypoint: "remove_sale", args: "4" }]);
+    expect(saleLeftoverCalls(4, { sale: null, commercialPriceMutez: 0 })).toEqual([{ contract: sale, entrypoint: "remove_commercial_price", args: "4" }]);
+    expect(saleLeftoverCalls(4, { sale: listing, commercialPriceMutez: 2_000_000 }).map((call) => call.entrypoint)).toEqual(["remove_sale", "remove_commercial_price"]);
   });
 
   test("history text and link travel as UTF-8 bytes", () => {

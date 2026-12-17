@@ -10,6 +10,7 @@ import {
   estimateText,
   inCartText,
   networkCostMutez,
+  resaleCostMutez,
   parseCart,
   removeFromCart,
   type CartLine,
@@ -114,11 +115,15 @@ describe("a line against the chain's terms", () => {
 describe("network costs", () => {
   test("a fee for each purchase, and storage only for artworks the wallet doesn't hold yet", () => {
     // A first purchase stores the copy in the wallet and the wallet's count on the sale contract.
-    expect(networkCostMutez([4, 5], null)).toBe(2 * (3_500 + 16_750 + 16_750));
-    expect(networkCostMutez([4, 5], { "4": 2 })).toBe(3_500 + 16_750 + 3_500 + 16_750 + 16_750);
-    expect(networkCostMutez([4, 5], { "4": 2 }, { "4": 2 })).toBe(3_500 + 3_500 + 16_750 + 16_750);
+    expect(networkCostMutez([4, 5], null)).toBe(2 * (2_000 + 16_750 + 16_750));
+    expect(networkCostMutez([4, 5], { "4": 2 })).toBe(2_000 + 16_750 + 2_000 + 16_750 + 16_750);
+    expect(networkCostMutez([4, 5], { "4": 2 }, { "4": 2 })).toBe(2_000 + 2_000 + 16_750 + 16_750);
     // Holding copies it didn't buy (sent to it): the count is still new.
-    expect(networkCostMutez([4], { "4": 1 }, {})).toBe(3_500 + 16_750);
+    expect(networkCostMutez([4], { "4": 1 }, {})).toBe(2_000 + 16_750);
+    // A collector's listing: objkt's fee, and the copy's storage only in a wallet without one.
+    expect(resaleCostMutez(false)).toBe(2_500 + 16_750);
+    expect(resaleCostMutez(true)).toBe(2_500);
+    expect(estimateText(resaleCostMutez(false))).toBe("0.020");
     expect(estimateText(40_500)).toBe("0.041");
     expect(estimateText(3_500)).toBe("0.004");
   });

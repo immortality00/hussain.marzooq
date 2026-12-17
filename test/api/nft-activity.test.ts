@@ -21,15 +21,26 @@ vi.mock("@/lib/server/tzkt", () => ({
     if (query.entrypoint === "register") {
       return [{ id: 1, hash: "oReg", level: 1, timestamp: "2026-12-01T13:55:30Z", sender: TEZOS_CONTRACTS.creator, amount: 0, entrypoint: "register", value: {} }];
     }
-    if (query["parameter.token_id"]) {
+    // A purchase is the collection's buy, naming the sale contract.
+    if (query.target === TEZOS_CONTRACTS.collection && query.entrypoint === "buy") {
       return [
-        { id: 3, hash: "oBuy", level: 3, timestamp: "2026-12-01T14:05:06Z", sender: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 4_000_000, entrypoint: "buy", value: { quantity: "2", token_id: "4", recipient: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", commercial: false } },
+        { id: 3, hash: "oBuy", level: 3, timestamp: "2026-12-01T14:05:06Z", sender: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 4_000_000, entrypoint: "buy", value: { seller: TEZOS_CONTRACTS.sale, quantity: "2", token_id: "4", recipient: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", commercial: false } },
+      ];
+    }
+    if (query.target === TEZOS_CONTRACTS.sale && query["parameter.token_id"]) {
+      return [
+        // The collection's report of that purchase to the sale contract: never a row of its own.
+        { id: 4, hash: "oBuy", level: 3, timestamp: "2026-12-01T14:05:06Z", sender: TEZOS_CONTRACTS.collection, amount: 0, entrypoint: "record", value: { buyer: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", quantity: "2", token_id: "4", recipient: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", commercial: false, paid: "4000000" } },
         { id: 2, hash: "oSale", level: 2, timestamp: "2026-12-01T13:57:54Z", sender: TEZOS_CONTRACTS.creator, amount: 0, entrypoint: "set_sale", value: { price: "2000000", token_id: "4" } },
       ];
     }
     return [];
   },
-  tzktTokenTransfers: async () => [{ timestamp: "2026-12-01T14:05:06Z", from: null, to: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 2, hash: "oBuy" }],
+  // The copies made at registration, held by the collection, then two handed over by the purchase.
+  tzktTokenTransfers: async () => [
+    { timestamp: "2026-12-01T14:05:06Z", from: TEZOS_CONTRACTS.collection, to: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 2, hash: "oBuy" },
+    { timestamp: "2026-12-01T13:55:30Z", from: null, to: TEZOS_CONTRACTS.collection, amount: 10, hash: "oReg" },
+  ],
   tzktWalletTokens: async () => {
     if (chain.failing) throw new Error("TzKT answered 500.");
     return new Map([["4", 2]]);
@@ -90,6 +101,10 @@ describe("POST /api/nft/[id]/activity", () => {
     const body = await response.json();
     expect(body.history.map((row: { event: string }) => row.event)).toEqual(["collected", "listed", "created"]);
     expect(body.resale).toEqual([{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" }]);
+    // The sale contract's listings, and the collection's purchases, retirement and close.
+    expect(chain.calls.filter((query) => query.target === TEZOS_CONTRACTS.sale)).toHaveLength(2);
+    expect(chain.calls.some((query) => query["target.in"])).toBe(false);
+    expect(chain.calls.find((query) => query["entrypoint.in"] === "retire,close")?.target).toBe(TEZOS_CONTRACTS.collection);
     // The registration is found by its metadata link, written as the contract holds it (hex).
     expect(chain.calls.find((query) => query.entrypoint === "register")?.["parameter.metadata_uri"]).toMatch(/^697066733a2f2f/);
   });
@@ -123,7 +138,7 @@ describe("POST /api/nft/holdings", () => {
   });
 
   test("refusals: not a wallet address, another site, too many requests, TzKT down", async () => {
-    for (const wallet of ["", "tz1short", "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx", 42, "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLW0"]) {
+    for (const wallet of ["", "tz1short", TEZOS_CONTRACTS.collection, 42, "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLW0"]) {
       expect((await askHoldings({ wallet })).status).toBe(400);
     }
     expect((await askHoldings({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" }, { Origin: "https://evil.example" })).status).toBe(403);

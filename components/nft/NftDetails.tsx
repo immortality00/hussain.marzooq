@@ -9,10 +9,12 @@ import { NftPrice } from "./NftPrice";
 import { NftHistoryRows, NftTokenRows } from "./NftTokenDetails";
 import { EditionCount } from "./collect/EditionCount";
 import { NftActivity } from "./collect/NftActivity";
+import type { ArtworkActivity } from "./collect/useArtworkActivity";
 import { NftBox } from "./NftBox";
 
-/** The NFT popup's side panel. Its status sits on the artwork, as on the card. */
-export function NftDetails({ item, tagLinks }: { item: PublicNftItem; tagLinks?: TagLinks }) {
+/** The NFT popup's side panel. Its status sits on the artwork, as on the card. `activity`: its history and
+ * collectors' listings, as the window reads them. */
+export function NftDetails({ item, tagLinks, activity }: { item: PublicNftItem; tagLinks?: TagLinks; activity: ArtworkActivity }) {
   const tags = tagChipsOf(item.tags, tagLinks, tagDisciplineOf(item.mediaType));
   const exhibited = item.appearances.filter((a) => a.kind === "exhibited");
   const featured = item.appearances.filter((a) => a.kind === "featured");
@@ -56,7 +58,7 @@ export function NftDetails({ item, tagLinks }: { item: PublicNftItem; tagLinks?:
         </NftBox>
       ) : null}
 
-      {item.token ? <NftActivity key={item.id} item={item} /> : null}
+      <NftActivity item={item} activity={activity} />
 
       {item.token?.history.length ? (
         <NftBox title="Exhibitions and publications">

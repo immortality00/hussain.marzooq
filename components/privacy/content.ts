@@ -46,6 +46,7 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
       "When you connect a wallet, its public address is kept in your browser so the page can show which artworks you own; Disconnect removes it. To find them, the site asks the blockchain about that address from its own server and keeps nothing. An artwork's history and its resale listings come from TzKT and from objkt's public index of Tezos marketplaces, read by the site's server.",
       "Before you send a copy to someone, the site checks their address against the blockchain from its own server, to catch a mistyped address or a lookalike of one you have sent to. Both addresses are public on the chain; nothing is kept.",
       "Your cart (which artworks, how many copies, with or without commercial rights) is kept in this browser only. At checkout the site reads those artworks' current sale from the blockchain from its own server; nothing about the cart is kept.",
+      "Buying a collector's listing here goes through objkt's own marketplace contract: your wallet pays the listed price to it, and it pays the seller, objkt's fee and the artist's royalty. Before your wallet opens, the site reads the listing from the blockchain from its own server; nothing is kept.",
     ],
   },
   {
@@ -129,9 +130,10 @@ export const PROCESSORS: Processor[] = [
     data: "A connected wallet's public address, when the site checks which artworks it owns. Nothing else about you: only the site's server asks it.",
   },
   {
-    name: "objkt (public data)",
-    purpose: "Its index of Tezos marketplaces: the resale listings and marketplace history of NFTs minted on this site.",
-    data: "Nothing about you: only the site's server asks it.",
+    name: "objkt",
+    purpose:
+      "Its index of Tezos marketplaces: the resale listings and marketplace history of NFTs minted on this site. Its marketplace contract, when a collector's listing is bought here.",
+    data: "Your wallet's public address, on the blockchain, when you buy a collector's listing here. Its index is asked only by the site's server.",
   },
   {
     name: "Pinata (IPFS)",

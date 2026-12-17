@@ -3,7 +3,7 @@ import { buyCall, buyRightsCall, type ContractCall } from "./contract-calls";
 import { FREE_MUTEZ, mutezToTez } from "./mint-fields";
 import { remainingCopies, tokenStatus, type TokenChainState, type TokenStatus } from "./token-state";
 
-// A purchase on the sale contract, as plain rules shared by the NFT window and, later, the cart (NFT3g):
+// A purchase (the collection's `buy`, naming the sale contract), as plain rules shared by the NFT window and the cart:
 // what the chain offers for an artwork now, which lines a collector may send, their exact amounts, and the
 // calls that become one wallet approval. Amounts are whole mutez, never fractions of a tez.
 
@@ -60,8 +60,8 @@ export function purchaseTerms(state: TokenChainState, now: Date, bought: number 
     perWallet: sale?.maxPerWallet ?? null,
     bought,
     left: remaining,
-    commercialPriceMutez: rightsOnSale && edition?.minted === 0 ? price : null,
-    rightsPriceMutez: rightsOnSale && edition !== null && edition.minted >= 1 ? price : null,
+    commercialPriceMutez: rightsOnSale && edition?.sold === 0 ? price : null,
+    rightsPriceMutez: rightsOnSale && edition !== null && edition.sold >= 1 ? price : null,
     start: sale?.start ?? null,
     end: earliest(sale?.end ?? null, edition?.mintEnd ?? null),
   };

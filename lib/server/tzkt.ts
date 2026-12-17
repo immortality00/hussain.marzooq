@@ -90,12 +90,13 @@ export async function tzktWalletBought(wallet: string): Promise<Map<string, numb
   return out;
 }
 
-/** How many wallets hold a token, and how many of its copies have been burned. */
+/** How many wallets hold a token (the collection, while it holds copies, among them), and how many of its copies have
+ * been burned (a close or a retirement destroying held copies, among them). */
 export type TokenCounts = { holders: number; burned: number };
 
 /**
- * Each token's holders and burned copies (TzKT's counts), by token id, in one request each 100 tokens. A token no
- * copy has been minted of isn't in TzKT's list: it has no holder and nothing burned.
+ * Each token's holders and burned copies (TzKT's counts), by token id, in one request each 100 tokens. A token TzKT
+ * doesn't list has no holder and nothing burned.
  */
 export async function tzktTokenCounts(contract: string, tokenIds: string[]): Promise<Map<string, TokenCounts>> {
   const out = new Map<string, TokenCounts>();
@@ -117,6 +118,24 @@ export async function tzktTokenCounts(contract: string, tokenIds: string[]): Pro
 export async function tzktOperationIndexed(hash: string): Promise<boolean> {
   const body = await get(`/v1/operations/${enc(hash)}`);
   return Array.isArray(body) && body.length > 0;
+}
+
+export type OperationStatus = { state: "pending" | "applied" | "failed"; errors: string[] };
+
+/**
+ * An operation group as TzKT has indexed it: pending until TzKT has its block (a few seconds after the node), applied
+ * once every operation in it is, failed otherwise (failed, backtracked or skipped), with the chain's error types.
+ */
+export async function tzktOperationStatus(hash: string): Promise<OperationStatus> {
+  const body = await get(`/v1/operations/${enc(hash)}`);
+  const list = Array.isArray(body) ? (body as Record<string, unknown>[]) : [];
+  const statuses = list.map((entry) => entry.status);
+  if (!list.length || statuses.some((status) => typeof status !== "string")) return { state: "pending", errors: [] };
+  if (statuses.every((status) => status === "applied")) return { state: "applied", errors: [] };
+  const errors = list.flatMap((entry) =>
+    Array.isArray(entry.errors) ? entry.errors.map((error: { type?: unknown }) => String(error?.type ?? "")).filter(Boolean) : []
+  );
+  return { state: "failed", errors: [...new Set(errors)] };
 }
 
 export async function tzktHeadLevel(): Promise<number> {

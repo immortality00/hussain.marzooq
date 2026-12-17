@@ -7,7 +7,7 @@ import type { ContractCall } from "@/lib/nft/contract-calls";
 import type { TokenChainState } from "@/lib/nft/token-state";
 import type { SavedMedia } from "../media-store";
 import { runTokenAction } from "./token-action";
-import { adminWallet } from "./wallet-checks";
+import { adminWallet, type AdminContract } from "./wallet-checks";
 
 export type PanelDeps = {
   mediaId: string;
@@ -45,9 +45,9 @@ export function useTokenPanel({ mediaId, setBanner, keepSaved }: PanelDeps) {
     };
   }, [mediaId, keep]);
 
-  /** Runs calls on one contract after the admin-wallet check; `done` is the success message. True once done. */
+  /** Runs calls after the check that the wallet is the admin of each contract they call; `done` is the success message. */
   async function act(
-    contract: "collection" | "sale",
+    contract: AdminContract | AdminContract[],
     calls: ContractCall[],
     done: string,
     afterSent?: (hash: string) => Promise<void>
@@ -63,7 +63,7 @@ export function useTokenPanel({ mediaId, setBanner, keepSaved }: PanelDeps) {
       setBanner({ type: "info", text: "Waiting for your wallet…", persist: true });
       const result = await runTokenAction(mediaId, calls, () => setBanner({ type: "info", text: "Waiting for the chain to confirm…", persist: true }));
       if (!result.ok) {
-        setBanner(result.cancelled ? null : { type: "err", text: `Not done: ${result.error}` });
+        setBanner(result.cancelled ? null : { type: "err", text: result.unseen ? result.error : `Not done: ${result.error}` });
         return false;
       }
       setChain(result.refreshed.chain);

@@ -55,7 +55,8 @@ const NOW = new Date("2026-11-29T12:00:00Z");
 const LISTED = new ObjectId();
 const UNLISTED = new ObjectId();
 const ELSEWHERE = new ObjectId();
-const EDITION = { cap: "1", floor: "2000000", minted: "0", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
+// v4: a 1/1 not sold yet: its copy exists from registration, held by the collection.
+const EDITION = { cap: "1", floor: "2000000", minted: "1", sold: "0", closed: false, retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
 const SALE = { end: null, price: "5000000", start: "2026-11-29T10:00:00Z", paused: false, max_per_wallet: "1" };
 
 const minted = (_id: ObjectId, tokenId: number, title: string) => ({
@@ -114,11 +115,19 @@ const shown = async (title: string) => (await getPublicNfts()).find((item) => it
 
 describe("syncMintedTokens", () => {
   test("keeps each minted artwork's chain facts and fields; an NFT available elsewhere is left alone", async () => {
-    chain.holders = new Map([["2", 3]]);
+    // Token 2 an edition of 10 with 3 sold to 2 wallets: TzKT counts the collection, holding 7, among 3 holders.
+    chain.bigmaps.set("editions:2", { ...EDITION, cap: "10", minted: "10", sold: "3" });
+    chain.holders = new Map([["2", 3], ["3", 1]]);
     expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 2 });
-    expect(nftOf(LISTED)).toMatchObject({ status: "available", price: 5, chain: { state: "available", holders: 3, facts: { salesPaused: false } } });
-    expect(nftOf(UNLISTED)).toMatchObject({ chain: { holders: 0 } });
-    expect(await shown("Listed")).toMatchObject({ token: { holders: 3, priceMutez: 5_000_000, collectHere: false } });
+    expect(nftOf(LISTED)).toMatchObject({
+      status: "available",
+      price: 5,
+      editionsRemaining: 7,
+      chain: { state: "available", sold: 3, closed: false, holders: 2, facts: { salesPaused: false } },
+    });
+    // The unsold 1/1: only the collection holds it, so no collector does.
+    expect(nftOf(UNLISTED)).toMatchObject({ chain: { holders: 0, sold: 0 } });
+    expect(await shown("Listed")).toMatchObject({ token: { holders: 2, priceMutez: 5_000_000, collectHere: false } });
     expect(nftOf(UNLISTED)).toMatchObject({ status: "coming-soon", price: null, chain: { state: "not-listed" } });
     expect(nftOf(ELSEWHERE)).toEqual(expect.objectContaining({ status: "available", price: 40 }));
     // Nothing changed on-chain: nothing is written.
@@ -153,12 +162,39 @@ describe("syncMintedTokens", () => {
       ],
     ]);
     await syncMintedTokens(db);
-    expect(nftOf(LISTED).resale).toEqual({ lowestMutez: 7_000_000, listings: 2, editions: 3 });
-    expect(await shown("Listed")).toMatchObject({ token: { resale: { lowestMutez: 7_000_000, listings: 2 } } });
+    const kept = {
+      lowestMutez: 7_000_000,
+      listings: 2,
+      editions: 3,
+      offers: [
+        { seller, priceMutez: 7_000_000, editions: 2, marketplace: "objktcom" },
+        { seller, priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" },
+      ],
+    };
+    expect(nftOf(LISTED).resale).toEqual(kept);
+    // The page has the cheapest listings at once, for the card's and the window's Buy.
+    expect(await shown("Listed")).toMatchObject({ token: { resale: kept } });
     chain.listings = "fail";
     expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 0 });
-    expect(nftOf(LISTED).resale).toEqual({ lowestMutez: 7_000_000, listings: 2, editions: 3 });
+    expect(nftOf(LISTED).resale).toEqual(kept);
+    // The listing is bought: only the listings changed, and they move the artwork's read time on.
     chain.listings = new Map();
+    const later = new Date(NOW.getTime() + 60_000);
+    vi.setSystemTime(later);
+    await syncMintedTokens(db);
+    expect(nftOf(LISTED).resale).toBeNull();
+    expect(nftOf(LISTED).chain).toMatchObject({ readAt: later.toISOString() });
+  });
+
+  test("a listing objkt's index still shows after it was bought is left out: the marketplace's own record decides", async () => {
+    const seller = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    const ask = { token: { address: TEZOS_CONTRACTS.collection, token_id: "2" }, amount: "4000000", editions: "1", creator: seller, currency: { tez: {} }, shares: { [TEZOS_CONTRACTS.payout]: "1000" }, condition: null, start_time: null, expiry_time: null };
+    chain.listings = new Map([["2", [{ seller, priceMutez: 4_000_000, editions: 1, marketplace: "objktcom", ask: 293 }]]]);
+    chain.bigmaps.set("asks:293", ask);
+    await syncMintedTokens(db);
+    expect(nftOf(LISTED).resale).toMatchObject({ lowestMutez: 4_000_000, offers: [{ ask: 293 }] });
+    // Bought: the marketplace no longer holds the ask, while objkt's index still lists it.
+    chain.bigmaps.delete("asks:293");
     await syncMintedTokens(db);
     expect(nftOf(LISTED).resale).toBeNull();
   });

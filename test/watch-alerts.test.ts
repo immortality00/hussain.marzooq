@@ -88,7 +88,7 @@ describe("control events: one alert per operation, always security", () => {
     expect(security[0]!.message.title).toBe("Minter added");
     expect(security[0]!.message.lines.slice(0, 2)).toEqual([
       `Both wallets voted to add the sale contract (${short(sale)}) as a minter.`,
-      `The sale contract (${short(sale)}) can now mint copies.`,
+      `The sale contract (${short(sale)}) can now sell copies.`,
     ]);
   });
 
@@ -118,12 +118,14 @@ describe("control events: one alert per operation, always security", () => {
 });
 
 describe("sales: one summary a check", () => {
-  test("a purchase with its rights is one sale; the rights it added are not a second alert", () => {
+  test("a purchase with its rights is one sale; the rights it added and the collection's own record of it are not more alerts", () => {
     const events = [
       event(collection, "commercial_rights_added", { paid: "2000000", holder: COLLECTOR, token_id: "0" }, 11),
       event(sale, "sold", { paid: "3000000", buyer: ADMIN, quantity: "1", token_id: "0", recipient: COLLECTOR, commercial: true }, 10),
+      // v4: the collection announces every purchase too; through the site's own sale contract, `sold` says it.
+      event(collection, "bought", { seller: sale, buyer: ADMIN, token_id: "0", quantity: "1", created: "0", recipient: COLLECTOR, commercial: true, paid: "3000000" }, 12),
     ];
-    const alerts = buildWatchAlerts(events, context({ 10: "opBuy", 11: "opBuy" }));
+    const alerts = buildWatchAlerts(events, context({ 10: "opBuy", 11: "opBuy", 12: "opBuy" }));
     expect(alerts.security).toEqual([]);
     expect(alerts.routine).toHaveLength(1);
     const { key, message } = alerts.routine[0]!;
@@ -151,6 +153,21 @@ describe("sales: one summary a check", () => {
     expect(message.body.startsWith("3 sales, 5.5 XTZ in all.")).toBe(true);
   });
 
+  test("a purchase through any sale contract but the site's is a security alert of its own", () => {
+    const other = "KT1UErZCry4DLRwqwWon5tECgpKRaMfQ5yEP";
+    const alerts = buildWatchAlerts(
+      [event(collection, "bought", { seller: other, buyer: COLLECTOR, token_id: "2", quantity: "2", created: "0", recipient: COLLECTOR, commercial: false, paid: "4000000" }, 60)],
+      context({ 60: "opOther" })
+    );
+    expect(alerts.routine).toEqual([]);
+    expect(alerts.security).toHaveLength(1);
+    expect(alerts.security[0]!.key).toBe("op:opOther");
+    expect(alerts.security[0]!.message.title).toBe("Purchase through another sale contract");
+    expect(alerts.security[0]!.message.lines[0]).toBe(
+      `“Between the Seen” ×2 was bought for 4 XTZ through ${short(other)}, not the site's sale contract, for tz1cmeU…RgLWq.`
+    );
+  });
+
   test("a single free claim is titled Collected", () => {
     const { routine } = buildWatchAlerts(
       [event(sale, "sold", { paid: "1", buyer: COLLECTOR, quantity: "1", token_id: "0", recipient: COLLECTOR, commercial: false }, 30)],
@@ -172,12 +189,15 @@ describe("artwork changes: one summary a check", () => {
       event(sale, "commercial_price_removed", "0", 46),
       event(collection, "retired", "7", 47),
       event(collection, "registered", { cap: null, floor: "1", mint_end: "2026-12-31T20:00:00Z", token_id: "8", metadata_uri: "69", commercial_floor: null }, 48),
+      event(collection, "closed", { token_id: "2", burned: "7" }, 49),
+      event(collection, "closed", { token_id: "0", burned: "1" }, 50),
+      event(collection, "closed", { token_id: "8", burned: "0" }, 51),
     ];
     const alerts = buildWatchAlerts(events, context());
     expect(alerts.security).toEqual([]);
     const { key, message } = alerts.routine[0]!;
     expect(key).toBe(`artwork:${events[0]!.id}`);
-    expect(message.title).toBe("9 artwork changes");
+    expect(message.title).toBe("12 artwork changes");
     expect(message.lines).toEqual([
       "“Muse” registered as token #0: a 1/1, floor 1 XTZ, commercial rights from 2 XTZ.",
       "“Muse” listed at 1 XTZ, from 16 Nov 2026, 15:00 Dubai time, up to 1 per wallet.",
@@ -186,8 +206,11 @@ describe("artwork changes: one summary a check", () => {
       "The listing of “Between the Seen” was removed.",
       "The commercial rights of “Muse” are offered at 2 XTZ.",
       "The commercial rights of “Muse” are no longer offered.",
-      "Token #7 retired: no copy can be minted.",
+      "Token #7 retired: its copies were destroyed and it can never be sold.",
       "Token #8 registered: an open edition until 1 Jan 2027, 00:00 Dubai time, free.",
+      "The edition of “Between the Seen” closed: the 7 copies the collection held were destroyed, and nothing more can be bought.",
+      "The edition of “Muse” closed: the copy the collection held was destroyed, and nothing more can be bought.",
+      "The edition of token #8 closed: nothing more can be bought.",
       "On Shadownet, 2 Dec 2026, 14:00 Dubai time.",
     ]);
   });

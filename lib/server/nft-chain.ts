@@ -1,6 +1,7 @@
 import { textToHex } from "@/lib/nft/ipfs-cid";
 import { FINAL_DEPTH, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import {
+  collectorCounts,
   parseChainEdition,
   parseChainSale,
   parseMutez,
@@ -31,15 +32,15 @@ export async function readTokenState(tokenId: number): Promise<TokenChainState> 
     tzktStorage(TEZOS_CONTRACTS.sale),
     tzktTokenCounts(TEZOS_CONTRACTS.collection, [key]),
   ]);
+  const parsed = parseChainEdition(edition);
   return {
     tokenId,
-    edition: parseChainEdition(edition),
+    edition: parsed,
     sale: parseChainSale(sale),
     commercialPriceMutez: parseMutez(commercial),
     salesPaused: saleStorage?.paused === true,
     readAt: new Date().toISOString(),
-    holders: counts.get(key)?.holders ?? 0,
-    burned: counts.get(key)?.burned ?? 0,
+    ...collectorCounts(parsed, counts.get(key) ?? { holders: 0, burned: 0 }),
   };
 }
 
@@ -74,8 +75,7 @@ export async function readTokenStates(
       commercialPriceMutez: parseMutez(commercial.get(key)),
       salesPaused: storage?.paused === true,
       readAt,
-      holders: counts.get(key)?.holders ?? 0,
-      burned: counts.get(key)?.burned ?? 0,
+      ...collectorCounts(edition, counts.get(key) ?? { holders: 0, burned: 0 }),
     });
   }
   return out;

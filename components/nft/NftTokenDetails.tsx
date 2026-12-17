@@ -15,9 +15,9 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 
 /** An artwork minted here, as the chain holds it: where its token lives, its licence, its rights, and the copies left in circulation once any is burned. */
 export function NftTokenRows({ token }: { token: PublicNftToken }) {
-  // Shown only once a copy has been burned: the edition still counts burned copies as minted.
-  const minted = token.facts?.edition?.minted ?? null;
-  const circulating = token.burned > 0 && minted !== null ? Math.max(0, minted - token.burned) : null;
+  // Shown only once a collector has burned a copy: the edition still counts it as collected.
+  const sold = token.facts?.edition?.sold ?? null;
+  const circulating = token.burned > 0 && sold !== null ? Math.max(0, sold - token.burned) : null;
   return (
     <div className="space-y-3">
       <DetailRows

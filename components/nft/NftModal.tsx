@@ -6,10 +6,11 @@ import Link from "next/link";
 import { ModalPortal } from "@/components/shared/ModalPortal";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
-import { buildInquiryHref, displayStatus, editionLabel, nftAction } from "./lib";
+import { buildInquiryHref, displayStatus, editionLabel, inSecondary, nftAction } from "./lib";
 import { NftDetails } from "./NftDetails";
 import { CollectFooter } from "./collect/CollectFooter";
 import { useCollect } from "./collect/CollectProvider";
+import { listingsOf, useArtworkActivity, withListings } from "./collect/useArtworkActivity";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { useArtworkCorner } from "./useArtworkCorner";
@@ -70,6 +71,11 @@ export default function NftModal({
 }) {
   const action = nftAction(item);
   const shownStatus = displayStatus(item);
+  // Its history and collectors' listings, read once for the side panel, the footer and the badge.
+  const activity = useArtworkActivity(item);
+  const shown = withListings(item, activity);
+  const listings = listingsOf(item, activity);
+  const secondary = inSecondary(shownStatus, Boolean(shown.token?.resale));
   const { panelRef, requestClose, retarget } = useCardExpand<HTMLDivElement>(onClose);
   useCloseRequest(closeRequest, requestClose);
   const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: item.id, nav, retarget });
@@ -122,7 +128,7 @@ export default function NftModal({
               >
                 <NftMedia item={item} />
                 <div className="absolute top-[calc(var(--art-top,0px)_+_1rem)] left-[calc(var(--art-left,0px)_+_1rem)]">
-                  <NftStatusBadge status={shownStatus} withSold />
+                  <NftStatusBadge status={shownStatus} withSold secondary={secondary} />
                 </div>
                 {item.token ? (
                   <div className="absolute top-[calc(var(--art-top,0px)_+_1rem)] right-[calc(var(--art-right,0px)_+_1rem)]">
@@ -137,13 +143,13 @@ export default function NftModal({
           <div className="min-h-0 overflow-hidden">
             <div className="flex h-full min-h-0 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto p-5" data-lenis-prevent>
-                <NftDetails item={item} tagLinks={tagLinks} />
+                <NftDetails item={shown} tagLinks={tagLinks} activity={activity} />
               </div>
 
               <div className="border-t bg-background p-4">
                 {item.token?.collectHere ? (
                   // Keyed by artwork: moving to the next one starts its own panel.
-                  <CollectFooter key={item.id} item={item} inquiryHref={buildInquiryHref(item)} onViewCart={viewCart} />
+                  <CollectFooter key={item.id} item={item} listings={listings} inquiryHref={buildInquiryHref(item)} onViewCart={viewCart} />
                 ) : action.kind === "buy" ? (
                   <a
                     href={action.href}

@@ -6,7 +6,9 @@ import { explorerUrl, NETWORK_LABEL, shortWallet, TEZOS_CONTRACTS } from "./tezo
 
 // The alerts for the three contracts' events (hussain-nft-contracts: control.py, minters.py, payout.py,
 // collection.py, sale.py). Who controls the contracts — votes, objections, new wallets, minters, pausing every
-// sale — is one alert per operation; anything else changed on an artwork is one summary per check, and so are sales.
+// sale, a purchase through any sale contract but the site's — is one alert per operation; anything else changed on an
+// artwork is one summary per check, and so are sales (the sale contract's `sold`: the collection's own `bought`, sent
+// with it, says the same).
 // An event this file doesn't know is treated as a control event: better a strange alert than a silent change.
 // Each alert opens the place that shows it: the wallet's row, the contract's row, or the artwork's token panel.
 
@@ -151,9 +153,20 @@ function describer(ctx: WatchAlertContext) {
           place: "minters",
         };
       case "minter_added":
-        return { title: "Minter added", sentence: `${startSentence(who(text(event.payload)))} can now mint copies.`, kind: "control", place: "minters" };
+        return { title: "Minter added", sentence: `${startSentence(who(text(event.payload)))} can now sell copies.`, kind: "control", place: "minters" };
       case "minter_removed":
-        return { title: "Minter removed", sentence: `${startSentence(who(text(event.payload)))} can no longer mint.`, kind: "control", place: "minters" };
+        return { title: "Minter removed", sentence: `${startSentence(who(text(event.payload)))} can no longer sell copies.`, kind: "control", place: "minters" };
+      case "bought": {
+        // Only a purchase naming another sale contract reaches here (buildWatchAlerts leaves the site's own out).
+        const name = artwork(payload.token_id);
+        const quantity = Math.max(1, count(payload.quantity));
+        return {
+          title: "Purchase through another sale contract",
+          sentence: `${startSentence(name)}${quantity > 1 ? ` ×${quantity}` : ""} was bought for ${priceText(count(payload.paid))}${payload.commercial === true ? " with its commercial rights" : ""} through ${who(text(payload.seller))}, not the site's sale contract, for ${who(text(payload.recipient))}.`,
+          kind: "control",
+          place: "minters",
+        };
+      }
       case "all_paused":
         return event.payload === true
           ? { title: "All sales paused", sentence: "Every sale is paused.", kind: "control", place: "sale" }
@@ -181,7 +194,17 @@ function describer(ctx: WatchAlertContext) {
       }
       case "retired": {
         const name = artwork(event.payload);
-        return { title: `Retired — ${name}`, sentence: `${startSentence(name)} retired: no copy can be minted.`, kind: "artwork" };
+        return { title: `Retired — ${name}`, sentence: `${startSentence(name)} retired: its copies were destroyed and it can never be sold.`, kind: "artwork" };
+      }
+      case "closed": {
+        const name = artwork(payload.token_id);
+        const burned = count(payload.burned);
+        const destroyed = burned === 1 ? "the copy the collection held was destroyed" : `the ${burned} copies the collection held were destroyed`;
+        return {
+          title: `Edition closed — ${name}`,
+          sentence: `The edition of ${name} closed${burned ? `: ${destroyed}, and` : ":"} nothing more can be bought.`,
+          kind: "artwork",
+        };
       }
       case "history_added": {
         const name = artwork(payload.token_id);
@@ -340,6 +363,8 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
 
   for (const event of events) {
     if (event.tag === "commercial_rights_added" && boughtRights.has(`${operationOf(event)}:${tokenIdOf(event)}`)) continue;
+    // The site's own sale contract says it in its `sold`; a purchase through any other one is an alert of its own.
+    if (event.tag === "bought" && record(event.payload).seller === TEZOS_CONTRACTS.sale) continue;
     const described = describe(event);
     if (described.kind === "control") {
       const hash = operationOf(event);

@@ -47,8 +47,8 @@ vi.mock("@/lib/client/tezos-wallet", () => ({
 
 const id = (tokenId: number) => `64b0000000000000000000${String(tokenId).padStart(2, "0")}`;
 
-function artwork(tokenId: number, over: { priceMutez?: number; minted?: number; cap?: number; commercialPriceMutez?: number | null } = {}): PublicNftItem {
-  const { priceMutez = 2_000_000, minted = 0, cap = 10, commercialPriceMutez = null } = over;
+function artwork(tokenId: number, over: { priceMutez?: number; sold?: number; cap?: number; commercialPriceMutez?: number | null } = {}): PublicNftItem {
+  const { priceMutez = 2_000_000, sold = 0, cap = 10, commercialPriceMutez = null } = over;
   return {
     id: id(tokenId),
     title: `Edition ${tokenId}`,
@@ -63,7 +63,7 @@ function artwork(tokenId: number, over: { priceMutez?: number; minted?: number; 
     mediaUrl: null,
     mediaType: "image",
     href: `/nft/edition-${tokenId}`,
-    nft: { price: priceMutez / 1e6, currency: "XTZ", editionType: cap === 1 ? "1/1" : "limited", editionsTotal: cap, editionsRemaining: cap - minted, openUntil: null, status: "available", marketplaceUrl: null },
+    nft: { price: priceMutez / 1e6, currency: "XTZ", editionType: cap === 1 ? "1/1" : "limited", editionsTotal: cap, editionsRemaining: cap - sold, openUntil: null, status: "available", marketplaceUrl: null },
     token: {
       network: "Tezos · Shadownet",
       contract: TEZOS_CONTRACTS.collection,
@@ -86,7 +86,7 @@ function artwork(tokenId: number, over: { priceMutez?: number; minted?: number; 
       burned: 0,
       resale: null,
       facts: {
-        edition: { cap, minted, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: commercialPriceMutez ? 1_000_000 : null, commercial: false },
+        edition: { cap, minted: cap, sold, closed: false, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: commercialPriceMutez ? 1_000_000 : null, commercial: false },
         sale: { priceMutez, start: "2026-12-11T10:00:00Z", end: null, maxPerWallet: 3, paused: false },
         commercialPriceMutez,
         salesPaused: false,
@@ -120,7 +120,7 @@ describe("useCartStore", () => {
     const five = artwork(5, { cap: 1, commercialPriceMutez: 500_000_000, priceMutez: 5_000_000 });
     const six = artwork(6, { priceMutez: 1 });
     site.reads = [{ state: "read", items: [four, five, six], missing: [] }];
-    site.follow = { state: "confirmed", items: [artwork(4, { minted: 2 }), artwork(5, { cap: 1, minted: 1 }), artwork(6, { minted: 1 })] };
+    site.follow = { state: "confirmed", items: [artwork(4, { sold: 2 }), artwork(5, { cap: 1, sold: 1 }), artwork(6, { sold: 1 })] };
     const { store, fresh, collected } = await setUp();
     act(() => {
       store.result.current.add({ id: id(4), quantity: 2, commercial: false });
@@ -133,9 +133,9 @@ describe("useCartStore", () => {
     expect(site.asked).toEqual([[id(4), id(5), id(6)]]);
     expect(wallet.sent).toEqual([
       [
-        { contract: TEZOS_CONTRACTS.sale, entrypoint: "buy", args: { token_id: "4", quantity: "2", recipient: BUYER, commercial: false }, amountMutez: 4_000_000 },
-        { contract: TEZOS_CONTRACTS.sale, entrypoint: "buy", args: { token_id: "5", quantity: "1", recipient: BUYER, commercial: true }, amountMutez: 505_000_000 },
-        { contract: TEZOS_CONTRACTS.sale, entrypoint: "buy", args: { token_id: "6", quantity: "1", recipient: BUYER, commercial: false }, amountMutez: 1 },
+        { contract: TEZOS_CONTRACTS.collection, entrypoint: "buy", args: { seller: TEZOS_CONTRACTS.sale, token_id: "4", quantity: "2", recipient: BUYER, commercial: false }, amountMutez: 4_000_000 },
+        { contract: TEZOS_CONTRACTS.collection, entrypoint: "buy", args: { seller: TEZOS_CONTRACTS.sale, token_id: "5", quantity: "1", recipient: BUYER, commercial: true }, amountMutez: 505_000_000 },
+        { contract: TEZOS_CONTRACTS.collection, entrypoint: "buy", args: { seller: TEZOS_CONTRACTS.sale, token_id: "6", quantity: "1", recipient: BUYER, commercial: false }, amountMutez: 1 },
       ],
     ]);
     expect(store.result.current.phase).toEqual({
@@ -156,7 +156,7 @@ describe("useCartStore", () => {
   test("an artwork sold out on the chain since the page showed it: marked, and nothing reaches a wallet", async () => {
     const four = artwork(4);
     const five = artwork(5);
-    site.reads = [{ state: "read", items: [four, artwork(5, { minted: 10 })], missing: [] }];
+    site.reads = [{ state: "read", items: [four, artwork(5, { sold: 10 })], missing: [] }];
     const { store } = await setUp();
     act(() => {
       store.result.current.add({ id: id(4), quantity: 1, commercial: false });
@@ -185,9 +185,9 @@ describe("useCartStore", () => {
 
   test("a line the page already knows can't be bought stays in the cart, out of the checkout", async () => {
     const four = artwork(4);
-    const soldOut = artwork(5, { minted: 10 });
+    const soldOut = artwork(5, { sold: 10 });
     site.reads = [{ state: "read", items: [four], missing: [] }];
-    site.follow = { state: "confirmed", items: [artwork(4, { minted: 1 })] };
+    site.follow = { state: "confirmed", items: [artwork(4, { sold: 1 })] };
     const { store } = await setUp();
     act(() => {
       store.result.current.add({ id: id(4), quantity: 1, commercial: false });

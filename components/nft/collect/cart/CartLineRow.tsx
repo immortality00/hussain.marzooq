@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { X } from "lucide-react";
-import SmartImage from "@/components/shared/SmartImage";
 import type { LineCheck } from "@/lib/nft/cart";
 import type { PurchaseTerms } from "@/lib/nft/purchase";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
+import { LineThumb } from "../LineThumb";
 import { QuantityStepper } from "../QuantityStepper";
 import { TezPrice } from "../TezPrice";
 
@@ -43,11 +43,7 @@ export function CartLineRow({
 
   return (
     <li className="flex gap-3 py-3">
-      <div className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-muted">
-        {item?.mediaUrl && item.mediaType === "image" ? (
-          <SmartImage src={item.mediaUrl} alt="" fill sizes="56px" className="object-cover" />
-        ) : null}
-      </div>
+      <LineThumb item={item} />
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex items-start justify-between gap-2">
           {item ? (

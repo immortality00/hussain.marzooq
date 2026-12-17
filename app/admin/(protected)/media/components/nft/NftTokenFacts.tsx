@@ -22,11 +22,18 @@ export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; m
   const sale = chain?.sale;
   const status = chain ? TOKEN_STATUS_LABEL[tokenStatus(chain, new Date())] : "—";
   const editionText = edition
-    ? edition.cap === 1
-      ? "1/1"
-      : edition.cap === null
-        ? `Open until ${edition.mintEnd ? new Date(edition.mintEnd).toLocaleString() : "—"}`
-        : `${edition.minted} of ${edition.cap} minted · ${remainingCopies(edition)} left`
+    ? [
+        edition.cap === 1
+          ? edition.sold
+            ? "1/1 · sold"
+            : "1/1"
+          : edition.cap === null
+            ? `Open until ${edition.mintEnd ? new Date(edition.mintEnd).toLocaleString() : "—"} · ${edition.sold} sold`
+            : `${edition.sold} of ${edition.cap} sold · ${remainingCopies(edition)} left`,
+        edition.closed ? "closed" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
     : "—";
 
   return (
@@ -35,7 +42,12 @@ export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; m
       <WizardSummaryRow label="Status" value={status} />
       <WizardSummaryRow label="Edition" value={editionText} />
       <WizardSummaryRow label="Floor" value={edition ? `${mutezToTez(edition.floorMutez)} tez` : "—"} />
-      {sale ? <WizardSummaryRow label="Price" value={`${mutezToTez(sale.priceMutez)} tez · ${sale.maxPerWallet} per wallet`} /> : null}
+      {sale ? (
+        <WizardSummaryRow
+          label="Price"
+          value={`${mutezToTez(sale.priceMutez)} tez · ${sale.maxPerWallet} per wallet${edition?.closed || edition?.retired ? " · still on the sale contract" : ""}`}
+        />
+      ) : null}
       {edition?.commercialFloorMutez != null ? (
         <WizardSummaryRow
           label="Commercial rights"

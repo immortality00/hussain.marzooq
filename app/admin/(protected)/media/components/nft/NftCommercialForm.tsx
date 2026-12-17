@@ -23,8 +23,17 @@ export function NftCommercialForm({
   const priceId = useId();
   const edition = chain.edition;
   const [price, setPrice] = useState(chain.commercialPriceMutez !== null ? mutezToTez(chain.commercialPriceMutez) : "");
-  if (!edition || edition.retired || edition.commercial || edition.commercialFloorMutez === null) return null;
+  if (!edition || edition.commercial || edition.commercialFloorMutez === null) return null;
   const floor = edition.commercialFloorMutez;
+  const removePrice = () => void panel.act("sale", [removeCommercialPriceCall(tokenId)], "Commercial price removed.");
+  // Closed or retired, no copy can be bought or held: a price left on the sale contract can only be removed.
+  if (edition.closed || edition.retired) {
+    return chain.commercialPriceMutez !== null ? (
+      <AdminButton variant="danger" disabled={panel.busy} onClick={removePrice}>
+        Remove commercial price
+      </AdminButton>
+    ) : null;
+  }
 
   function set() {
     const mutez = tezToMutez(price);
@@ -46,7 +55,7 @@ export function NftCommercialForm({
           Set price
         </AdminButton>
         {chain.commercialPriceMutez !== null ? (
-          <AdminButton disabled={panel.busy} onClick={() => void panel.act("sale", [removeCommercialPriceCall(tokenId)], "Commercial price removed.")}>
+          <AdminButton disabled={panel.busy} onClick={removePrice}>
             Remove price
           </AdminButton>
         ) : null}

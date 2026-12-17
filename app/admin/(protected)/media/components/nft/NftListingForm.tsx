@@ -47,7 +47,15 @@ export function NftListingForm({
   const [price, setPrice] = useState(sale ? mutezToTez(sale.priceMutez) : "");
   const [perWallet, setPerWallet] = useState(String(sale?.maxPerWallet ?? 1));
   const [end, setEnd] = useState(sale?.end ? localInput(sale.end) : "");
-  if (!edition || edition.retired) return null;
+  if (!edition) return null;
+  // A closed or retired edition sells nothing more: a listing left on the sale contract can only be removed.
+  if (edition.closed || edition.retired) {
+    return sale ? (
+      <AdminButton variant="danger" disabled={panel.busy} onClick={() => void panel.act("sale", [removeSaleCall(tokenId)], "Listing removed.")}>
+        Remove listing
+      </AdminButton>
+    ) : null;
+  }
   const single = edition.cap === 1;
   const free = edition.floorMutez === FREE_MUTEZ;
 

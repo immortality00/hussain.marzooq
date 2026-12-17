@@ -56,7 +56,8 @@ const FOUR = new ObjectId();
 const FIVE = new ObjectId();
 const HIDDEN = new ObjectId();
 const HASH = `oo${"A".repeat(49)}`;
-const EDITION = { cap: "10", floor: "1000000", minted: "2", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
+// v4: the 10 copies exist from registration; 2 have sold.
+const EDITION = { cap: "10", floor: "1000000", minted: "10", sold: "2", closed: false, retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
 const SALE = { end: null, price: "2000000", start: "2026-12-11T10:00:00Z", paused: false, max_per_wallet: "3" };
 
 const minted = (_id: ObjectId, tokenId: number, over: Record<string, unknown> = {}) => ({
@@ -89,15 +90,15 @@ const ids = (...objectIds: ObjectId[]) => objectIds.map(String);
 const storedChain = (id: ObjectId) =>
   (memory.collections.media.find((doc) => String(doc._id) === String(id))!.nft as { chain?: Record<string, unknown> }).chain;
 
-// As lib/server/tzkt.ts hands them over (TzktTransaction).
+// As lib/server/tzkt.ts hands them over (TzktTransaction): a purchase is the collection's buy, naming the sale.
 const buy = (tokenId: string, status = "applied") => ({
   hash: HASH,
   level: 1,
   status,
   sender: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq",
-  target: TEZOS_CONTRACTS.sale,
+  target: TEZOS_CONTRACTS.collection,
   entrypoint: "buy",
-  value: { token_id: tokenId, quantity: "1", recipient: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", commercial: false },
+  value: { seller: TEZOS_CONTRACTS.sale, token_id: tokenId, quantity: "1", recipient: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", commercial: false },
   errors: status === "applied" ? [] : ["michelson_v1.script_rejected"],
 });
 
@@ -111,7 +112,7 @@ beforeEach(() => {
   chain.bigmaps = new Map<string, unknown>([
     ["editions:4", EDITION],
     ["sales:4", SALE],
-    ["editions:5", { ...EDITION, cap: "1", minted: "0" }],
+    ["editions:5", { ...EDITION, cap: "1", minted: "1", sold: "0" }],
     ["sales:5", { ...SALE, price: "5000000", max_per_wallet: "1" }],
   ]);
   limits.clear();
@@ -172,7 +173,7 @@ describe("the cart's artworks as the chain holds them now", () => {
     expect(body.items[1]).toMatchObject({ token: { tokenId: 4, priceMutez: 2_000_000 }, nft: { editionsRemaining: 8 } });
     expect(body.missing).toEqual(ids(HIDDEN, unknown));
     expect(chain.reads).toBe(1);
-    expect(storedChain(FOUR)).toMatchObject({ minted: 2 });
+    expect(storedChain(FOUR)).toMatchObject({ sold: 2 });
     expect(revalidated).toEqual(["/(site)/nft:layout"]);
   });
 
@@ -201,7 +202,7 @@ describe("the cart's artworks as the chain holds them now", () => {
     const body = await (await post({ ids: ids(FOUR, FIVE) })).json();
     expect(body.items).toHaveLength(2);
     expect(storedChain(FIVE)).toBeUndefined();
-    expect(storedChain(FOUR)).toMatchObject({ minted: 2 });
+    expect(storedChain(FOUR)).toMatchObject({ sold: 2 });
   });
 
   test("TzKT down: a plain 502, nothing stored", async () => {
@@ -232,8 +233,8 @@ describe("the purchase's confirmation", () => {
 
   test("every purchase applied: all re-read at once, even right after another read", async () => {
     await post({ ids: ids(FOUR, FIVE) });
-    chain.bigmaps.set("editions:4", { ...EDITION, minted: "3" });
-    chain.bigmaps.set("editions:5", { ...EDITION, cap: "1", minted: "1" });
+    chain.bigmaps.set("editions:4", { ...EDITION, sold: "3" });
+    chain.bigmaps.set("editions:5", { ...EDITION, cap: "1", minted: "1", sold: "1" });
     chain.group = [buy("4"), buy("5")];
     const body = await (await post({ ids: ids(FOUR, FIVE), hash: HASH })).json();
     expect(body.state).toBe("confirmed");

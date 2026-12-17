@@ -1,5 +1,5 @@
 import { ARTIST_STATEMENT, LICENCE_NAME, rightsStatement } from "./licences";
-import { ipfsUri, isCidV1, MINT_FILE_KINDS, type MintFields, type MintFiles } from "./mint-fields";
+import { ipfsUri, isCidV1, MINT_FILE_KINDS, royaltyShare, type MintFields, type MintFiles } from "./mint-fields";
 import { isContractAddress, isWalletAddress, TOKEN_SYMBOL, type TezosContracts } from "./tezos-contracts";
 
 // A token's metadata in the TZIP-21 format, as objkt and TzKT read it. Final once registered:
@@ -30,8 +30,7 @@ const editionLabel = (edition: ArtworkEdition) =>
       ? `Edition of ${edition.total}`
       : "Open edition";
 
-/** Royalty shares use four decimals: 10% is "1000". */
-export const royaltyShare = (percent: number) => String(Math.round(percent * 100));
+export { royaltyShare };
 
 export function buildTzip21(input: {
   artwork: ArtworkDetails;

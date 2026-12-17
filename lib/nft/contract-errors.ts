@@ -14,8 +14,9 @@ const WORDS: Record<string, string> = {
   END_IN_PAST: "The end has passed.",
   NOT_SINGLE: "Commercial rights are for single-copy artworks only.",
   UNKNOWN_TOKEN: "The contract doesn't know this artwork.",
-  ALREADY_MINTED: "A copy already exists, so it can't be retired.",
+  ALREADY_SOLD: "A copy has sold, so it can't be retired: close the edition instead.",
   RETIRED: "This artwork is retired.",
+  CLOSED: "This edition is closed.",
   BAD_TEXT: "History text must be 1 to 500 bytes.",
   MAX_ZERO: "Copies per wallet must be at least 1.",
   END_BEFORE_START: "The sale must end after it starts.",
@@ -34,10 +35,13 @@ const WORDS: Record<string, string> = {
   NOT_YOUR_KEY: "That key doesn't belong to this wallet.",
   SALES_PAUSED: "All sales are paused.",
   SALE_PAUSED: "This listing is paused.",
-  // A purchase (sale.buy, sale.buy_commercial_rights and the collection's mint behind them).
+  // A purchase (the collection's buy and the sale's record behind it, sale.buy_commercial_rights).
+  NOT_SELLER: "That contract isn't one of the collection's sale contracts.",
+  NOT_COLLECTION: "Only the collection can record a purchase.",
+  NO_RECORD: "The collection can't reach the sale contract.",
   NOT_STARTED: "This sale hasn't started yet.",
   SALE_ENDED: "This sale has ended.",
-  MINTING_ENDED: "This edition has closed.",
+  MINTING_ENDED: "This edition has ended.",
   EDITION_FULL: "Sold out.",
   BAD_QUANTITY: "That number of copies can't be bought.",
   WALLET_LIMIT: "This wallet has bought as many copies as the listing allows.",
@@ -45,7 +49,6 @@ const WORDS: Record<string, string> = {
   BAD_RECIPIENT: "This wallet can't receive the artwork.",
   ZERO_AMOUNT: "At least one copy is needed.",
   NOT_HOLDER: "Only the wallet holding this artwork can buy its commercial rights.",
-  NO_MINT_ENTRYPOINT: "The sale can't reach the collection.",
   NO_RIGHTS_ENTRYPOINT: "The sale can't reach the collection.",
   NO_PAYOUT: "The collection can't reach the payout contract.",
   // Sending and burning copies (the collection's FA2 transfer and burn).
@@ -67,11 +70,29 @@ const COLLECTOR_WORDS: Record<string, string> = {
   NO_COMMERCIAL_PRICE: "Its commercial rights aren't on sale right now.",
   HAS_COMMERCIAL_RIGHTS: "Its commercial rights are already sold.",
   NOT_MINTER: "Sales are closed right now.",
+  NOT_SELLER: "Sales are closed right now.",
+  NO_RECORD: "Sales are closed right now.",
   NO_EDITION_VIEW: "The sale can't read the collection right now.",
-  NO_MINT_ENTRYPOINT: "Sales are closed right now.",
   NO_RIGHTS_ENTRYPOINT: "Sales are closed right now.",
   NO_PAYOUT: "Sales are closed right now.",
 };
+
+// A collector's listing bought through objkt's marketplace (v6.2's own codes, and the collection's transfer of the
+// seller's copy behind it): read from the buyer's side.
+const RESALE_WORDS: Record<string, string> = {
+  M_ITEM_NO_EXIST: "This listing has sold or been taken down.",
+  M_TEZ_AMOUNT_MISMATCH: "The listing's price has just changed.",
+  M_NOT_STARTED: "This listing hasn't started yet.",
+  M_EXPIRED: "This listing has expired.",
+  M_NO_SELF_FULFILL: "This is your own listing.",
+  M_ONLY_TARGET: "This listing is reserved for another wallet.",
+  FA2_INSUFFICIENT_BALANCE: "The seller no longer holds that many copies.",
+  FA2_NOT_OPERATOR: "The seller no longer lets objkt sell it.",
+  FA2_NOT_OWNER: "The seller no longer holds it.",
+};
+// objkt's v6.2 fails with the bare number 625 when `fulfill_ask` names an ask it doesn't hold (its `asks` lookup;
+// simulated on Shadownet, 2026-12-14): sold in full or taken down since the site read it.
+const NO_SUCH_ASK = /"int":"625"/;
 
 // The node refusing the operation because the wallet can't pay for it (the tez sent, the fee or the storage).
 const BALANCE_SHORT = /balance_too_low|subtraction_underflow|empty_implicit_contract|cannot_pay_storage_fee/;
@@ -123,15 +144,22 @@ function textOf(error: unknown): { head: string; all: string } {
 
 export type ChainFailure = { cancelled: boolean; text: string };
 
-/** Who reads it: the admin, or a collector on the NFT page (some refusals read differently there). */
-export type FailureAudience = "admin" | "collector";
+/** Who reads it: the admin, or a collector on the NFT page — buying from the sale or from another collector's
+ * listing (some refusals read differently there). */
+export type FailureAudience = "admin" | "collector" | "resale";
 
 /** Why a wallet operation failed, in words; `cancelled` when you said no in the wallet. */
 export function chainFailure(error: unknown, audience: FailureAudience = "admin"): ChainFailure {
   const { head, all } = textOf(error);
+  if (audience === "resale") {
+    for (const [code, words] of Object.entries(RESALE_WORDS)) {
+      if (new RegExp(`\\b${code}\\b`).test(all)) return { cancelled: false, text: words };
+    }
+    if (NO_SUCH_ASK.test(all)) return { cancelled: false, text: RESALE_WORDS.M_ITEM_NO_EXIST };
+  }
   for (const [code, words] of Object.entries(WORDS)) {
     if (new RegExp(`\\b${code}\\b`).test(all)) {
-      return { cancelled: false, text: (audience === "collector" && COLLECTOR_WORDS[code]) || words };
+      return { cancelled: false, text: (audience !== "admin" && COLLECTOR_WORDS[code]) || words };
     }
   }
   if (BALANCE_SHORT.test(all)) return { cancelled: false, text: BALANCE_WORDS };
@@ -174,8 +202,8 @@ function operationErrorIds(error: unknown): string[] {
 /**
  * Which of several calls sent together the contracts refused, counted among the group's transactions (a wallet's
  * very first operation carries a reveal in front, which isn't one of them): the one whose own result failed, or
- * one of whose internal calls failed (the collection refusing the sale's mint). The node's simulation marks the
- * others backtracked or skipped. Null when it can't be told.
+ * one of whose internal calls failed (the sale refusing the collection's record of a purchase). The node's simulation
+ * marks the others backtracked or skipped. Null when it can't be told.
  */
 export function refusedCallIndex(error: unknown): number | null {
   const source = record(error);

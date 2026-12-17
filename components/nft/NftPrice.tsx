@@ -8,11 +8,12 @@ export function NftPrice({ item, closed = false }: { item: PublicNftItem; closed
   // Minted here: the chain's price, exact, shown only while it can be collected at it; Free at a free artwork's 1 mutez.
   if (item.token) {
     if (item.token.priceMutez !== null && !closed) return <TezPrice mutez={item.token.priceMutez} />;
-    // The artist's own sale is closed: collectors' resale listings, the cheapest first (Hussain: "that's royalty for me").
+    // The artist's own sale is closed: the cheapest collector's listing (Hussain: "that's royalty for me"), the price
+    // then where it is (NFT2d Gate 2: "it's the price .. then ( on secondary )").
     if (item.token.resale) {
       return (
         <span className="whitespace-nowrap">
-          Resale from <TezPrice mutez={item.token.resale.lowestMutez} />
+          <TezPrice mutez={item.token.resale.lowestMutez} /> <span className="font-normal opacity-70">(on secondary)</span>
         </span>
       );
     }

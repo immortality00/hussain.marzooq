@@ -2,10 +2,17 @@ import { MUTEZ_PER_TEZ } from "./mint-fields";
 
 // A registered artwork as the contracts hold it, and what the site shows from that.
 // Parsed from TzKT's JSON (numbers arrive as strings); shared by the admin and the public page.
+// Since v4 (NFT2d) an artwork's copies exist from its registration, held by the collection until bought: a 1/1's
+// copy, every copy of a limited edition, one copy of an open edition (which creates more once that one is sold).
 
 export type ChainEdition = {
   cap: number | null;
+  /** Copies ever created: at registration (held by the collection), and by an open edition's purchases. */
   minted: number;
+  /** Copies bought, handed over or created for the buyer: what "collected" counts. */
+  sold: number;
+  /** Ended at what had sold: the copies still held were destroyed and nothing more can be bought. */
+  closed: boolean;
   mintEnd: string | null;
   floorMutez: number;
   retired: boolean;
@@ -25,9 +32,9 @@ export type TokenChainState = {
   commercialPriceMutez: number | null;
   salesPaused: boolean;
   readAt: string;
-  /** Wallets holding a copy (TzKT's count), when it was read with the rest. */
+  /** Collectors holding a copy, when it was read with the rest: TzKT's count less the collection itself. */
   holders?: number | null;
-  /** Copies their holders burned (TzKT's count): the edition still counts them as minted. */
+  /** Copies their collectors burned: TzKT's count less the held copies a close or a retirement destroyed. */
   burned?: number | null;
 };
 
@@ -46,11 +53,16 @@ export function parseChainEdition(value: unknown): ChainEdition | null {
   const source = record(value);
   if (!source) return null;
   const minted = count(source.minted);
+  const sold = count(source.sold);
   const floorMutez = count(source.floor);
-  if (minted === null || floorMutez === null || typeof source.retired !== "boolean") return null;
+  if (minted === null || sold === null || floorMutez === null || typeof source.retired !== "boolean" || typeof source.closed !== "boolean") {
+    return null;
+  }
   return {
     cap: source.cap === null ? null : count(source.cap),
     minted,
+    sold,
+    closed: source.closed,
     mintEnd: time(source.mint_end),
     floorMutez,
     retired: source.retired,
@@ -72,14 +84,39 @@ export function parseChainSale(value: unknown): ChainSale | null {
 
 export const parseMutez = count;
 
+/** Copies left to buy in a limited edition (none once it's closed); null for an open edition. */
 export function remainingCopies(edition: ChainEdition): number | null {
-  return edition.cap === null ? null : Math.max(0, edition.cap - edition.minted);
+  if (edition.cap === null) return null;
+  return edition.closed || edition.retired ? 0 : Math.max(0, edition.cap - edition.sold);
+}
+
+/**
+ * Copies the collection still holds: only a purchase hands them over, and only a close or a retirement destroys
+ * them, so they follow from the edition alone.
+ */
+export function heldCopies(edition: ChainEdition): number {
+  if (edition.closed || edition.retired) return 0;
+  return Math.max(0, (edition.cap ?? 1) - edition.sold);
+}
+
+/** Held copies a close or a retirement destroyed (they count in TzKT's burned copies). */
+export function destroyedHeldCopies(edition: ChainEdition): number {
+  return edition.closed || edition.retired ? Math.max(0, (edition.cap ?? 1) - edition.sold) : 0;
+}
+
+/** TzKT's counts as the site shows them: collectors (never the collection) and the copies collectors burned. */
+export function collectorCounts(edition: ChainEdition | null, counts: { holders: number; burned: number }) {
+  return {
+    holders: Math.max(0, counts.holders - (edition && heldCopies(edition) > 0 ? 1 : 0)),
+    burned: Math.max(0, counts.burned - (edition ? destroyedHeldCopies(edition) : 0)),
+  };
 }
 
 export function tokenStatus(state: TokenChainState, now: Date): TokenStatus {
   const { edition, sale } = state;
   if (!edition || edition.retired) return "retired";
-  if (edition.cap !== null && edition.minted >= edition.cap) return "sold-out";
+  if (edition.cap !== null && edition.sold >= edition.cap) return "sold-out";
+  if (edition.closed) return "ended";
   const at = now.getTime();
   if (edition.mintEnd && Date.parse(edition.mintEnd) <= at) return "ended";
   if (!sale) return "not-listed";
@@ -145,9 +182,20 @@ function storedEdition(value: unknown): ChainEdition | null | undefined {
   const mintEnd = timeOrNull(source.mintEnd);
   const commercialFloorMutez = countOrNull(source.commercialFloorMutez);
   if (cap === undefined || mintEnd === undefined || commercialFloorMutez === undefined) return undefined;
-  if (!isCount(source.minted) || !isCount(source.floorMutez) || !isCount(source.historyCount)) return undefined;
-  if (typeof source.retired !== "boolean" || typeof source.commercial !== "boolean") return undefined;
-  return { cap, minted: source.minted, mintEnd, floorMutez: source.floorMutez, retired: source.retired, historyCount: source.historyCount, commercialFloorMutez, commercial: source.commercial };
+  if (!isCount(source.minted) || !isCount(source.sold) || !isCount(source.floorMutez) || !isCount(source.historyCount)) return undefined;
+  if (typeof source.retired !== "boolean" || typeof source.closed !== "boolean" || typeof source.commercial !== "boolean") return undefined;
+  return {
+    cap,
+    minted: source.minted,
+    sold: source.sold,
+    closed: source.closed,
+    mintEnd,
+    floorMutez: source.floorMutez,
+    retired: source.retired,
+    historyCount: source.historyCount,
+    commercialFloorMutez,
+    commercial: source.commercial,
+  };
 }
 
 function storedSale(value: unknown): ChainSale | null | undefined {

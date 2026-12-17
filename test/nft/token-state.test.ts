@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   chainFactsOf,
+  collectorCounts,
+  destroyedHeldCopies,
+  heldCopies,
   nftFieldsFromChain,
   parseChainEdition,
   parseChainSale,
@@ -11,13 +14,14 @@ import {
 } from "@/lib/nft/token-state";
 
 const NOW = new Date("2026-11-28T12:00:00Z");
-// Token 0's records as TzKT returned them on 2026-11-28.
-const EDITION = { cap: "1", floor: "1000000", minted: "1", retired: false, mint_end: null, commercial: true, history_count: "0", commercial_floor: "2000000" };
+// A 1/1 sold with its commercial rights, as TzKT returns a v4 edition: its copy was made at registration (minted 1)
+// and bought (sold 1).
+const EDITION = { cap: "1", floor: "1000000", minted: "1", sold: "1", closed: false, retired: false, mint_end: null, commercial: true, history_count: "0", commercial_floor: "2000000" };
 const SALE = { end: null, price: "1000000", start: "2026-11-16T11:00:00Z", paused: false, max_per_wallet: "1" };
 
 const state = (over: Partial<TokenChainState> = {}): TokenChainState => ({
   tokenId: 3,
-  edition: parseChainEdition({ ...EDITION, minted: "0" }),
+  edition: parseChainEdition({ ...EDITION, sold: "0" }),
   sale: parseChainSale(SALE),
   commercialPriceMutez: null,
   salesPaused: false,
@@ -30,6 +34,8 @@ describe("chain records", () => {
     expect(parseChainEdition(EDITION)).toEqual({
       cap: 1,
       minted: 1,
+      sold: 1,
+      closed: false,
       mintEnd: null,
       floorMutez: 1_000_000,
       retired: false,
@@ -44,7 +50,13 @@ describe("chain records", () => {
   test("broken records read as none", () => {
     expect(parseChainEdition(null)).toBeNull();
     expect(parseChainEdition({ ...EDITION, minted: "-1" })).toBeNull();
+    expect(parseChainEdition({ ...EDITION, sold: "x" })).toBeNull();
     expect(parseChainEdition({ ...EDITION, retired: "no" })).toBeNull();
+    // An edition from before v4 (no sold, no closed) isn't one the site can read.
+    const older: Record<string, unknown> = { ...EDITION };
+    delete older.sold;
+    delete older.closed;
+    expect(parseChainEdition(older)).toBeNull();
     expect(parseChainSale({ ...SALE, start: "soon" })).toBeNull();
   });
 });
@@ -58,9 +70,14 @@ describe("status", () => {
     ["scheduled", state({ sale: parseChainSale({ ...SALE, start: "2026-12-01T00:00:00Z" }) })],
     ["ended", state({ sale: parseChainSale({ ...SALE, end: "2026-11-20T00:00:00Z" }) })],
     ["sold-out", state({ edition: parseChainEdition(EDITION) })],
-    ["retired", state({ edition: parseChainEdition({ ...EDITION, minted: "0", retired: true }) })],
+    ["retired", state({ edition: parseChainEdition({ ...EDITION, sold: "0", retired: true }) })],
     ["retired", state({ edition: null })],
-    ["ended", state({ edition: parseChainEdition({ ...EDITION, cap: null, minted: "4", mint_end: "2026-11-27T00:00:00Z" }) })],
+    ["ended", state({ edition: parseChainEdition({ ...EDITION, cap: null, minted: "4", sold: "4", mint_end: "2026-11-27T00:00:00Z" }) })],
+    // Closed before selling out: it has ended, whatever its listing says.
+    ["ended", state({ edition: parseChainEdition({ ...EDITION, cap: "10", minted: "10", sold: "3", closed: true }) })],
+    ["ended", state({ edition: parseChainEdition({ ...EDITION, cap: null, minted: "1", sold: "0", closed: true, mint_end: "2026-12-30T00:00:00Z" }) })],
+    // Sold out, then closed: still sold out.
+    ["sold-out", state({ edition: parseChainEdition({ ...EDITION, closed: true }) })],
   ])("%s", (status, value) => {
     expect(tokenStatus(value, NOW)).toBe(status);
   });
@@ -74,6 +91,42 @@ describe("status", () => {
     expect(nftFieldsFromChain(state({ sale: parseChainSale({ ...SALE, start: "2026-12-01T00:00:00Z" }) }), NOW)).toMatchObject({ state: "scheduled", price: 1 });
     expect(nftFieldsFromChain(state({ edition: parseChainEdition(EDITION) }), NOW)).toMatchObject({ status: "sold", editionsRemaining: 0 });
     expect(remainingCopies(parseChainEdition({ ...EDITION, cap: null })!)).toBeNull();
+    expect(nftFieldsFromChain(state({ edition: parseChainEdition({ ...EDITION, cap: "10", minted: "10", sold: "3", closed: true }) }), NOW)).toMatchObject({
+      state: "ended",
+      status: "sold",
+      price: null,
+      editionsRemaining: 0,
+    });
+  });
+});
+
+describe("copies held by the collection", () => {
+  const edition = (over: Record<string, unknown>) => parseChainEdition({ ...EDITION, commercial: false, commercial_floor: null, ...over })!;
+
+  test("follow from the edition: unsold copies until a close or a retirement destroys them", () => {
+    expect(heldCopies(edition({ cap: "10", minted: "10", sold: "3" }))).toBe(7);
+    expect(remainingCopies(edition({ cap: "10", minted: "10", sold: "3" }))).toBe(7);
+    expect(heldCopies(edition({ cap: "1", minted: "1", sold: "0" }))).toBe(1);
+    // An open edition holds one copy until its first purchase, then creates copies for each buyer.
+    expect(heldCopies(edition({ cap: null, minted: "1", sold: "0" }))).toBe(1);
+    expect(heldCopies(edition({ cap: null, minted: "5", sold: "5" }))).toBe(0);
+    expect(heldCopies(edition({ cap: "10", minted: "10", sold: "3", closed: true }))).toBe(0);
+    expect(remainingCopies(edition({ cap: "10", minted: "10", sold: "3", closed: true }))).toBe(0);
+    expect(destroyedHeldCopies(edition({ cap: "10", minted: "10", sold: "3", closed: true }))).toBe(7);
+    expect(destroyedHeldCopies(edition({ cap: "10", minted: "10", sold: "0", retired: true }))).toBe(10);
+    expect(destroyedHeldCopies(edition({ cap: "10", minted: "10", sold: "3" }))).toBe(0);
+  });
+
+  test("TzKT's counts as collectors: never the collection, never the copies a close destroyed", () => {
+    // 3 sold to 2 wallets, 7 still held: TzKT counts the collection among 3 holders.
+    expect(collectorCounts(edition({ cap: "10", minted: "10", sold: "3" }), { holders: 3, burned: 0 })).toEqual({ holders: 2, burned: 0 });
+    // Closed: the 7 held copies were burned, and a collector burned 1 of theirs.
+    expect(collectorCounts(edition({ cap: "10", minted: "10", sold: "3", closed: true }), { holders: 2, burned: 8 })).toEqual({ holders: 2, burned: 1 });
+    // Sold out: nothing held.
+    expect(collectorCounts(edition({ cap: "2", minted: "2", sold: "2" }), { holders: 1, burned: 1 })).toEqual({ holders: 1, burned: 1 });
+    // Just registered: only the collection holds it.
+    expect(collectorCounts(edition({ cap: "1", minted: "1", sold: "0" }), { holders: 1, burned: 0 })).toEqual({ holders: 0, burned: 0 });
+    expect(collectorCounts(null, { holders: 2, burned: 1 })).toEqual({ holders: 2, burned: 1 });
   });
 });
 
@@ -90,6 +143,8 @@ describe("stored chain facts", () => {
     expect(storedChainState(3, { ...facts, salesPaused: "no" }, null)).toBeNull();
     expect(storedChainState(3, { ...facts, sale: { ...facts.sale, priceMutez: -1 } }, null)).toBeNull();
     expect(storedChainState(3, { ...facts, edition: { ...facts.edition, minted: 1.5 } }, null)).toBeNull();
+    expect(storedChainState(3, { ...facts, edition: { ...facts.edition, sold: undefined } }, null)).toBeNull();
+    expect(storedChainState(3, { ...facts, edition: { ...facts.edition, closed: "no" } }, null)).toBeNull();
     expect(storedChainState(3, { ...facts, sale: { ...facts.sale, start: "soon" } }, null)).toBeNull();
   });
 

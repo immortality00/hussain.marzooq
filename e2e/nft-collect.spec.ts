@@ -4,18 +4,20 @@ import { E2E } from "./fixtures";
 import { e2eDb } from "./security-db";
 
 // The NFT window's Buy panel for an artwork minted here (NFT3c), on the test setup where buying is open. A
-// wallet can't be driven from a test: these check the panel the chain's facts draw, that a sale is re-read
-// before anything else, and that no wallet code or wallet host is touched until Buy is pressed.
+// wallet can't be driven from a test: these check the panel the chain's facts draw, that a sale (or a collector's
+// listing, NFT3h) is re-read before anything else, and that no wallet code or wallet host is touched until Buy is pressed.
 
 const ID = new ObjectId("64b0000000000000000c0113");
 const NAME = "e2e-minted-edition";
 const TITLE = "E2E Minted Edition";
 // A token that isn't on the chain: the background re-read finds no edition and leaves these facts alone.
 const TOKEN_ID = 9999;
-const COLLECTION = "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx";
+// The collection the site reads (lib/nft/tezos-contracts.ts): Shadownet v4.
+const COLLECTION = "KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq";
 const READ_AT = "2026-11-30T12:00:00.000Z";
 
-const edition = { cap: 10, minted: 2, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false };
+// v4: the 10 copies exist from registration; 2 have sold.
+const edition = { cap: 10, minted: 10, sold: 2, closed: false, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false };
 const sale = (priceMutez: number) => ({ priceMutez, start: "2026-11-30T10:00:00.000Z", end: null, maxPerWallet: 3, paused: false });
 
 test.beforeAll(async () => {
@@ -45,7 +47,8 @@ test.beforeAll(async () => {
       chain: {
         state: "available",
         retired: false,
-        minted: 2,
+        closed: false,
+        sold: 2,
         commercial: false,
         holders: 2,
         readAt: READ_AT,
@@ -59,7 +62,7 @@ test.beforeAll(async () => {
 const SINGLE_ID = new ObjectId("64b0000000000000000c0114");
 const SINGLE_NAME = "e2e-minted-single";
 const SINGLE_TITLE = "E2E Minted Single";
-const singleEdition = { ...edition, cap: 1, minted: 0, commercialFloorMutez: 1_000_000 };
+const singleEdition = { ...edition, cap: 1, minted: 1, sold: 0, commercialFloorMutez: 1_000_000 };
 
 test.beforeAll(async () => {
   const db = await e2eDb();
@@ -78,7 +81,7 @@ test.beforeAll(async () => {
       onchain: { network: "shadownet", contract: COLLECTION, tokenId: TOKEN_ID - 1, metadataUri: "ipfs://bafkreie2emintedsingle" },
       chain: {
         ...base!.nft.chain,
-        minted: 0,
+        sold: 0,
         holders: 0,
         facts: { edition: singleEdition, sale: { ...sale(3_000_000), maxPerWallet: 1 }, commercialPriceMutez: 5_000_000, salesPaused: false },
       },
@@ -86,8 +89,47 @@ test.beforeAll(async () => {
   });
 });
 
+// A 1/1 sold out, with a collector's listing of it (NFT3h Gate 2: "Sold / Available in secondary").
+const SOLD_ID = new ObjectId("64b0000000000000000c0115");
+const SOLD_NAME = "e2e-minted-sold";
+const SOLD_TITLE = "E2E Minted Sold";
+
+test.beforeAll(async () => {
+  const db = await e2eDb();
+  const base = await db.collection("media").findOne({ _id: ID });
+  await db.collection("media").deleteOne({ _id: SOLD_ID });
+  await db.collection("media").insertOne({
+    ...base,
+    _id: SOLD_ID,
+    title: SOLD_TITLE,
+    slug: SOLD_NAME,
+    nft: {
+      ...base!.nft,
+      editionType: "1/1",
+      status: "sold",
+      price: null,
+      editionsTotal: 1,
+      editionsRemaining: 0,
+      onchain: { network: "shadownet", contract: COLLECTION, tokenId: TOKEN_ID - 2, metadataUri: "ipfs://bafkreie2emintedsold" },
+      chain: {
+        ...base!.nft.chain,
+        state: "sold-out",
+        sold: 1,
+        holders: 1,
+        facts: { edition: { ...edition, cap: 1, minted: 1, sold: 1 }, sale: { ...sale(3_000_000), maxPerWallet: 1 }, commercialPriceMutez: null, salesPaused: false },
+      },
+      resale: {
+        lowestMutez: 7_000_000,
+        listings: 1,
+        editions: 1,
+        offers: [{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 7_000_000, editions: 1, marketplace: "objktcom", ask: 291 }],
+      },
+    },
+  });
+});
+
 test.afterAll(async () => {
-  await (await e2eDb()).collection("media").deleteMany({ _id: { $in: [ID, SINGLE_ID] } });
+  await (await e2eDb()).collection("media").deleteMany({ _id: { $in: [ID, SINGLE_ID, SOLD_ID] } });
 });
 
 const WALLET_HOSTS = /octez\.io|teztnets\.com|walletconnect\.(org|com)/;
@@ -142,6 +184,27 @@ function listed(priceMutez: number) {
         holders: 2,
         resale: null,
       },
+    },
+  };
+}
+
+/** The sold-out artwork as the site holds it once its collector's listing has gone, read just now. */
+function soldWithoutListing() {
+  const { item } = listed(3_000_000);
+  return {
+    ...item,
+    id: String(SOLD_ID),
+    title: SOLD_TITLE,
+    href: `/nft/${SOLD_NAME}`,
+    nft: { ...item.nft, price: null, editionType: "1/1", editionsTotal: 1, editionsRemaining: 0, status: "sold" },
+    token: {
+      ...item.token,
+      tokenId: TOKEN_ID - 2,
+      state: "sold-out",
+      facts: { edition: { ...edition, cap: 1, minted: 1, sold: 1 }, sale: { ...sale(3_000_000), maxPerWallet: 1 }, commercialPriceMutez: null, salesPaused: false },
+      priceMutez: null,
+      holders: 1,
+      resale: null,
     },
   };
 }
@@ -218,8 +281,129 @@ test("the window reads the artwork's history and its collectors' listings from t
   const dialog = buyWindow(page);
   await expect(dialog.getByText("Collected ×2")).toBeVisible();
   await expect(dialog.getByText("Hussain Marzooq")).toBeVisible();
-  await expect(dialog.getByText("From collectors")).toBeVisible();
+  await expect(dialog.getByText("In secondary", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Buy on objkt" })).toHaveAttribute("href", /objkt\.com\/tokens\//);
+});
+
+test("a collector's listing on objkt is bought from its row: re-read from the chain first, its progress in the footer; a change or a refusal is said, and nothing reaches a wallet", async ({ page }) => {
+  const wallet = walletRequests(page);
+  const asked: string[] = [];
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route("**/api/nft/*/activity", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        history: [],
+        resale: [
+          { seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 2, marketplace: "objktcom", ask: 289 },
+          { seller: "tz1cFy3ZUB4GKdmhTHTW9w2Z4HyNtcWKkJwb", priceMutez: 12_000_000, editions: 1, marketplace: "teia" },
+        ],
+      },
+    })
+  );
+  // First the listing is gone; then it holds one copy fewer than chosen.
+  const answers = [
+    { status: 409, json: { ok: false, error: "This listing has sold or been taken down." } },
+    { status: 200, json: { ok: true, ask: { id: 289, tokenId: TOKEN_ID, seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 1 } } },
+  ];
+  await page.route("**/api/nft/*/resale", async (route) => {
+    asked.push(route.request().postData() ?? "");
+    await held;
+    await route.fulfill(answers.shift()!);
+  });
+  await page.goto(`/nft/${NAME}`);
+  const dialog = buyWindow(page);
+  const objkt = dialog.getByRole("listitem").filter({ hasText: "2 copies" });
+  // Any other marketplace keeps its link.
+  await expect(dialog.getByRole("link", { name: "Buy on Teia" })).toBeVisible();
+  await objkt.getByRole("button", { name: "One copy more" }).click();
+  await objkt.getByRole("button", { name: "Buy", exact: true }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "Checking the listing…" })).toBeVisible();
+  await expect(objkt.getByRole("button", { name: "Buy", exact: true })).toBeDisabled();
+  answer();
+  await expect(dialog.getByText("Not bought: This listing has sold or been taken down.")).toBeVisible();
+
+  await objkt.getByRole("button", { name: "Buy", exact: true }).click();
+  await expect(dialog.getByText("Only 1 copy is left in this listing.")).toBeVisible();
+  expect(asked).toEqual(['{"ask":289}', '{"ask":289}']);
+  expect(wallet).toEqual([]);
+});
+
+test("sold out with a collector's listing: Sold, Available in secondary, on the card and the window; the footer offers the listing", async ({ page }) => {
+  const wallet = walletRequests(page);
+  await page.route("**/api/nft/*/activity", (route) =>
+    route.fulfill({
+      json: { ok: true, history: [], resale: [{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 7_000_000, editions: 1, marketplace: "objktcom", ask: 291 }] },
+    })
+  );
+  await page.route("**/api/nft/*/resale", (route) => route.fulfill({ status: 409, json: { ok: false, error: "This listing has sold or been taken down." } }));
+  await page.goto(`/nft/${SOLD_NAME}`);
+  const dialog = page.getByRole("dialog", { name: SOLD_TITLE });
+  // The badge on the artwork, and the price: the listing's.
+  await expect(dialog.getByText("Available in secondary").first()).toBeVisible();
+  await expect(dialog.getByText("Sold", { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByText("(on secondary)").first()).toBeVisible();
+  // The footer: Sold out, then the listing with its own Buy, before Inquire.
+  await expect(dialog.getByText("Sold out.")).toBeVisible();
+  const buys = dialog.getByRole("button", { name: "Buy", exact: true });
+  await expect(buys).toHaveCount(2);
+  await buys.first().click();
+  await expect(dialog.getByText("Not bought: This listing has sold or been taken down.")).toBeVisible();
+  expect(wallet).toEqual([]);
+
+  // Behind the window, the card's stamp says it too.
+  await dialog.getByRole("button", { name: "Close" }).click();
+  const card = page.getByRole("button", { name: `View ${SOLD_TITLE}` });
+  await expect(card.getByText("Available in secondary").first()).toBeVisible();
+});
+
+test("sold out: the window offers the kept listing before it reads the chain, and the flipped card's Buy opens the listing's own pop-up", async ({ page }) => {
+  const wallet = walletRequests(page);
+  const asked: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // The window's chain read is held: everything below comes from what the page kept.
+  await page.route("**/api/nft/*/activity", async (route) => {
+    await held;
+    await route.fulfill({ json: { ok: true, history: [], resale: [] } });
+  });
+  // The refusal carries the artwork as the site now holds it: no collector's listing any more.
+  await page.route("**/api/nft/*/resale", (route) => {
+    asked.push(route.request().postData() ?? "");
+    return route.fulfill({ status: 409, json: { ok: false, error: "This listing has sold or been taken down.", item: soldWithoutListing() } });
+  });
+  await page.goto(`/nft/${SOLD_NAME}`);
+  const dialog = page.getByRole("dialog", { name: SOLD_TITLE });
+  await expect(dialog.getByText("(on secondary)").first()).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Buy", exact: true }).first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The flipped card: Buy opens the cheapest listing in its own pop-up, shaped like the cart, and nothing is read yet.
+  const card = page.locator("article").filter({ has: page.getByRole("button", { name: `View ${SOLD_TITLE}` }) });
+  await card.hover();
+  await card.getByRole("button", { name: "Buy", exact: true, includeHidden: true }).click();
+  const offer = page.getByRole("dialog", { name: "In secondary" });
+  await expect(offer.getByRole("link", { name: SOLD_TITLE })).toHaveAttribute("href", `/nft/${SOLD_NAME}`);
+  await expect(offer.getByText("Total")).toBeVisible();
+  // objkt's fee and the storage of a wallet's first copy: 0.0025 + 0.01675 tez, rounded up.
+  await expect(offer.getByText(/^about 0\.020/)).toBeVisible();
+  await expect(offer.getByRole("button", { name: "Close" })).toBeFocused();
+  expect(asked).toEqual([]);
+  // Its Buy reads the listing again from the chain, and how that went shows in the same pop-up; the window stays shut.
+  await offer.getByRole("button", { name: "Buy", exact: true }).click();
+  await expect(offer.getByText("Not bought: This listing has sold or been taken down.")).toBeVisible();
+  expect(asked).toEqual(['{"ask":291}']);
+  await expect(dialog).toHaveCount(0);
+  // The card behind takes the artwork the refusal came with: the listing that sold is gone from it at once.
+  await expect(card.getByText("Available in secondary")).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Buy", exact: true, includeHidden: true })).toHaveCount(0);
+  expect(wallet).toEqual([]);
+  release();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("a wallet connected earlier: what it holds and what it may still collect, on the card and in the window; Disconnect forgets it", async ({ page }) => {
@@ -262,16 +446,20 @@ test("Add to cart in the window: the cart opens with it, its total and the netwo
   await expect(cart.getByRole("link", { name: TITLE })).toHaveAttribute("href", `/nft/${NAME}`);
   await expect(cart.getByText("Total")).toBeVisible();
   // One purchase's fee, the storage of a wallet's first copy of it and of its count on the sale contract:
-  // 0.0035 + 2 × 0.01675 tez, rounded up.
-  await expect(cart.getByText(/^about 0\.037/)).toBeVisible();
+  // 0.002 + 2 × 0.01675 tez, rounded up.
+  await expect(cart.getByText(/^about 0\.036/)).toBeVisible();
+  // The two choices side by side: Buy, or Add more.
   await expect(cart.getByRole("button", { name: "Buy", exact: true })).toBeEnabled();
+  await expect(cart.getByRole("button", { name: "Add more" })).toBeEnabled();
   await expect(cart.getByRole("button", { name: "Close" })).toBeFocused();
 
   const stored = await page.evaluate(() => Object.entries(window.localStorage).filter(([key]) => key.startsWith("hm.nft.cart.")));
   expect(stored).toHaveLength(1);
   expect(JSON.parse(stored[0][1])).toEqual([{ id: String(ID), quantity: 1, commercial: false }]);
 
-  await cart.getByRole("button", { name: "Close" }).click();
+  // Add more closes the cart on the collection; the cart keeps what it holds.
+  await cart.getByRole("button", { name: "Add more" }).click();
+  await expect(cart).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Cart, 1 artwork" })).toBeVisible();
   expect(wallet).toEqual([]);
 });

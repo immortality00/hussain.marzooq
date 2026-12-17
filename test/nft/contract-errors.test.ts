@@ -96,12 +96,17 @@ describe("a purchase's refusals", () => {
     expect(chainFailure(refused("EDITION_FULL")).text).toBe("Sold out.");
     expect(chainFailure(refused("NOT_STARTED")).text).toBe("This sale hasn't started yet.");
     expect(chainFailure(refused("SALE_ENDED")).text).toBe("This sale has ended.");
-    expect(chainFailure(refused("MINTING_ENDED")).text).toBe("This edition has closed.");
+    expect(chainFailure(refused("MINTING_ENDED")).text).toBe("This edition has ended.");
     expect(chainFailure(refused("BAD_QUANTITY")).text).toBe("That number of copies can't be bought.");
     expect(chainFailure(refused("WALLET_LIMIT")).text).toBe("This wallet has bought as many copies as the listing allows.");
     expect(chainFailure(refused("WALLET_LIMIT"), "collector").text).toBe("This wallet has collected as many copies as one wallet may.");
     expect(chainFailure(refused("WRONG_AMOUNT")).text).toBe("The price has just changed.");
     expect(chainFailure(refused("NOT_HOLDER")).text).toBe("Only the wallet holding this artwork can buy its commercial rights.");
+    // v4: the collection's buy names the sale contract, which records the purchase; a closed edition sells nothing.
+    expect(chainFailure(refused("CLOSED")).text).toBe("This edition is closed.");
+    expect(chainFailure(refused("NOT_SELLER")).text).toBe("That contract isn't one of the collection's sale contracts.");
+    expect(chainFailure(refused("NO_RECORD")).text).toBe("The collection can't reach the sale contract.");
+    expect(chainFailure(refused("ALREADY_SOLD")).text).toBe("A copy has sold, so it can't be retired: close the edition instead.");
   });
 
   test("a collector reads a refusal in a collector's words; the admin keeps the admin's", () => {
@@ -109,6 +114,9 @@ describe("a purchase's refusals", () => {
     expect(chainFailure(refused("NO_SALE")).text).toBe("This artwork isn't listed.");
     expect(chainFailure(refused("SALES_PAUSED"), "collector").text).toBe("Sales are paused right now.");
     expect(chainFailure(refused("NOT_MINTER"), "collector").text).toBe("Sales are closed right now.");
+    expect(chainFailure(refused("NOT_SELLER"), "collector").text).toBe("Sales are closed right now.");
+    expect(chainFailure(refused("NO_RECORD"), "collector").text).toBe("Sales are closed right now.");
+    expect(chainFailure(refused("CLOSED"), "collector").text).toBe("This edition is closed.");
     // A code with no collector wording reads the same for both.
     expect(chainFailure(refused("EDITION_FULL"), "collector").text).toBe("Sold out.");
   });

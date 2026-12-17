@@ -1,7 +1,8 @@
 import { buildHistory, type HistoryRow, type ResaleListing } from "@/lib/nft/history";
 import { textToHex } from "@/lib/nft/ipfs-cid";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { objktActiveListings, objktMarketEvents } from "./objkt";
+import { objktMarketEvents } from "./objkt";
+import { resaleListings } from "./nft-resale";
 import { tzktAppliedCalls, tzktTokenTransfers, tzktWalletBought, tzktWalletTokens } from "./tzkt";
 
 // What the NFT window reads when it opens an artwork minted here: its history and the resale listings of it.
@@ -19,19 +20,26 @@ export async function artworkActivity(onchain: { tokenId: number; metadataUri: s
 
   const { sale, collection } = TEZOS_CONTRACTS;
   const id = String(onchain.tokenId);
-  const [records, plain, registered, retired, transfers, market, listings] = await Promise.all([
+  const [records, plain, registered, purchases, ended, transfers, market, listings] = await Promise.all([
     tzktAppliedCalls({ target: sale, "parameter.token_id": id }),
     // The sale's calls that take the token id alone.
     tzktAppliedCalls({ target: sale, "entrypoint.in": "remove_sale,remove_commercial_price,buy_commercial_rights", parameter: id }),
     tzktAppliedCalls({ target: collection, entrypoint: "register", "parameter.metadata_uri": textToHex(onchain.metadataUri) }),
-    tzktAppliedCalls({ target: collection, entrypoint: "retire", parameter: id }),
+    tzktAppliedCalls({ target: collection, entrypoint: "buy", "parameter.token_id": id }),
+    tzktAppliedCalls({ target: collection, "entrypoint.in": "retire,close", parameter: id }),
     tzktTokenTransfers(collection, onchain.tokenId),
     objktMarketEvents(onchain.tokenId).catch(() => []),
-    objktActiveListings([id]).catch(() => new Map<string, ResaleListing[]>()),
+    resaleListings(onchain.tokenId).catch((): ResaleListing[] => []),
   ]);
   const activity: ArtworkActivity = {
-    history: buildHistory({ sale: [...records, ...plain], collection: [...registered, ...retired], transfers, market }),
-    resale: listings.get(id) ?? [],
+    history: buildHistory({
+      collectionAddress: collection,
+      sale: [...records, ...plain],
+      collection: [...registered, ...purchases, ...ended],
+      transfers,
+      market,
+    }),
+    resale: listings,
   };
   kept.set(onchain.tokenId, { at: Date.now(), activity });
   return activity;
@@ -39,7 +47,7 @@ export async function artworkActivity(onchain: { tokenId: number; metadataUri: s
 
 /**
  * A wallet and the artworks minted here, by token id: the copies it holds ("You own …"), and the copies it has
- * bought on the sale contract, which its limit per wallet counts (what it holds, sends or receives changes nothing
+ * bought, which the sale contract counts for its limit per wallet (what it holds, sends or receives changes nothing
  * there). Kept 10 s per wallet.
  */
 export type WalletHoldings = { owned: Record<string, number>; bought: Record<string, number> };

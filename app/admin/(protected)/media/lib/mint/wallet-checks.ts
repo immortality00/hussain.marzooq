@@ -5,16 +5,17 @@ import { mutezToTez } from "@/lib/nft/mint-fields";
 import { walletForAction } from "@/hooks/useTezosWallet";
 
 type Check = { ok: true; address: string } | { ok: false; error: string | null };
+export type AdminContract = "collection" | "sale";
 
-/** The connected wallet, if it is the admin of the contract the action calls (connecting first if needed). */
-export async function adminWallet(contract: "collection" | "sale"): Promise<Check> {
+/** The connected wallet, if it is the admin of every contract the action calls (connecting first if needed). */
+export async function adminWallet(contract: AdminContract | AdminContract[]): Promise<Check> {
   const address = await walletForAction();
   if (!address) return { ok: false, error: null };
   const contracts = await readContracts();
-  const admin = contracts[contract].administrator;
-  return address === admin
+  const other = [contract].flat().map((name) => contracts[name].administrator).find((admin) => admin !== address);
+  return other === undefined
     ? { ok: true, address }
-    : { ok: false, error: `Connect the collection's admin wallet (${shortWallet(admin)}).` };
+    : { ok: false, error: `Connect the collection's admin wallet (${shortWallet(other)}).` };
 }
 
 /**

@@ -97,13 +97,14 @@ export const buyable = (checks: LineCheck[]) =>
 export const cartTotalMutez = (checks: LineCheck[]) => buyable(checks).reduce((sum, check) => sum + check.totalMutez, 0);
 
 /**
- * What the network takes on top of the prices, measured on Shadownet (2026-12-11): a purchase's fee was 0.0012 to
- * 0.0033 tez, and the first copy of an artwork in a wallet stores 67 bytes at 250 mutez a byte. The first purchase
- * of an artwork by a wallet also stores its count on the sale contract (the limit per wallet, NFT2c), an entry of
- * the same shape. Storage is priced the same on mainnet. An estimate, a little above the measures: the wallet shows
- * the exact figure.
+ * What the network takes on top of the prices, measured on Shadownet with the v4 contracts (2026-12-16): a purchase's
+ * fee was 0.0013 to 0.0015 tez (one copy, two with one made at purchase, one with its commercial rights; two in one
+ * cart, 0.0026), and the first copy of an artwork in a wallet stores 67 bytes at 250 mutez a byte. The first purchase
+ * of an artwork by a wallet also stores its count on the sale contract (the limit per wallet), an entry of about the
+ * same size. Storage is priced the same on mainnet. An estimate, a little above the measures: the wallet shows the
+ * exact figure.
  */
-export const FEE_PER_PURCHASE_MUTEZ = 3_500;
+export const FEE_PER_PURCHASE_MUTEZ = 2_000;
 export const STORAGE_PER_NEW_ARTWORK_MUTEZ = 67 * 250;
 export const STORAGE_PER_NEW_COUNT_MUTEZ = 67 * 250;
 
@@ -122,6 +123,15 @@ export function networkCostMutez(
     return sum + FEE_PER_PURCHASE_MUTEZ + (holds ? 0 : STORAGE_PER_NEW_ARTWORK_MUTEZ) + (counted ? 0 : STORAGE_PER_NEW_COUNT_MUTEZ);
   }, 0);
 }
+
+/**
+ * Buying a collector's listing on objkt (NFT3h): objkt's marketplace pays the seller, the royalty and the fees, then
+ * moves the copy, so its fee is a little higher (0.00198 tez measured on Shadownet, 2026-12-16); nothing is counted
+ * on the sale contract, and the copy stores 67 bytes only in a wallet that doesn't hold the artwork yet.
+ */
+export const RESALE_FEE_MUTEZ = 2_500;
+
+export const resaleCostMutez = (holds: boolean) => RESALE_FEE_MUTEZ + (holds ? 0 : STORAGE_PER_NEW_ARTWORK_MUTEZ);
 
 /** An estimate in tez, rounded up to a thousandth: "0.061". */
 export const estimateText = (mutez: number) => (Math.ceil(mutez / 1000) / 1000).toFixed(3);

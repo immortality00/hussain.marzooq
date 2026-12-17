@@ -66,7 +66,7 @@ describe("the burn warning", () => {
   test("says what is lost, for an edition and for a 1/1 with its rights", () => {
     expect(burnWarnings({ amount: 2, single: false, commercial: false })).toEqual([
       "This destroys 2 copies for good. It can't be undone.",
-      "The edition won't reopen: burned copies still count as minted.",
+      "The edition won't reopen: burned copies still count as collected.",
     ]);
     expect(burnWarnings({ amount: 1, single: true, commercial: true })).toEqual([
       "This destroys the only copy for good. It can't be undone.",

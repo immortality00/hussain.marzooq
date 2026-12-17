@@ -1,5 +1,5 @@
 import type { Document } from "mongodb";
-import type { ResaleSummary } from "@/lib/nft/history";
+import { RESALE_OFFERS, type ResaleListing, type ResaleSummary } from "@/lib/nft/history";
 import { ipfsGatewayUrl } from "@/lib/nft/ipfs-cid";
 import { licenceNameOf } from "@/lib/nft/licences";
 import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
@@ -41,20 +41,34 @@ export type PublicNftToken = {
   readAt: string | null;
   /** The listing's price per copy, exact, while it can be collected at it; null otherwise. */
   priceMutez: number | null;
-  /** Wallets holding a copy, as last read. */
+  /** Collectors holding a copy, as last read (never the collection holding unsold copies). */
   holders: number | null;
-  /** Copies burned by their holders, as last read (the edition still counts them as minted). */
+  /** Copies burned by their collectors, as last read (the edition still counts them as collected). */
   burned: number;
-  /** Collectors' resale listings as last read (the cheapest, how many): shown on the card when the artist's own
-   * sale is closed. The NFT window reads them live. */
+  /** Collectors' resale listings as last read (the cheapest price, how many, the cheapest few): shown on the card
+   * when the artist's own sale is closed, and offered at once in the window until it has read them live. */
   resale: ResaleSummary | null;
 };
 
+const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+const SELLER = /^(tz[1-4]|KT1)[1-9A-HJ-NP-Za-km-z]{33}$/;
+
+/** The stored cheapest listings, each kept only when whole (a summary stored before they were kept has none). */
+function offersOf(value: unknown): ResaleListing[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry): ResaleListing[] => {
+    const { seller, priceMutez, editions, marketplace, ask } = record(entry);
+    if (typeof seller !== "string" || !SELLER.test(seller) || !whole(priceMutez) || !whole(editions)) return [];
+    if (typeof marketplace !== "string" || !marketplace || marketplace.length > 40) return [];
+    const askId = typeof ask === "number" && Number.isSafeInteger(ask) && ask >= 0 ? ask : undefined;
+    return [{ seller, priceMutez, editions, marketplace, ...(askId === undefined ? {} : { ask: askId }) }];
+  });
+}
+
 function resaleOf(value: unknown): ResaleSummary | null {
-  const { lowestMutez, listings, editions } = record(value);
-  const whole = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  const { lowestMutez, listings, editions, offers } = record(value);
   return whole(lowestMutez) && whole(listings) && whole(editions)
-    ? { lowestMutez: lowestMutez as number, listings: listings as number, editions: editions as number }
+    ? { lowestMutez, listings, editions, offers: offersOf(offers).slice(0, RESALE_OFFERS) }
     : null;
 }
 

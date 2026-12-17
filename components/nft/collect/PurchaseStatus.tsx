@@ -1,6 +1,6 @@
 import { FormStatus } from "@/components/shared/FormStatus";
 import { explorerUrl } from "@/lib/nft/tezos-contracts";
-import type { PurchasePhase } from "./usePurchase";
+import type { PurchasePhase } from "./purchase-phase";
 
 const OUT = "underline underline-offset-4 hover:text-foreground";
 

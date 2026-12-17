@@ -21,7 +21,9 @@ const BUYER = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
 
 const edition = (over: Partial<ChainEdition> = {}): ChainEdition => ({
   cap: 25,
-  minted: 7,
+  minted: 25,
+  sold: 7,
+  closed: false,
   mintEnd: null,
   floorMutez: 1_000_000,
   retired: false,
@@ -50,7 +52,7 @@ const state = (over: Partial<TokenChainState> = {}): TokenChainState => ({
 const terms = (over: Partial<TokenChainState> = {}) => purchaseTerms(state(over), NOW);
 /** The terms for a wallet that has already bought `bought` copies of the artwork. */
 const boughtTerms = (bought: number, over: Partial<TokenChainState> = {}) => purchaseTerms(state(over), NOW, bought);
-const single = (over: Partial<ChainEdition> = {}) => edition({ cap: 1, minted: 0, commercialFloorMutez: 2_000_000, ...over });
+const single = (over: Partial<ChainEdition> = {}) => edition({ cap: 1, minted: 1, sold: 0, commercialFloorMutez: 2_000_000, ...over });
 
 describe("purchaseTerms", () => {
   test("a listed edition: its price, and up to the listing's limit per wallet", () => {
@@ -79,7 +81,7 @@ describe("purchaseTerms", () => {
     // A limit lowered below what the wallet bought: nothing more, never a negative count.
     expect(boughtTerms(5)).toMatchObject({ maxQuantity: 0 });
     // The copies left still bound it.
-    expect(boughtTerms(1, { edition: edition({ minted: 24 }) }).maxQuantity).toBe(1);
+    expect(boughtTerms(1, { edition: edition({ sold: 24 }) }).maxQuantity).toBe(1);
   });
 
   test("the limit as the Buy panel shows it", () => {
@@ -91,23 +93,24 @@ describe("purchaseTerms", () => {
     expect(walletLimitText(boughtTerms(1, { sale: sale({ maxPerWallet: 1 }) }))).toBe("One per wallet, and this wallet has collected it.");
     // A single copy, or one left: one is all there is. Not for sale: nothing.
     expect(walletLimitText(terms({ edition: single(), sale: sale({ maxPerWallet: 1 }) }))).toBeNull();
-    expect(walletLimitText(terms({ edition: edition({ minted: 24 }) }))).toBeNull();
+    expect(walletLimitText(terms({ edition: edition({ sold: 24 }) }))).toBeNull();
     expect(walletLimitText(terms({ sale: sale({ paused: true }) }))).toBeNull();
   });
 
   test("never more copies than are left", () => {
-    expect(terms({ edition: edition({ minted: 24 }) }).maxQuantity).toBe(1);
+    expect(terms({ edition: edition({ sold: 24 }) }).maxQuantity).toBe(1);
     expect(terms({ edition: edition({ cap: null, mintEnd: "2026-12-30T00:00:00Z" }) }).maxQuantity).toBe(3);
   });
 
   test("nothing can be bought while it isn't available; a listing not started yet still shows its price", () => {
     for (const [over, status] of [
-      [{ edition: edition({ minted: 25 }) }, "sold-out"],
+      [{ edition: edition({ sold: 25 }) }, "sold-out"],
       [{ sale: sale({ paused: true }) }, "paused"],
       [{ salesPaused: true }, "paused"],
       [{ sale: null }, "not-listed"],
       [{ sale: sale({ end: "2026-11-30T11:00:00Z" }) }, "ended"],
       [{ edition: edition({ retired: true }) }, "retired"],
+      [{ edition: edition({ closed: true }) }, "ended"],
     ] as const) {
       expect(terms(over)).toMatchObject({ status, maxQuantity: 0, priceMutez: null });
     }
@@ -125,16 +128,16 @@ describe("purchaseTerms", () => {
       commercialPriceMutez: 5_000_000,
       rightsPriceMutez: null,
     });
-    expect(terms({ edition: single({ minted: 1 }), commercialPriceMutez: 5_000_000 })).toMatchObject({
+    expect(terms({ edition: single({ sold: 1 }), commercialPriceMutez: 5_000_000 })).toMatchObject({
       status: "sold-out",
       commercialPriceMutez: null,
       rightsPriceMutez: 5_000_000,
     });
     // Already sold, not offered, unpriced, or every sale paused: no rights on sale.
-    expect(terms({ edition: single({ minted: 1, commercial: true }), commercialPriceMutez: 5_000_000 }).rightsPriceMutez).toBeNull();
-    expect(terms({ edition: single({ minted: 1, commercialFloorMutez: null }), commercialPriceMutez: 5_000_000 }).rightsPriceMutez).toBeNull();
-    expect(terms({ edition: single({ minted: 1 }) }).rightsPriceMutez).toBeNull();
-    expect(terms({ edition: single({ minted: 1 }), commercialPriceMutez: 5_000_000, salesPaused: true }).rightsPriceMutez).toBeNull();
+    expect(terms({ edition: single({ sold: 1, commercial: true }), commercialPriceMutez: 5_000_000 }).rightsPriceMutez).toBeNull();
+    expect(terms({ edition: single({ sold: 1, commercialFloorMutez: null }), commercialPriceMutez: 5_000_000 }).rightsPriceMutez).toBeNull();
+    expect(terms({ edition: single({ sold: 1 }) }).rightsPriceMutez).toBeNull();
+    expect(terms({ edition: single({ sold: 1 }), commercialPriceMutez: 5_000_000, salesPaused: true }).rightsPriceMutez).toBeNull();
   });
 });
 
@@ -160,7 +163,7 @@ describe("amounts and words", () => {
     expect(lineRefusal({ tokenId: 4, quantity: 2, commercial: false }, terms({ sale: sale({ maxPerWallet: 1 }) }))).toBe("One per wallet.");
     expect(lineRefusal({ tokenId: 4, quantity: 3, commercial: false }, boughtTerms(1))).toBe("This wallet can collect 2 more.");
     expect(lineRefusal({ tokenId: 4, quantity: 1, commercial: false }, boughtTerms(3))).toBe("This wallet has collected its limit of 3.");
-    expect(lineRefusal({ tokenId: 4, quantity: 2, commercial: false }, terms({ edition: edition({ minted: 24 }) }))).toBe("Only 1 copy left.");
+    expect(lineRefusal({ tokenId: 4, quantity: 2, commercial: false }, terms({ edition: edition({ sold: 24 }) }))).toBe("Only 1 copy left.");
     expect(lineRefusal({ tokenId: 4, quantity: 1, commercial: true }, terms())).toBe("Its commercial rights aren't on sale right now.");
     expect(lineRefusal({ tokenId: 4, quantity: 1, commercial: false }, terms({ sale: sale({ paused: true }) }))).toBe("This sale is paused.");
   });
@@ -190,9 +193,9 @@ describe("termsChange", () => {
 
   test("names what moved since the page showed it", () => {
     expect(termsChange(line, seen, terms({ sale: sale({ priceMutez: 3_000_000 }) }))).toBe("The price is now 3 XTZ.");
-    expect(termsChange(line, seen, terms({ edition: edition({ minted: 25 }) }))).toBe("Sold out.");
+    expect(termsChange(line, seen, terms({ edition: edition({ sold: 25 }) }))).toBe("Sold out.");
     expect(termsChange(line, seen, terms({ salesPaused: true }))).toBe("This sale is paused.");
-    expect(termsChange(line, seen, terms({ edition: edition({ minted: 24 }) }))).toBe("Only 1 copy left.");
+    expect(termsChange(line, seen, terms({ edition: edition({ sold: 24 }) }))).toBe("Only 1 copy left.");
     // The wallet bought more elsewhere since the page read its count (another tab, an explorer).
     expect(termsChange(line, boughtTerms(0), boughtTerms(2))).toBe("This wallet can collect 1 more.");
     expect(termsChange(line, boughtTerms(0), boughtTerms(3))).toBe("This wallet has collected its limit of 3.");
@@ -208,12 +211,12 @@ describe("termsChange", () => {
 });
 
 describe("the calls", () => {
-  test("one buy per line, sending exactly its total, the copies to the buyer", () => {
+  test("one buy per line on the collection, naming the sale contract, sending exactly its total, the copies to the buyer", () => {
     expect(purchaseCalls([{ line: { tokenId: 4, quantity: 2, commercial: false }, terms: terms() }], BUYER)).toEqual([
       {
-        contract: TEZOS_CONTRACTS.sale,
+        contract: TEZOS_CONTRACTS.collection,
         entrypoint: "buy",
-        args: { token_id: "4", quantity: "2", recipient: BUYER, commercial: false },
+        args: { seller: TEZOS_CONTRACTS.sale, token_id: "4", quantity: "2", recipient: BUYER, commercial: false },
         amountMutez: 5_000_000,
       },
     ]);
@@ -231,7 +234,7 @@ describe("the calls", () => {
   });
 
   test("the holder's rights: exactly their price, the token alone", () => {
-    expect(rightsCall(terms({ edition: single({ minted: 1 }), commercialPriceMutez: 5_000_000 }))).toEqual({
+    expect(rightsCall(terms({ edition: single({ sold: 1 }), commercialPriceMutez: 5_000_000 }))).toEqual({
       contract: TEZOS_CONTRACTS.sale,
       entrypoint: "buy_commercial_rights",
       args: "4",

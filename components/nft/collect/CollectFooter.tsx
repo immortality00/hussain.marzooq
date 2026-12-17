@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/shared/Button";
+import type { ResaleListing } from "@/lib/nft/history";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCollect, useOwnership } from "./CollectProvider";
 import { BurnPanel } from "./move/BurnPanel";
@@ -9,14 +10,25 @@ import { MoveResult } from "./move/MoveResult";
 import { SendPanel } from "./move/SendPanel";
 import { PurchasePanel } from "./PurchasePanel";
 import type { MoveKind } from "./useMoveStore";
-import { inFlight } from "./usePurchase";
+import { inFlight } from "./purchase-phase";
 
 /**
  * The NFT window's footer for an artwork minted and sold here: the purchase panel and, for the connected wallet's
  * own copies, Send and Burn (Hussain, NFT3f: "the goal is to avoid sending collectors to other places as much as
  * possible"). A send or burn under way belongs to the page, like a purchase: reopening the window shows it.
  */
-export function CollectFooter({ item, inquiryHref, onViewCart }: { item: PublicNftItem; inquiryHref: string; onViewCart?: () => void }) {
+export function CollectFooter({
+  item,
+  listings,
+  inquiryHref,
+  onViewCart,
+}: {
+  item: PublicNftItem;
+  /** Collectors' listings of it, cheapest first: offered here once its own sale is over. */
+  listings: ResaleListing[];
+  inquiryHref: string;
+  onViewCart?: () => void;
+}) {
   const collect = useCollect();
   const { owned, single } = useOwnership(item);
   const [open, setOpen] = useState<MoveKind | null>(null);
@@ -61,7 +73,7 @@ export function CollectFooter({ item, inquiryHref, onViewCart }: { item: PublicN
 
   return (
     <div className="space-y-3">
-      <PurchasePanel item={item} inquiryHref={inquiryHref} onViewCart={onViewCart} />
+      <PurchasePanel item={item} listings={listings} inquiryHref={inquiryHref} onViewCart={onViewCart} />
       {holder && owned > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <span className="text-sm text-muted-foreground">{single ? "Your copy" : "Your copies"}</span>

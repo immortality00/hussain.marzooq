@@ -5,7 +5,6 @@ import { Button } from "@/components/shared/Button";
 import { useNow } from "@/hooks/useNow";
 import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
 import { buyRefusal, lineTotalMutez, walletLimitText } from "@/lib/nft/purchase";
-import { shortWallet } from "@/lib/nft/tezos-contracts";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCollect } from "./CollectProvider";
 import { Countdown } from "./Countdown";
@@ -15,7 +14,10 @@ import { TezPrice } from "./TezPrice";
 import { boughtIn, itemTerms } from "./terms";
 import { BuyProgress } from "./BuyProgress";
 import { InCartNote } from "./cart/InCartNote";
+import { SecondaryOffer } from "./resale/SecondaryOffer";
+import type { ResaleListing } from "@/lib/nft/history";
 import { cartRoom } from "@/lib/nft/cart";
+import { ChooseWallet, WalletRow } from "./WalletChoice";
 
 const WIDE = "w-full justify-center disabled:opacity-60";
 
@@ -27,10 +29,13 @@ const WIDE = "w-full justify-center disabled:opacity-60";
  */
 export function PurchasePanel({
   item,
+  listings,
   inquiryHref,
   onViewCart,
 }: {
   item: PublicNftItem;
+  /** Collectors' listings of it, cheapest first: offered once its own sale can't be bought (the artist's comes first). */
+  listings: ResaleListing[];
   inquiryHref: string;
   /** Opens the cart (the window closes first); the cart opens over the page otherwise. */
   onViewCart?: () => void;
@@ -45,7 +50,7 @@ export function PurchasePanel({
 
   const { purchase, moves, cart } = collect;
   const phase = purchase.phaseOf(item.id);
-  if (phase.kind === "busy") return <BuyProgress step={phase.step} seed={phase.seed} head={phase.head} />;
+  if (phase.kind === "busy") return <BuyProgress step={phase.step} seed={phase.seed} head={phase.head} resale={phase.resale} />;
 
   // Another artwork's purchase, the cart's, or a send or burn is still going: Buy waits for it.
   const elsewhere = purchase.busyElsewhere(item.id) || moves.busy || cart.busy;
@@ -120,6 +125,9 @@ export function PurchasePanel({
           <Countdown to={terms.status === "scheduled" ? terms.start : null} prefix="Starts in" />
         </p>
       ) : null}
+      {!canBuy && holderRights === null && listings.length && phase.kind !== "choose-wallet" ? (
+        <SecondaryOffer key={item.id} item={item} listings={listings} disabled={elsewhere} />
+      ) : null}
 
       {elsewhere ? (
         <p className="text-sm text-muted-foreground">
@@ -129,14 +137,11 @@ export function PurchasePanel({
       <PurchaseStatus phase={phase} objktUrl={item.token?.objktUrl ?? null} />
 
       {phase.kind === "choose-wallet" ? (
-        <div className="grid gap-2">
-          <Button variant="solid" className={WIDE} onClick={() => void purchase.continueWith(false)}>
-            {free && !rights ? "Collect" : "Buy"} with {shortWallet(phase.address)}
-          </Button>
-          <Button className={WIDE} onClick={() => void purchase.continueWith(true)}>
-            Use another wallet
-          </Button>
-        </div>
+        <ChooseWallet
+          address={phase.address}
+          action={free && !rights && phase.pending.kind !== "resale" ? "Collect" : "Buy"}
+          onContinue={(another) => void purchase.continueWith(another)}
+        />
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {canBuy ? (
@@ -161,19 +166,7 @@ export function PurchasePanel({
       )}
 
       {purchase.wallet && phase.kind !== "choose-wallet" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            Wallet <span className="font-mono">{shortWallet(purchase.wallet)}</span>
-          </span>
-          <button
-            type="button"
-            className="hm-press hm-press-quick underline underline-offset-4 hover:text-foreground disabled:opacity-60"
-            disabled={elsewhere}
-            onClick={() => void purchase.switchWallet(item.id)}
-          >
-            Use another wallet
-          </button>
-        </div>
+        <WalletRow address={purchase.wallet} disabled={elsewhere} onSwitch={() => void purchase.switchWallet(item.id)} />
       ) : null}
     </div>
   );

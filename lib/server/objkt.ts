@@ -39,8 +39,21 @@ const LISTINGS = `query ($fa: String!, $ids: [String!]) {
     amount_left
     seller_address
     marketplace { group }
+    marketplace_contract
+    bigmap_key
+    currency_id
   }
 }`;
+
+// objkt's own id for tez among a listing's currencies (the same on Shadownet and mainnet).
+const TEZ_CURRENCY = 1;
+
+/** The listing's ask id when the site can buy it: on objkt's marketplace contract it knows, priced in tez. */
+function askOf(row: Record<string, unknown>): number | undefined {
+  const key = count(row.bigmap_key);
+  const known = row.marketplace_contract === TEZOS_CONTRACTS.objktMarketplace && row.currency_id === TEZ_CURRENCY;
+  return known && key !== null ? key : undefined;
+}
 
 /** Every valid resale listing of these artworks, cheapest first, by token id. */
 export async function objktActiveListings(tokenIds: string[]): Promise<Map<string, ResaleListing[]>> {
@@ -57,7 +70,8 @@ export async function objktActiveListings(tokenIds: string[]): Promise<Map<strin
     const seller = text(row.seller_address);
     if (!tokenId || priceMutez === null || !editions || !seller) continue;
     const list = found.get(tokenId) ?? [];
-    list.push({ seller, priceMutez, editions, marketplace: group(row.marketplace) });
+    const ask = askOf(row);
+    list.push({ seller, priceMutez, editions, marketplace: group(row.marketplace), ...(ask === undefined ? {} : { ask }) });
     found.set(tokenId, list);
   }
   return found;

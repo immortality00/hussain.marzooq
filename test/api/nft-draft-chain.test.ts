@@ -77,7 +77,8 @@ const HEX = textToHex(URI);
 const HASH = "oonA5UxYumREZRK8z3RpmdeFCYa9NpWX5hSbvSnJKVmpsh253KU";
 const DRAFT = new ObjectId();
 const REGISTRATION = { cap: 1, mintEnd: null, floorMutez: 2_000_000, commercialFloorMutez: null };
-const EDITION = { cap: "1", floor: "2000000", minted: "0", retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
+// v4: registering a 1/1 makes its copy at once, held by the collection until bought.
+const EDITION = { cap: "1", floor: "2000000", minted: "1", sold: "0", closed: false, retired: false, mint_end: null, commercial: false, history_count: "0", commercial_floor: null };
 
 const ctx = (id: ObjectId | string) => ({ params: Promise.resolve({ id: String(id) }) });
 const call = (handler: (req: Request, c: ReturnType<typeof ctx>) => Promise<Response>, id: ObjectId | string, body: unknown = {}) =>
@@ -253,18 +254,18 @@ describe("a minted artwork's token", () => {
 
   test("refresh keeps the site's copy in step with the chain, leaving updatedAt alone", async () => {
     seedMinted();
-    chain.bigmaps.set("editions:7", { ...EDITION, minted: "0" });
+    chain.bigmaps.set("editions:7", { ...EDITION, sold: "0" });
     chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: false, max_per_wallet: "1" });
     const json = await (await call(refresh, MEDIA)).json();
     expect(json.chain.sale.priceMutez).toBe(3_000_000);
     const doc = memory.collections.media![0] as { nft: Record<string, unknown>; updatedAt: Date };
-    expect(doc.nft).toMatchObject({ status: "available", price: 3, editionsRemaining: 1, chain: { retired: false, minted: 0 } });
+    expect(doc.nft).toMatchObject({ status: "available", price: 3, editionsRemaining: 1, chain: { retired: false, closed: false, sold: 0 } });
     expect(doc.updatedAt).toEqual(new Date("2026-11-01"));
   });
 
   test("after an action, refresh waits for TzKT to show its operation, then keeps the chain facts", async () => {
     seedMinted();
-    chain.bigmaps.set("editions:7", { ...EDITION, minted: "0" });
+    chain.bigmaps.set("editions:7", { ...EDITION, sold: "0" });
     chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: true, max_per_wallet: "1" });
     chain.indexed = [false, true];
     chain.indexedAsked = 0;
@@ -280,7 +281,7 @@ describe("a minted artwork's token", () => {
 
   test("a body that isn't an operation hash doesn't make refresh wait", async () => {
     seedMinted();
-    chain.bigmaps.set("editions:7", { ...EDITION, minted: "0" });
+    chain.bigmaps.set("editions:7", { ...EDITION, sold: "0" });
     chain.indexedAsked = 0;
     expect((await call(refresh, MEDIA, { hash: "not-a-hash" })).status).toBe(200);
     expect(chain.indexedAsked).toBe(0);

@@ -5,12 +5,13 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { chainFactsOf, nftFieldsFromChain, type TokenChainState } from "@/lib/nft/token-state";
 import { getDb } from "./db";
 import { objktActiveListings } from "./objkt";
+import { correctListings } from "./nft-resale";
 import { isBuildPhase } from "./public-read";
 import { readTokenStates } from "./nft-chain";
 import { tzktOperationIndexed, tzktStorage } from "./tzkt";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
-// and that listing's pause, all sales paused, copies minted and burned, retired, owners) and pages work out what to show
+// and that listing's pause, all sales paused, copies sold, closed, retired, collectors and their burns) and pages work out what to show
 // from them when they render. They change on-chain four ways: the admin's own actions (each re-reads its token),
 // pausing or resuming all sales (re-reads every token, then refreshes the NFT page), a purchase on the NFT page
 // (its token is re-read once TzKT shows it: lib/server/nft-listing.ts), and anything done outside the site,
@@ -30,7 +31,8 @@ export function chainUpdate(state: TokenChainState, now: Date) {
     "nft.chain": {
       state: fields.state,
       retired: state.edition?.retired ?? false,
-      minted: state.edition?.minted ?? 0,
+      closed: state.edition?.closed ?? false,
+      sold: state.edition?.sold ?? 0,
       commercial: state.edition?.commercial ?? false,
       holders: state.holders ?? null,
       // Kept only once a copy is burned, so tokens with none keep their stored facts unchanged.
@@ -84,9 +86,9 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
   const keys = [...new Set(docs.map((doc) => String(doc.nft.onchain.tokenId)))];
   const [states, listings] = await Promise.all([
     readTokenStates(keys.map(Number), { saleStorage }),
-    // Collectors' resale listings, from objkt's indexer: unknown (null) when it can't be read, which keeps
-    // what the site had rather than clearing it.
-    objktActiveListings(keys).catch(() => null),
+    // Collectors' resale listings, from objkt's indexer checked against the marketplace's own record (correctListings):
+    // unknown (null) when objkt can't be read, which keeps what the site had rather than clearing it.
+    objktActiveListings(keys).then(correctListings).catch(() => null),
   ]);
 
   const now = options.now ?? new Date();
@@ -101,7 +103,11 @@ export async function syncMintedTokens(db: Db, options: { now?: Date; expectSale
     const set: Record<string, unknown> = chainChanged(doc.nft, update) ? { ...update } : {};
     if (listings) {
       const resale = resaleSummary(listings.get(key));
-      if (JSON.stringify(resale) !== JSON.stringify(doc.nft.resale ?? null)) set["nft.resale"] = resale;
+      if (JSON.stringify(resale) !== JSON.stringify(doc.nft.resale ?? null)) {
+        set["nft.resale"] = resale;
+        // New listings are a newer read of the artwork, for the page that keeps the copy read last (newerItem).
+        if (!set["nft.chain"] && doc.nft.chain && typeof doc.nft.chain === "object") set["nft.chain.readAt"] = state.readAt;
+      }
     }
     if (!Object.keys(set).length) continue;
     const written = await db.collection("media").updateOne({ _id: doc._id }, { $set: set });

@@ -83,7 +83,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
     toStep("listing");
     const listed = await runTokenAction(saved.item.id, calls, () => toStep("listingChain"));
     setProgress(null);
-    if (!listed.ok) return setBanner({ type: "err", text: `${minted} Not listed: ${listed.error}` });
+    if (!listed.ok) return setBanner({ type: "err", text: `${minted} ${listed.unseen ? "The listing" : "Not listed"}: ${listed.error}` });
     keepSaved(listed.refreshed, false);
     const price = plan.listing ? (plan.listing.priceMutez === FREE_MUTEZ && mint.free ? " Listed for free." : ` Listed at ${mutezToTez(plan.listing.priceMutez)} tez.`) : "";
     setBanner({ type: "ok", text: `${minted}${price}`, drawn: true });

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { AdminActionFeedbackState } from "@/components/admin/action-feedback/AdminActionFeedback";
 import type { AskConfirm, ConfirmQuestion } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { walletForAction } from "@/hooks/useTezosWallet";
+import { followAdminOperation, OperationNotSeen } from "@/lib/client/nft-admin-api";
 import { sendCalls } from "@/lib/client/tezos-wallet";
 import type { ContractCall } from "@/lib/nft/contract-calls";
 import { chainFailure } from "@/lib/nft/contract-errors";
@@ -46,7 +47,7 @@ export function useChainAction({ reload, setFeedback, ask, shownFor }: Options) 
       setFeedback({ type: "info", text: "Waiting for your wallet…", persist: true });
       const sent = await sendCalls(await calls());
       setFeedback({ type: "info", text: "Waiting for the chain to confirm…", persist: true });
-      await sent.confirmed();
+      await followAdminOperation(sent.hash);
       if (afterConfirmed) setFeedback({ type: "info", text: "Updating the site…", persist: true });
       const followed = afterConfirmed ? await afterConfirmed(sent.hash).then(() => null, (error: unknown) => chainFailure(error).text) : null;
       await reload();
@@ -54,6 +55,10 @@ export function useChainAction({ reload, setFeedback, ask, shownFor }: Options) 
       setFeedback(followed ? { type: "err", text: `${done} The site didn't follow yet: ${followed}` } : { type: "ok", text: done, drawn: true });
       return true;
     } catch (error) {
+      if (error instanceof OperationNotSeen) {
+        setFeedback({ type: "err", text: error.message });
+        return false;
+      }
       const failure = chainFailure(error);
       setFeedback(failure.cancelled ? null : { type: "err", text: `Not done: ${failure.text}` });
       return false;

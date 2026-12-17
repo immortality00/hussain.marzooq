@@ -7,8 +7,10 @@ import {
   displayStatus,
   editionLabel,
   editionSubline,
+  inSecondary,
   isStamped,
   nftAction,
+  SECONDARY_LABEL,
   statusLabel,
   type NftAction,
 } from "./lib";
@@ -17,6 +19,8 @@ import { NftStatusBadge } from "./NftStatusBadge";
 import { EditionEndsInline, EditionEndsRow, useEditionEnded } from "./EditionEnds";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { CardCartButtons } from "./collect/cart/CardCartButtons";
+import { useCollect } from "./collect/CollectProvider";
+import { cardOffer, CardResaleBuy } from "./collect/resale/CardResaleBuy";
 import { expandOriginOf, rememberOrigin } from "@/lib/client/expand-origin";
 import { NFT_POPUP_IMAGE_SIZES, preloadPopupImage } from "@/lib/client/preload-popup-image";
 
@@ -40,9 +44,14 @@ export default function NftCard({
   // An open edition whose end passes while the page is open turns Ended at that second, not at the next render.
   const ended = useEditionEnded(item);
   const shownStatus = ended ? "ended" : displayStatus(item);
+  // Its own sale is over and collectors list copies of it (the listings the site last read from objkt).
+  const secondary = inSecondary(shownStatus, Boolean(item.token?.resale));
   const inquiryHref = buildInquiryHref(item);
   const listed = nftAction(item);
   const action: NftAction = ended && listed.kind === "collect" ? { kind: "inquire", href: inquiryHref } : listed;
+  // Once its own sale is over, the flipped card buys the cheapest collector's listing instead.
+  const collect = useCollect();
+  const offer = secondary && collect ? cardOffer(item, collect.collector.address) : null;
 
   return (
     <article id={`nft-${item.id}`} data-cursor-expand className="hm-nft-card group h-[26rem]">
@@ -89,8 +98,9 @@ export default function NftCard({
 
           {isStamped(shownStatus) ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <span className="rotate-[-14deg] rounded-md border-2 border-white/85 px-6 py-2 font-mono text-3xl font-semibold uppercase tracking-[0.32em] text-white/90">
-                {statusLabel(shownStatus)}
+              <span className="flex rotate-[-14deg] flex-col items-center gap-1 rounded-md border-2 border-white/85 px-6 py-2 font-mono text-white/90">
+                <span className="text-3xl font-semibold uppercase tracking-[0.32em]">{statusLabel(shownStatus)}</span>
+                {secondary ? <span className="text-[11px] uppercase tracking-[0.2em]">{SECONDARY_LABEL}</span> : null}
               </span>
             </div>
           ) : null}
@@ -119,8 +129,11 @@ export default function NftCard({
               </div>
               <h2 className="mt-2 truncate text-xl font-semibold tracking-tight">{item.title}</h2>
             </div>
-            <span className="shrink-0 rounded-full border border-white/25 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.2em] text-white/80">
-              {statusLabel(shownStatus)}
+            <span
+              className={`flex shrink-0 flex-col items-end gap-0.5 border border-white/25 px-3 py-1 text-right font-mono text-[11px] uppercase tracking-[0.2em] text-white/80 ${secondary ? "rounded-2xl" : "rounded-full"}`}
+            >
+              <span>{statusLabel(shownStatus)}</span>
+              {secondary ? <span className="text-white/60">{SECONDARY_LABEL}</span> : null}
             </span>
           </div>
 
@@ -150,12 +163,14 @@ export default function NftCard({
               </a>
             ) : action.kind === "collect" ? (
               <CardCartButtons item={item} free={action.free} />
+            ) : offer ? (
+              <CardResaleBuy item={item} listing={offer} />
             ) : null}
             <Link
               href={inquiryHref}
               tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className={buttonClasses("ghost", `w-full justify-center${action.kind === "buy" ? "" : " col-span-2"}`, true)}
+              className={buttonClasses("ghost", `w-full justify-center${action.kind === "buy" || (action.kind !== "collect" && offer) ? "" : " col-span-2"}`, true)}
             >
               Inquire
             </Link>

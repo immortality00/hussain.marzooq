@@ -23,7 +23,7 @@ export function burnWarnings({ amount, single, commercial }: BurnSubject): strin
       ? "This destroys the only copy for good. It can't be undone."
       : `This destroys ${countOf(amount, "copy", "copies")} for good. It can't be undone.`,
   ];
-  if (!single) lines.push("The edition won't reopen: burned copies still count as minted.");
+  if (!single) lines.push("The edition won't reopen: burned copies still count as collected.");
   if (commercial) lines.push("The commercial rights are lost with it.");
   return lines;
 }

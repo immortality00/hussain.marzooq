@@ -90,6 +90,9 @@ export function tezToMutez(value: unknown): number | null {
   return whole * MUTEZ_PER_TEZ + Number((match[2] ?? "").padEnd(6, "0"));
 }
 
+/** A royalty as the metadata and objkt's listings write it: shares per 10,000 of the price (10% is "1000"). */
+export const royaltyShare = (percent: number) => String(Math.round(percent * 100));
+
 export function mutezToTez(mutez: number): string {
   const whole = Math.floor(mutez / MUTEZ_PER_TEZ);
   const rest = String(mutez % MUTEZ_PER_TEZ).padStart(6, "0").replace(/0+$/, "");

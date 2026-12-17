@@ -54,6 +54,7 @@ const routes: [string, () => Promise<Response>][] = [
   ["blog subscribe confirm", async () => (await import("@/app/api/subscribe/confirm/route")).POST(new Request("http://l/x", json({ token: "A".repeat(43) })))],
   ["media tags", async () => (await import("@/app/api/media-tags/route")).GET(new Request("http://l/x"))],
   ["nft listing", async () => (await import("@/app/api/nft/[id]/listing/route")).POST(new Request("http://l/x", json({})), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
+  ["nft resale", async () => (await import("@/app/api/nft/[id]/resale/route")).POST(new Request("http://l/x", json({ ask: 12 })), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
   ["nft activity", async () => (await import("@/app/api/nft/[id]/activity/route")).POST(new Request("http://l/x", json({})), { params: Promise.resolve({ id: "64b000000000000000000000" }) })],
   ["nft cart", async () => (await import("@/app/api/nft/cart/route")).POST(new Request("http://l/x", json({ ids: ["64b000000000000000000000"] })))],
   ["nft holdings", async () => (await import("@/app/api/nft/holdings/route")).POST(new Request("http://l/x", json({ wallet: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq" })))],

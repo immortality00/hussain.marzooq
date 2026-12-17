@@ -33,7 +33,7 @@ function openEdition(status: PublicNftItem["nft"]["status"] = "available"): Publ
       state: status === "available" ? "available" : "ended",
       priceMutez: 3_000_000,
       facts: {
-        edition: { cap: null, minted: 4, mintEnd: END, floorMutez: 1, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false },
+        edition: { cap: null, minted: 4, sold: 4, closed: false, mintEnd: END, floorMutez: 1, retired: false, historyCount: 0, commercialFloorMutez: null, commercial: false },
         sale: { priceMutez: 3_000_000, start: "2026-12-11T09:00:00.000Z", end: null, maxPerWallet: 2, paused: false },
         commercialPriceMutez: null,
         salesPaused: false,
@@ -92,7 +92,9 @@ describe("an ended open edition's status", () => {
     expect(statusGroup("ended")).toBe("sold");
     expect(isStamped("ended")).toBe(true);
     expect(isStamped("available")).toBe(false);
-    // A limited or 1/1 edition that closed is still Sold.
-    expect(displayStatus({ ...openEdition("sold"), nft: { ...openEdition("sold").nft, editionType: "limited" } })).toBe("sold");
+    // A limited or 1/1 edition is Sold once it sells out; closed (or its sale over) before that, it has ended.
+    const limited: PublicNftItem = { ...openEdition("sold"), nft: { ...openEdition("sold").nft, editionType: "limited" } };
+    expect(displayStatus({ ...limited, token: { ...limited.token!, state: "sold-out" } })).toBe("sold");
+    expect(displayStatus(limited)).toBe("ended");
   });
 });

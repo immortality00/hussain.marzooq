@@ -34,11 +34,13 @@ export function hasOpenEditionEndedByDate(item: PublicNftItem) {
 export type ShownStatus = PublicNftItem["nft"]["status"] | "paused" | "ended";
 
 /**
- * What the badge says. An artwork minted here follows its chain state: a paused listing reads Paused. An open
- * edition has no cap, so it never sells out: closed, it has ended.
+ * What the badge says. An artwork minted here follows its chain state: a paused listing reads Paused, and an
+ * edition that ended before selling out (closed, or past its end) reads Ended. An open edition has no cap, so it never
+ * sells out: closed, it has ended.
  */
 export function displayStatus(item: PublicNftItem): ShownStatus {
   if (item.token?.state === "paused") return "paused";
+  if (item.token?.state === "ended") return "ended";
   if (item.nft.status === "sold" && item.nft.editionType === "open") return "ended";
   return item.nft.status;
 }
@@ -56,6 +58,12 @@ export const statusGroup = (status: ShownStatus) => (status === "paused" ? "comi
 
 /** Shown on the card as a stamp across the artwork, in place of its badge. */
 export const isStamped = (status: ShownStatus) => status === "sold" || status === "ended";
+
+/** Said under Sold or Ended while collectors list copies of it (Hussain, NFT3h Gate 2). */
+export const SECONDARY_LABEL = "Available in secondary";
+
+/** Its own sale is over (sold out, or an open edition ended) and collectors list copies of it. */
+export const inSecondary = (status: ShownStatus, listed: boolean) => isStamped(status) && listed;
 
 export type NftAction =
   | { kind: "buy"; href: string }
@@ -99,10 +107,10 @@ export function editionLabel(item: PublicNftItem) {
   return "Open edition";
 }
 
-/** Copies minted so far of an artwork minted here, from its chain facts; null for any other NFT. */
+/** Copies collected so far of an artwork minted here (sold, from its chain facts); null for any other NFT. */
 export function collectedCount(item: PublicNftItem): number | null {
-  const minted = item.token?.facts?.edition?.minted;
-  return typeof minted === "number" ? minted : null;
+  const sold = item.token?.facts?.edition?.sold;
+  return typeof sold === "number" ? sold : null;
 }
 
 export function editionSubline(item: PublicNftItem) {

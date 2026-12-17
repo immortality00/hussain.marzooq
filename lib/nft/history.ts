@@ -5,7 +5,7 @@ import { parseMutez } from "./token-state";
 // chain: the calls to his own contracts and the token's movements (TzKT), and what happened on the marketplaces
 // (objkt's indexer). objkt's own history misses purchases made through his contracts, so this one is complete.
 
-/** A call to the sale contract or the collection, as TzKT gives it. */
+/** A call to the sale contract or the collection, as TzKT gives it. A purchase is the collection's `buy`. */
 export type ChainCall = { hash: string; timestamp: string; sender: string; amount: number; entrypoint: string; value: unknown };
 
 /** A token's move between wallets: a mint has no `from`, a burn no `to`. */
@@ -24,8 +24,11 @@ export type MarketEvent = {
   marketplace: string;
 };
 
-/** A collector's listing of copies they hold, valid now: royalty intact, the copies still in their wallet. */
-export type ResaleListing = { seller: string; priceMutez: number; editions: number; marketplace: string };
+/**
+ * A collector's listing of copies they hold, valid now: royalty intact, the copies still in their wallet. `ask`: its
+ * id on objkt's marketplace contract, when the site can buy it there (NFT3h); absent for any other listing.
+ */
+export type ResaleListing = { seller: string; priceMutez: number; editions: number; marketplace: string; ask?: number };
 
 export type HistoryEvent =
   | "created"
@@ -42,6 +45,7 @@ export type HistoryEvent =
   | "sent"
   | "burned"
   | "retired"
+  | "closed"
   | "resale-listed"
   | "resale-sold"
   | "resale-cancelled";
@@ -81,8 +85,12 @@ function row(event: HistoryEvent, call: { hash: string; timestamp: string }, fie
 
 const SALES = new Set(["list_buy", "offer_accept", "offer_floor_accept", "dutch_auction_buy", "english_auction_settle"]);
 
-/** Every row, newest first. */
+/**
+ * Every row, newest first. `collectionAddress`: the collection, whose own copies (created at registration, handed
+ * over by a purchase, destroyed by a close or a retirement) are told by those calls, never as moves of their own.
+ */
 export function buildHistory(input: {
+  collectionAddress: string;
   sale: ChainCall[];
   collection: ChainCall[];
   transfers: TransferRecord[];
@@ -91,8 +99,20 @@ export function buildHistory(input: {
   const rows: HistoryRow[] = [];
 
   for (const call of [...input.collection].sort(byTime)) {
+    const value = record(call.value);
     if (call.entrypoint === "register") rows.push(row("created", call, { who: call.sender }));
     if (call.entrypoint === "retire") rows.push(row("retired", call, { who: call.sender }));
+    if (call.entrypoint === "close") rows.push(row("closed", call, { who: call.sender }));
+    if (call.entrypoint === "buy") {
+      rows.push(
+        row("collected", call, {
+          who: text(value.recipient) ?? call.sender,
+          quantity: parseMutez(value.quantity),
+          priceMutez: call.amount,
+          commercial: value.commercial === true,
+        })
+      );
+    }
   }
 
   // Walked oldest first, so a new price reads as a change and a listing after a removal as a new listing.
@@ -120,16 +140,6 @@ export function buildHistory(input: {
       case "remove_commercial_price":
         rows.push(row("rights-withdrawn", call, by));
         break;
-      case "buy":
-        rows.push(
-          row("collected", call, {
-            who: text(value.recipient) ?? call.sender,
-            quantity: parseMutez(value.quantity),
-            priceMutez: call.amount,
-            commercial: value.commercial === true,
-          })
-        );
-        break;
       case "buy_commercial_rights":
         rows.push(row("rights-bought", call, { ...by, priceMutez: call.amount }));
         break;
@@ -137,9 +147,18 @@ export function buildHistory(input: {
   }
 
   const marketHashes = new Set(input.market.map((event) => event.hash));
+  const collectedHashes = new Set(rows.filter((entry) => entry.event === "collected").map((entry) => entry.hash));
   for (const move of input.transfers) {
-    // A mint is a purchase (above); a move that is part of a marketplace event is told by that event (below).
-    if (move.from === null || !move.hash || marketHashes.has(move.hash)) continue;
+    if (!move.hash || marketHashes.has(move.hash)) continue;
+    if (move.from === input.collectionAddress || move.to === input.collectionAddress) continue;
+    // A copy created for a buyer (an open edition's) is a purchase, told with its price above; one no purchase call
+    // explains is still a copy collected, so nothing the chain holds goes missing from the history.
+    if (move.from === null) {
+      if (move.to && !collectedHashes.has(move.hash)) {
+        rows.push(row("collected", { hash: move.hash, timestamp: move.timestamp }, { who: move.to, quantity: move.amount }));
+      }
+      continue;
+    }
     rows.push(
       move.to === null
         ? row("burned", { hash: move.hash, timestamp: move.timestamp }, { who: move.from, quantity: move.amount })
@@ -189,6 +208,7 @@ const LABELS: Record<HistoryEvent, string> = {
   sent: "Sent",
   burned: "Burned",
   retired: "Retired",
+  closed: "Edition closed",
   "resale-listed": "Listed",
   "resale-sold": "Sold",
   "resale-cancelled": "Listing cancelled",
@@ -204,14 +224,23 @@ export function historyLabel(entry: HistoryRow): string {
   return base;
 }
 
-export type ResaleSummary = { lowestMutez: number; listings: number; editions: number };
+/**
+ * Collectors' listings as the page keeps them: the cheapest price, how much is listed, and the cheapest few listings
+ * (`offers`), so the card and the window offer Buy at once instead of after the chain read (Hussain, NFT2d Gate 2:
+ * "the buy button take too long to appear"). A purchase always reads its listing again from the chain first.
+ */
+export type ResaleSummary = { lowestMutez: number; listings: number; editions: number; offers: ResaleListing[] };
 
-/** The cheapest resale price and how much is listed; null when nothing is. */
+/** How many of the cheapest listings the page keeps. */
+export const RESALE_OFFERS = 4;
+
+/** The cheapest resale price, how much is listed and the cheapest listings; null when nothing is. */
 export function resaleSummary(listings: ResaleListing[] | undefined): ResaleSummary | null {
   if (!listings?.length) return null;
   return {
     lowestMutez: Math.min(...listings.map((listing) => listing.priceMutez)),
     listings: listings.length,
     editions: listings.reduce((sum, listing) => sum + listing.editions, 0),
+    offers: [...listings].sort((a, b) => a.priceMutez - b.priceMutez).slice(0, RESALE_OFFERS),
   };
 }

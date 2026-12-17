@@ -42,7 +42,7 @@ export type NftMeta = {
   status: NftStatus;
   marketplaceUrl: string | null;
   onchain?: NftOnchain;
-  chain?: { state?: string; retired: boolean; minted: number; commercial: boolean; readAt: string };
+  chain?: { state?: string; retired: boolean; closed?: boolean; sold?: number; commercial: boolean; readAt: string };
   history?: NftHistoryRecord[];
 };
 
