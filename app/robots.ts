@@ -11,14 +11,22 @@ const FILTERED_PAGES = ["/contact?", "/services?", "/blog?"];
 // requests on 2026-12-05 (IDX1). No page needs it to render; its own data is in its HTML.
 const PREFETCH_DATA = ["/*?_rsc=", "/*&_rsc="];
 
+// Crawlers that collect pages to train AI models (Hussain, IDX1 2026-12-20 — his collector
+// licence already forbids AI training). Each vendor's search and answer crawlers are separate
+// and stay under `*`: OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot,
+// Googlebot, Bingbot, Applebot. Google-Extended stays open: it also grounds the Gemini app's answers.
+const AI_TRAINING_CRAWLERS = ["GPTBot", "ClaudeBot", "Applebot-Extended", "CCBot", "Meta-ExternalAgent"];
+
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: {
-      userAgent: "*",
-      allow: "/",
-      disallow: ["/admin/", "/g/", "/api/", ...FILTERED_PAGES, ...PREFETCH_DATA],
-    },
+    rules: [
+      {
+        userAgent: "*",
+        allow: "/",
+        disallow: ["/admin/", "/g/", "/api/", ...FILTERED_PAGES, ...PREFETCH_DATA],
+      },
+      { userAgent: AI_TRAINING_CRAWLERS, disallow: "/" },
+    ],
     sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
   };
 }

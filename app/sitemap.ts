@@ -8,6 +8,7 @@ import { getPublicServicesData } from "@/lib/server/public-services";
 import { getDisciplineTags } from "@/lib/server/public-media-tags";
 import { getSitemapSources } from "@/lib/server/sitemap-sources";
 import { getPhotographySitemapPhotos } from "@/lib/server/sitemap-photos";
+import { getSitemapWorks } from "@/lib/server/sitemap-works";
 import { sitemapImages } from "@/lib/sitemap-images";
 import {
   personPageModified,
@@ -49,7 +50,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const activeSet = new Set(pageSettings.filter((p) => p.isActive).map((p) => p.slug));
 
-  const [posts, photographyTags, videographyTags, photos] = await Promise.all([
+  const [posts, photographyTags, videographyTags, photos, works] = await Promise.all([
     activeSet.has("blog") ? getPublishedPosts() : Promise.resolve([]),
     activeSet.has("photography")
       ? getDisciplineTags({ category: "photography", mediaMode: "image" })
@@ -58,6 +59,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ? getDisciplineTags({ category: "videography", mediaMode: "video" })
       : Promise.resolve([]),
     activeSet.has("photography") ? getPhotographySitemapPhotos() : Promise.resolve([]),
+    getSitemapWorks(activeSet),
   ]);
 
   const page = (path: string, priority: number, images?: string[]) =>
@@ -87,6 +89,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...withSlug(people.filter(hasPublicWork)).map((person) =>
       entry(`/people/${person.slug}`, 0.5, personPageModified(sources, person.slug))
     ),
+    ...works.map((work) => entry(work.path, 0.5, work.lastModified)),
     ...(activeSet.has("blog") ? [page("/blog", 0.7)] : []),
     ...withSlug(posts).map((post) =>
       entry(`/blog/${post.slug}`, 0.6, postPageModified(sources, post.slug))

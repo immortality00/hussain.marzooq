@@ -3,8 +3,10 @@ import robots from "@/app/robots";
 import { SITE_URL } from "@/lib/seo/site-url";
 
 const result = robots();
-const rule = Array.isArray(result.rules) ? result.rules[0] : result.rules;
+const rules = [result.rules].flat();
+const rule = rules[0];
 const disallow = [rule.disallow ?? []].flat();
+const agentsOf = (group: (typeof rules)[number]) => [group.userAgent ?? []].flat();
 
 // Google matches a rule against the start of path + query, where `*` is any run of
 // characters and a final `$` ends the match; the longest matching rule wins over
@@ -70,6 +72,39 @@ describe("robots.txt", () => {
 
   test("points at the sitemap on the site's own origin", () => {
     expect(result.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
-    expect(result.host).toBe(SITE_URL);
+  });
+
+  // Google ignores `Host:` and flagged it in Search Console (IDX1, 2026-12-20).
+  test("writes no Host line", () => {
+    expect(result.host).toBeUndefined();
+  });
+
+  test("keeps AI training crawlers out of the whole site", () => {
+    const training = rules.filter((group) => agentsOf(group).includes("GPTBot"));
+    expect(training).toHaveLength(1);
+    expect(agentsOf(training[0])).toEqual(["GPTBot", "ClaudeBot", "Applebot-Extended", "CCBot", "Meta-ExternalAgent"]);
+    expect([training[0].disallow].flat()).toEqual(["/"]);
+    expect(training[0].allow).toBeUndefined();
+  });
+
+  // A crawler named in a group of its own ignores `*`, so search and answer crawlers must
+  // never get one — they read the site under `*`, like Google.
+  test("leaves search and answer crawlers under the general rules", () => {
+    const named = rules.flatMap(agentsOf).filter((agent) => agent !== "*");
+    for (const agent of [
+      "Googlebot",
+      "Google-Extended",
+      "Bingbot",
+      "Applebot",
+      "OAI-SearchBot",
+      "ChatGPT-User",
+      "Claude-SearchBot",
+      "Claude-User",
+      "PerplexityBot",
+      "Perplexity-User",
+    ]) {
+      expect(named, agent).not.toContain(agent);
+    }
+    expect(agentsOf(rule)).toEqual(["*"]);
   });
 });
