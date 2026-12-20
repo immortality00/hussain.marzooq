@@ -7,7 +7,13 @@ vi.mock("@/lib/server/db", async () => {
   const { memoryDb } = await import("@/test/support/memory-db");
   return { getDb: async () => memoryDb };
 });
-vi.mock("@/app/api/_lib/revalidate", () => ({ revalidatePublicTree: vi.fn(), revalidateMediaSurfaces: vi.fn() }));
+vi.mock("@/app/api/_lib/revalidate", () => ({
+  revalidatePublicTree: vi.fn(),
+  revalidatePublicPattern: vi.fn(),
+  revalidateMediaSurfaces: vi.fn(),
+  revalidateSitePages: vi.fn(),
+  revalidateHomePages: vi.fn(),
+}));
 
 import { POST } from "@/app/api/media-tags/route";
 import { PATCH } from "@/app/api/media-tags/[id]/route";

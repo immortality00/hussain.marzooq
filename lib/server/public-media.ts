@@ -53,9 +53,12 @@ async function listDisciplineWorks(discipline: "photography" | "videography") {
 
 // A single, consistent gallery pool for the page transition — a random pick of
 // all the library's public photos, sized down for the grid. One pick serves
-// every page until it is five minutes old or a media change drops it, so the
+// every visit until it is five minutes old or a media change drops it, so the
 // transition reads the same everywhere and its photos stay in the browser's
-// cache; the grid shuffles them again on every click.
+// cache; the grid shuffles them again on every click. The browser loads it from
+// /api/transition-images after the page: in the page's own layout, this cache's
+// five minutes would also set every page's (Next.js keeps a page for the
+// shortest time of the caches it reads), and pages are cached for a day.
 const getCachedTransitionImages = unstable_cache(
   async (): Promise<string[]> => {
     const db = await getDb();
@@ -76,11 +79,16 @@ const getCachedTransitionImages = unstable_cache(
   { revalidate: 300, tags: [TRANSITION_IMAGES_TAG] },
 );
 
-export async function getTransitionImages(): Promise<string[]> {
+/**
+ * The current pick, for /api/transition-images. At request time a database failure throws, so the cached list
+ * stays the last good one (a list of none would play no transition for five minutes); during the build, with no
+ * database in CI, it is empty.
+ */
+export async function readTransitionImages(): Promise<string[]> {
   try {
     return await getCachedTransitionImages();
-  } catch {
-    return [];
+  } catch (error) {
+    return buildFallback(error, []);
   }
 }
 

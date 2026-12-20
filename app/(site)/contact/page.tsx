@@ -9,7 +9,7 @@ import { shownEmails } from "@/lib/email-list";
 import { buildPublicMetadata } from "@/lib/seo/page-metadata";
 import { cn } from "@/lib/utils";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getPageSeo("contact");

@@ -6,14 +6,10 @@ import { NFT_POPUP_IMAGE_SIZES, preloadPopupImage } from "@/lib/client/preload-p
 import { getPageSeo } from "@/lib/server/page-seo";
 import { getPageSections } from "@/lib/server/page-sections";
 import { getPublicNfts, type PublicNftItem } from "@/lib/server/public-nfts";
-import { scheduleNftChainSync } from "@/lib/server/nft-sync";
 import { getTagLinks } from "@/lib/server/tag-pages";
 
 /** The NFT page, and an artwork's own page (DL1): the same page with that artwork open. */
 export async function NftListing({ openWork = null }: { openWork?: PublicNftItem | null }) {
-  // A purchase or a change made straight on the contracts reaches the page within two of its refreshes.
-  scheduleNftChainSync();
-
   const [items, seo, sections, tagLinks] = await Promise.all([
     getPublicNfts(),
     getPageSeo("nft"),

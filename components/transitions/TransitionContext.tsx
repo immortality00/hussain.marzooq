@@ -12,6 +12,7 @@ import {
   CONTACT_SHEET_REVEAL_MS,
 } from "./contactSheet";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
+import { useTransitionImages } from "./useTransitionImages";
 
 const REDUCED_MS = 300;
 
@@ -32,13 +33,13 @@ function holdPageReveals(on: boolean) {
 
 export function TransitionProvider({
   children,
-  images,
   fullPageLoads = false,
 }: {
   children: React.ReactNode;
-  images?: string[];
   fullPageLoads?: boolean;
 }) {
+  // The global 404 leaves by full page loads, with no transition: it needs no photos.
+  const images = useTransitionImages(!fullPageLoads);
   const router = useRouter();
   const pathname = usePathname();
   const [state, setState] = useState<ContactSheetState | null>(null);
@@ -85,8 +86,10 @@ export function TransitionProvider({
       if (playing.current) return;
 
       const path = hrefToPath(href);
-      const pool = Array.from(new Set((images ?? []).filter(Boolean)));
-      if (path === pathname || pool.length === 0) {
+      // Before the photos have arrived (a click in the first moment after the page
+      // opened) the quick fade plays; a library with none navigates plainly.
+      const pool = images ?? [];
+      if (path === pathname || (images !== null && pool.length === 0)) {
         router.push(href);
         return;
       }

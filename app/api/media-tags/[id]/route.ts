@@ -1,4 +1,4 @@
-import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { revalidateSitePages } from "@/app/api/_lib/revalidate";
 import { getDb } from "@/lib/server/db";
 import { findByIdOr404, requireAdminObjectId } from "@/app/api/_lib/admin-route";
 import { readJsonObject } from "@/app/api/_lib/json-body";
@@ -14,10 +14,11 @@ import { WORK_PAGE_DISCIPLINES, workPageOf, workPagesOfTag } from "@/lib/service
 export const dynamic = "force-dynamic";
 
 // A service's gallery button can point at a tag page, so the service pages follow tag changes too.
+// A tag's label and link show in the media popups of every page that has them (the
+// homepage globe, people, NFT, the discipline and work pages), and on the service
+// pages that send their gallery button to its page (GBP1).
 function revalidateTagSurfaces() {
-  revalidatePublicTree("/photography");
-  revalidatePublicTree("/videography");
-  revalidatePublicTree("/services");
+  revalidateSitePages();
 }
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {

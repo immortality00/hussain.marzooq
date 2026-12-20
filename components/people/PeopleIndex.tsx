@@ -82,9 +82,12 @@ export default function PeopleIndex({ items }: { items: PublicPersonIndexItem[] 
                 </div>
 
                 <div className="mt-4 w-full">
+                  {/* No background loading: the tap fetches the profile either way, and
+                      a page of cards sent ~40 requests to the server per visit. */}
                   <Button
                     variant="solid"
                     href={`/people/${item.slug}`}
+                    prefetch={false}
                     className="w-full justify-center"
                   >
                     Open profile

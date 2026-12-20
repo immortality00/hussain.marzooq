@@ -11,6 +11,7 @@ vi.mock("@/app/api/_lib/revalidate", () => ({
   revalidatePublicTree: vi.fn(),
   revalidateMediaSurfaces: vi.fn(),
   revalidateHomePages: vi.fn(),
+  revalidateSitePages: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/server/cloudinary-assets", () => ({
@@ -21,7 +22,7 @@ vi.mock("@/lib/server/cloudinary-assets", () => ({
 import { POST } from "@/app/api/services/route";
 import { PATCH } from "@/app/api/services/[id]/route";
 import { DELETE as DELETE_TAG, PATCH as PATCH_TAG } from "@/app/api/media-tags/[id]/route";
-import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { revalidatePublicTree, revalidateSitePages } from "@/app/api/_lib/revalidate";
 
 const CATEGORY = new ObjectId();
 const FASHION = new ObjectId();
@@ -58,6 +59,7 @@ function service(name: string, workPage: string) {
 
 beforeEach(() => {
   vi.mocked(revalidatePublicTree).mockClear();
+  vi.mocked(revalidateSitePages).mockClear();
   resetMemoryDb({
     service_categories: [{ _id: CATEGORY, name: "Photography", slug: "photography", isActive: true, order: 0 }],
     media_tags: [
@@ -147,7 +149,8 @@ describe("services follow their tag", () => {
     expect(serviceNamed("Fashion Videography").workPage).toBe("videography/fashion-week");
     expect(serviceNamed("Portrait photography")).toMatchObject({ workPage: "photography/portraits", updatedAt: LONG_AGO });
     expect(serviceNamed("Fashion Photography").updatedAt).not.toEqual(LONG_AGO);
-    expect(revalidatePublicTree).toHaveBeenCalledWith("/services");
+    // Every page, the service pages included (tags show in every page's media popups).
+    expect(revalidateSitePages).toHaveBeenCalled();
   });
 
   test("deleting a tag sends those services back to their category's main page", async () => {
@@ -157,7 +160,7 @@ describe("services follow their tag", () => {
     expect(serviceNamed("Fashion Photography").workPage).toBe("");
     expect(serviceNamed("Fashion Videography").workPage).toBe("");
     expect(serviceNamed("Portrait photography").workPage).toBe("photography/portraits");
-    expect(revalidatePublicTree).toHaveBeenCalledWith("/services");
+    expect(revalidateSitePages).toHaveBeenCalled();
   });
 
   test("a tag still used by media isn't deleted, and the services keep it", async () => {

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { revalidatePublicPattern, revalidatePublicTree, revalidateSitePages } from "@/app/api/_lib/revalidate";
+import {
+  revalidateHomePages,
+  revalidatePublicPattern,
+  revalidatePublicTree,
+  revalidateSitePages,
+} from "@/app/api/_lib/revalidate";
 import { isAdminAuthedServer } from "@/lib/auth/admin";
 import { getDb } from "@/lib/server/db";
 import { ALL_PAGE_SECTIONS_SLUGS, type PageSectionsSlug } from "@/lib/server/page-sections";
@@ -87,7 +92,9 @@ export async function PATCH(
   } else if (path === "/people/[slug]") {
     revalidatePublicPattern(path);
   } else if (path === "/") {
-    revalidatePath(path);
+    // Every exhibition city's page is the homepage too, and /subscribe shows its first hero photo.
+    revalidateHomePages();
+    revalidatePath("/subscribe");
   } else if (path) {
     revalidatePublicTree(path);
   }

@@ -5,7 +5,7 @@ import { buildPublicMetadata } from "@/lib/seo/page-metadata";
 import { PrivacySection } from "@/components/privacy/PrivacySection";
 import { PROCESSORS, PRIVACY_SECTIONS } from "@/components/privacy/content";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getPageSeo("privacy");

@@ -8,7 +8,13 @@ const { moveStoredMediaAssetToFolder } = vi.hoisted(() => ({ moveStoredMediaAsse
 vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
 vi.mock("@/lib/auth/admin", () => ({ requireAdminOr401: async () => null, isAdminAuthedServer: async () => true }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }));
-vi.mock("@/app/api/_lib/revalidate", () => ({ revalidateMediaSurfaces: vi.fn(), revalidateSitePages: vi.fn() }));
+vi.mock("@/app/api/_lib/revalidate", () => ({
+  revalidatePublicTree: vi.fn(),
+  revalidatePublicPattern: vi.fn(),
+  revalidateMediaSurfaces: vi.fn(),
+  revalidateSitePages: vi.fn(),
+  revalidateHomePages: vi.fn(),
+}));
 vi.mock("@/lib/server/video-posters", () => ({
   storeVideoPoster: async () => null,
   deleteVideoPoster: vi.fn(),

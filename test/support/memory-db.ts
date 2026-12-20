@@ -69,18 +69,38 @@ function satisfies(value: unknown, cond: unknown): boolean {
   if (cond instanceof RegExp) return typeof value === "string" && cond.test(value);
   if (cond instanceof ObjectId) return value instanceof ObjectId && value.equals(cond);
   if (cond && typeof cond === "object") {
-    const ops = cond as Record<string, unknown>;
-    if ("$in" in ops) return (ops.$in as unknown[]).some((option) => satisfies(value, option));
-    if ("$nin" in ops) return !(ops.$nin as unknown[]).some((option) => satisfies(value, option));
-    if ("$ne" in ops) return !satisfies(value, ops.$ne);
-    if ("$gt" in ops) return (compare(value, ops.$gt) ?? -1) > 0;
-    if ("$gte" in ops) return (compare(value, ops.$gte) ?? -1) >= 0;
-    if ("$lt" in ops) return (compare(value, ops.$lt) ?? 1) < 0;
-    if ("$type" in ops) return matchesType(value, ops.$type);
-    if ("$lte" in ops) return (compare(value, ops.$lte) ?? 1) <= 0;
-    if ("$exists" in ops) return (value !== undefined) === Boolean(ops.$exists);
+    // Every operator in the condition must hold, as in MongoDB: { $gt: a, $lte: b } is a range.
+    const results = Object.entries(cond as Record<string, unknown>)
+      .map(([op, arg]) => satisfiesOperator(value, op, arg))
+      .filter((result): result is boolean => result !== undefined);
+    if (results.length > 0) return results.every(Boolean);
   }
   return value === cond;
+}
+
+function satisfiesOperator(value: unknown, op: string, arg: unknown): boolean | undefined {
+  switch (op) {
+    case "$in":
+      return (arg as unknown[]).some((option) => satisfies(value, option));
+    case "$nin":
+      return !(arg as unknown[]).some((option) => satisfies(value, option));
+    case "$ne":
+      return !satisfies(value, arg);
+    case "$gt":
+      return (compare(value, arg) ?? -1) > 0;
+    case "$gte":
+      return (compare(value, arg) ?? -1) >= 0;
+    case "$lt":
+      return (compare(value, arg) ?? 1) < 0;
+    case "$lte":
+      return (compare(value, arg) ?? 1) <= 0;
+    case "$type":
+      return matchesType(value, arg);
+    case "$exists":
+      return (value !== undefined) === Boolean(arg);
+    default:
+      return undefined;
+  }
 }
 
 function matches(doc: Doc, filter: Filter): boolean {

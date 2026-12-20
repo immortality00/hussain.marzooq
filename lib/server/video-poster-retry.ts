@@ -5,13 +5,16 @@ import { isBuildPhase } from "@/lib/server/public-read";
 import { discardUnsavedPoster, storeVideoPoster } from "@/lib/server/video-posters";
 import { warmImageSizes } from "@/lib/server/cloudinary-warm";
 import { parseVideoLink } from "@/lib/video-embed";
+import { revalidateSitePages } from "@/app/api/_lib/revalidate";
 
 /**
  * A video link saved before YouTube has a thumbnail — a video scheduled to go
  * public later — gets no poster (MO3, 2026-11-10: 12 scheduled SalsaNama videos
  * saved 27 Oct had none, three already live). It used to be retried only when the
- * item was saved again. Now any public page render or admin data check retries a
- * few, in the background, until YouTube has one.
+ * item was saved again. Now the watch (every 2 minutes) and every admin data check
+ * retry a few, in the background, until YouTube has one. Never from a page build:
+ * its fetch of YouTube is not cacheable, which made the cached page's rebuild fail,
+ * and only a route handler may refresh the pages that show the new thumbnail.
  */
 const RUN_EVERY_MS = 10 * 60_000;
 const ITEM_EVERY_MS = 30 * 60_000;
@@ -72,13 +75,21 @@ export async function retryMissingPosters(db: Db, now = new Date()): Promise<num
   return stored;
 }
 
-async function runIfDue() {
+/**
+ * Retries now when 10 minutes have passed on this server instance, and refreshes the
+ * pages once a thumbnail was stored (they are cached for a day). Only from a route
+ * handler or its after(): the watch, the admin data check.
+ */
+export async function retryMissingPostersIfDue() {
   const now = Date.now();
   if (now - lastRun < RUN_EVERY_MS) return;
   lastRun = now;
   try {
     const stored = await retryMissingPosters(await getDb(), new Date(now));
-    if (stored) console.info(`[video-posters] ${stored} missing poster(s) stored`);
+    if (stored) {
+      console.info(`[video-posters] ${stored} missing poster(s) stored`);
+      refreshPages();
+    }
     reportedFailure = false;
   } catch (error) {
     if (!reportedFailure) console.error("[video-posters] retry failed", error);
@@ -86,12 +97,20 @@ async function runIfDue() {
   }
 }
 
-/** Schedules a retry after the response, at most every 10 minutes per server instance. */
+function refreshPages() {
+  try {
+    revalidateSitePages();
+  } catch (error) {
+    console.error("[video-posters] pages not refreshed", error);
+  }
+}
+
+/** Schedules a retry after the response of an admin request, at most every 10 minutes per server instance. */
 export function scheduleMissingPosterRetry() {
   if (isBuildPhase() || process.env.NODE_ENV === "test" || Date.now() - lastRun < RUN_EVERY_MS) return;
   try {
-    after(() => runIfDue());
+    after(() => retryMissingPostersIfDue());
   } catch {
-    void runIfDue();
+    void retryMissingPostersIfDue();
   }
 }

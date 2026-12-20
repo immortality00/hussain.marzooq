@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/shared/Button";
 import { FormStatus, type FormStatusState } from "@/components/shared/FormStatus";
 import { PersonStateCard } from "@/components/people/PersonStateCard";
+import { unlockedPersonPath } from "@/lib/person-paths";
 
 export default function PersonPasswordForm({
   slug,
@@ -44,7 +45,8 @@ export default function PersonPasswordForm({
         return;
       }
 
-      router.refresh();
+      // The public page is cached for everyone; the work opens on its own page.
+      router.replace(unlockedPersonPath(slug));
     } catch {
       setStatus({ type: "err", text: "Access failed." });
     } finally {

@@ -19,7 +19,11 @@ type Cursor = {
   id: string;
 };
 
-const MAX_LIMIT = 60;
+// A search's results come 60 at a time; browsing (no search words) up to 300, so the
+// Cylinder and Scroll views, which show the whole list, load it in one request instead of
+// one per 60 (each request is a server call; the library held 252 photos in December 2026).
+const MAX_SEARCH_LIMIT = 60;
+const MAX_BROWSE_LIMIT = 300;
 const SEARCH_RATE_LIMIT_MAX = 120;
 const SEARCH_RATE_LIMIT_WINDOW_MS = 60_000;
 
@@ -27,10 +31,10 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function parseLimit(value: string | null) {
+function parseLimit(value: string | null, max: number) {
   const parsed = Number(value ?? 24);
   if (!Number.isFinite(parsed)) return 24;
-  return Math.min(Math.max(Math.floor(parsed), 1), MAX_LIMIT);
+  return Math.min(Math.max(Math.floor(parsed), 1), max);
 }
 
 function parseMode(value: string | null): PublicMediaMode {
@@ -123,7 +127,7 @@ async function handleGet(req: Request) {
   const category = url.searchParams.get("category")?.trim() ?? null;
   const query = (url.searchParams.get("q") ?? "").trim().slice(0, 120);
   const tag = (url.searchParams.get("tag") ?? "").trim().slice(0, 80);
-  const limit = parseLimit(url.searchParams.get("limit"));
+  const limit = parseLimit(url.searchParams.get("limit"), query ? MAX_SEARCH_LIMIT : MAX_BROWSE_LIMIT);
   const cursor = parseCursor(url.searchParams.get("cursor"));
 
   const baseQuery = buildPublicMediaQuery({

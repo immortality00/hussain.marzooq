@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, type ComponentType, type ReactNode } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -16,11 +16,20 @@ const PHOTOS = [
   "https://res.cloudinary.com/demo/image/upload/w_400/hm_visuals/media/photography/b.jpg",
 ];
 
-function renderPage(images: string[]) {
+// The photos come from /api/transition-images after the page; `null` leaves that
+// request unanswered, as in the first moment after a page opens.
+async function renderPage(images: string[] | null) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      expect(url).toBe("/api/transition-images");
+      return images === null ? new Promise(() => {}) : Promise.resolve(Response.json({ images }));
+    })
+  );
   const view = render(
     createElement(
-      TransitionProvider as ComponentType<{ images: string[]; children?: ReactNode }>,
-      { images },
+      TransitionProvider as ComponentType<{ children?: ReactNode }>,
+      null,
       createElement(
         "main",
         null,
@@ -29,6 +38,7 @@ function renderPage(images: string[]) {
       )
     )
   );
+  await act(async () => {});
   fireEvent.click(screen.getByText("People"));
   return view.container;
 }
@@ -46,19 +56,20 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe("the page transition only ever shows media-library photos", () => {
-  test("with no library photos it navigates plainly instead of borrowing the page's images", () => {
-    const container = renderPage([]);
+  test("with no library photos it navigates plainly instead of borrowing the page's images", async () => {
+    const container = await renderPage([]);
 
     expect(push).toHaveBeenCalledWith("/people");
     expect(container.querySelector(".hm-transition-overlay")).toBeNull();
   });
 
-  test("with library photos every cell comes from the library, never from the page", () => {
-    const container = renderPage(PHOTOS);
+  test("with library photos every cell comes from the library, never from the page", async () => {
+    const container = await renderPage(PHOTOS);
     const images = cellImages(container);
 
     expect(images.length).toBeGreaterThan(0);
@@ -68,8 +79,15 @@ describe("the page transition only ever shows media-library photos", () => {
     }
   });
 
-  test("a single library photo plays the quick fade, not a grid of one image", () => {
-    const container = renderPage(PHOTOS.slice(0, 1));
+  test("a single library photo plays the quick fade, not a grid of one image", async () => {
+    const container = await renderPage(PHOTOS.slice(0, 1));
+
+    expect(container.querySelector(".hm-transition-reduced")).not.toBeNull();
+    expect(cellImages(container)).toEqual([]);
+  });
+
+  test("a click before the photos have arrived plays the quick fade", async () => {
+    const container = await renderPage(null);
 
     expect(container.querySelector(".hm-transition-reduced")).not.toBeNull();
     expect(cellImages(container)).toEqual([]);

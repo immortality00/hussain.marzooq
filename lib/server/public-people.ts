@@ -269,10 +269,6 @@ async function getPersonPageBySlugImpl(slug: string): Promise<PersonPageState> {
 
   const passwordHash = typeof doc.passwordHash === "string" ? doc.passwordHash : "";
 
-  if (await hasPersonGateAccess(doc)) {
-    return { state: "open", person: await buildPersonDetail(db, doc, true) };
-  }
-
   if (!passwordHash) {
     return { state: "unavailable", slug, name, avatarUrl };
   }
@@ -280,10 +276,44 @@ async function getPersonPageBySlugImpl(slug: string): Promise<PersonPageState> {
   return { state: "locked", slug, name, bio, avatarUrl };
 }
 
+// What anyone sees at /people/<slug>. It never reads the unlock cookie, so the page is
+// cached: a password-protected profile shows its lock here, and its work only at
+// /people/<slug>/unlocked (getUnlockedPersonPage).
 export async function getPersonPageBySlug(slug: string): Promise<PersonPageState> {
   try {
     return await getPersonPageBySlugImpl(slug);
   } catch (error) {
     return buildFallback(error, { state: "missing" });
   }
+}
+
+export type UnlockedPersonPage = Extract<PersonPageState, { state: "open" | "missing" }>;
+
+async function getUnlockedPersonPageImpl(slug: string): Promise<UnlockedPersonPage> {
+  const db = await getDb();
+  const doc = (await db.collection("people_profiles").findOne({ slug })) as Record<string, unknown> | null;
+
+  if (!doc || doc.isPublic === false || !isPersonGated(doc)) return { state: "missing" };
+  if (!(await hasPersonGateAccess(doc))) return { state: "missing" };
+
+  return { state: "open", person: await buildPersonDetail(db, doc, true) };
+}
+
+/** A password-protected profile with its hidden work, for a browser holding its unlock cookie. */
+export async function getUnlockedPersonPage(slug: string): Promise<UnlockedPersonPage> {
+  try {
+    return await getUnlockedPersonPageImpl(slug);
+  } catch (error) {
+    return buildFallback(error, { state: "missing" });
+  }
+}
+
+/** Whether this browser's unlock cookie opens the profile at `slug` (the lock page asks once). */
+export async function personUnlockedHere(slug: string): Promise<boolean> {
+  const db = await getDb();
+  const doc = await db
+    .collection("people_profiles")
+    .findOne({ slug }, { projection: { _id: 1, isPublic: 1, isPrivate: 1, accessToken: 1 } });
+  if (!doc || doc.isPublic === false || !isPersonGated(doc)) return false;
+  return hasPersonGateAccess(doc);
 }

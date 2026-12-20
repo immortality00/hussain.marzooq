@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
-import { revalidateHomePages, revalidatePublicPattern } from "@/app/api/_lib/revalidate";
+import { revalidateHomePages, revalidatePublicPattern, revalidatePublicTree } from "@/app/api/_lib/revalidate";
 import { isAdminAuthedServer } from "@/lib/auth/admin";
 import { getDb } from "@/lib/server/db";
 import { ALL_SEO_SLUGS } from "@/lib/server/page-seo";
@@ -66,7 +65,9 @@ export async function PATCH(
   } else if (path === "/") {
     revalidateHomePages();
   } else if (path) {
-    revalidatePath(path);
+    // The page and everything under it: a work's own page shows its listing's header, and
+    // takes the listing's description when it has none of its own (DL1).
+    revalidatePublicTree(path);
   }
 
   return NextResponse.json({ ok: true, item: await storedPageSeo(db, slug) });

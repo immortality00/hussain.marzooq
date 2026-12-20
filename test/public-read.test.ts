@@ -13,11 +13,11 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn, revalidateTa
 
 import { resetMemoryDb } from "@/test/support/memory-db";
 import { getPostBySlug } from "@/lib/server/public-blog";
-import { getPersonPageBySlug, getPublicPersonBySlug } from "@/lib/server/public-people";
+import { getPersonPageBySlug, getPublicPersonBySlug, getUnlockedPersonPage } from "@/lib/server/public-people";
 import { getPageSettings, getBlogActive, getFooterPageSettings } from "@/lib/server/page-settings";
 import { getTagPage } from "@/lib/server/tag-pages";
 import { getPageSeo } from "@/lib/server/page-seo";
-import { getTransitionImages } from "@/lib/server/public-media";
+import { readTransitionImages } from "@/lib/server/public-media";
 import { getSitemapSources } from "@/lib/server/sitemap-sources";
 
 beforeEach(() => {
@@ -32,12 +32,15 @@ afterEach(() => {
 const pageReads: [string, () => Promise<unknown>][] = [
   ["blog post", () => getPostBySlug("a-post")],
   ["person page", () => getPersonPageBySlug("someone")],
+  ["unlocked person page", () => getUnlockedPersonPage("someone")],
   ["person metadata", () => getPublicPersonBySlug("someone")],
   ["page settings", () => getPageSettings("dancing")],
   ["blog switch", () => getBlogActive()],
   ["tag page", () => getTagPage({ category: "photography", mediaMode: "image", tagSlug: "portraits" })],
   ["page SEO", () => getPageSeo("about")],
   ["sitemap dates", () => getSitemapSources()],
+  // Its cached list stays the last good one; it is no longer read inside the layout.
+  ["transition photos", () => readTransitionImages()],
 ];
 
 describe("public reads when the database is down", () => {
@@ -54,7 +57,6 @@ describe("public reads when the database is down", () => {
 
   test("the layout reads never throw", async () => {
     state.down = true;
-    await expect(getTransitionImages()).resolves.toEqual([]);
     const footer = await getFooterPageSettings();
     expect(footer.every((page) => page.isActive)).toBe(true);
   });

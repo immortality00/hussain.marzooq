@@ -91,9 +91,12 @@ describe("GET /api/media/list-public — page size", () => {
     expect(limit).toHaveBeenCalledWith(31);
   });
 
-  test("clamps the limit to 60 so a client cannot ask for the whole library", async () => {
-    await call("?category=photography&mode=image&limit=5000");
+  test("clamps a search to 60, and browsing to 300 (the Cylinder loads the rest in one request)", async () => {
+    await call("?category=photography&mode=image&q=portrait&limit=5000");
     expect(limit).toHaveBeenCalledWith(61);
+
+    await call("?category=photography&mode=image&limit=5000");
+    expect(limit).toHaveBeenCalledWith(301);
   });
 
   test("clamps a non-positive or unparseable limit", async () => {

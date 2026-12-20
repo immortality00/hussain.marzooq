@@ -20,7 +20,7 @@ export function PeopleChips({ people }: { people: MediaPerson[] }) {
         const href = person.slug ? `/people/${person.slug}` : null;
         const key = `${index}:${person.name}`;
         return href && href !== pathname ? (
-          <Link key={key} href={href} className={LINK_CHIP}>
+          <Link key={key} href={href} prefetch={false} className={LINK_CHIP}>
             {person.name}
           </Link>
         ) : (

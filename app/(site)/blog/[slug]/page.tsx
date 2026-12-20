@@ -20,11 +20,11 @@ import { breadcrumbNode } from "@/lib/seo/structured-data";
 import { blogPostingNode } from "@/lib/seo/structured-data-content";
 import { JsonLd } from "@/components/seo/JsonLd";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 // No page is built ahead of time: each is made on its first visit and cached for
-// 5 minutes. Without this export Next renders the route on every request and
-// ignores `revalidate` (ISR1).
+// a day; a save refreshes it at once. Without this export Next renders the route on
+// every request and ignores `revalidate` (ISR1).
 export async function generateStaticParams() {
   return [];
 }

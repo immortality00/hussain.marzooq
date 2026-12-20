@@ -5,7 +5,7 @@ import { getPageSeo } from "@/lib/server/page-seo";
 import { getPageSettings } from "@/lib/server/page-settings";
 import { buildPublicMetadata } from "@/lib/seo/page-metadata";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getPageSeo("videography");

@@ -46,6 +46,7 @@ const routes: [string, () => Promise<Response>][] = [
   ["review upload cleanup", async () => (await import("@/app/api/testimonials/upload-session/cleanup/route")).POST(new Request("http://l/x", { method: "POST" }))],
   ["web project preview", async () => (await import("@/app/api/web-projects/preview/route")).GET(new Request("http://l/x?url=example.com"))],
   ["person access", async () => (await import("@/app/api/people/access/route")).POST(new Request("http://l/x", json({ slug: "p", password: "p" })))],
+  ["person access status", async () => (await import("@/app/api/people/access/status/route")).POST(new Request("http://l/x", json({ slug: "p" })))],
   ["removal request", async () => (await import("@/app/api/people/removal-request/route")).POST(new Request("http://l/x", json({ slug: "p", email: "a@b.co", reason: "please remove", formToken: oldToken("removal") })))],
   ["media search", async () => (await import("@/app/api/media/list-public/route")).GET(new Request("http://l/x?q=a"))],
   ["gallery asset", async () => (await import("@/app/api/media/asset/[mediaId]/route")).GET(new Request("http://l/x?g=a"), mediaCtx)],

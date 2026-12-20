@@ -5,8 +5,14 @@ import { fromRoot, readSource, sourceFiles } from "@/test/support/source-files";
 // ISR1: a dynamic public route caches for its `revalidate` time only when it also exports
 // `generateStaticParams` (Next 16, "All paths at runtime"); without it every visit is a server
 // render. The routes below are rendered on every visit on purpose, because they read a visitor's
-// cookie: a password-protected profile, and the galleries.
-const RENDERED_EVERY_VISIT = ["g/[slug]", "g/[slug]/[key]", "people/[slug]"];
+// cookie: a password-protected profile once unlocked, and the galleries. A person's public page
+// is cached: it shows a password-protected profile's lock and never reads the cookie.
+const RENDERED_EVERY_VISIT = ["g/[slug]", "g/[slug]/[key]", "people/[slug]/unlocked"];
+
+// Every public page is cached for a day and refreshed by the saves that change it, and by the
+// watch when something scheduled goes live; a 5-minute timer sent a rebuild to the database on
+// the first visit after every 5 minutes, page by page.
+const ONE_DAY = /export const revalidate = 86400;/;
 
 const site = fromRoot("app", "(site)");
 const dynamicPages = sourceFiles(site, /^page\.tsx$/)
@@ -23,11 +29,11 @@ describe("public dynamic routes", () => {
   });
 
   it.each(dynamicPages.filter((page) => !RENDERED_EVERY_VISIT.includes(page.route)))(
-    "$route is cached: generateStaticParams, a 5-minute revalidate, no request data",
+    "$route is cached: generateStaticParams, a one-day revalidate, no request data",
     ({ file }) => {
       const source = readSource(file);
       expect(source).toMatch(generatesParams);
-      expect(source).toMatch(/export const revalidate = 300;/);
+      expect(source).toMatch(ONE_DAY);
       expect(source).not.toMatch(forceDynamic);
       expect(source).not.toMatch(/from "next\/headers"/);
     }
@@ -41,4 +47,35 @@ describe("public dynamic routes", () => {
       expect(source).not.toMatch(generatesParams);
     }
   );
+});
+
+describe("public pages", () => {
+  // Every page but those rendered per visit and the two that only redirect (no data to cache).
+  const redirectOnly = (source: string) => /^\s*redirect\(/m.test(source) && !source.includes("@/lib/server/");
+  const pages = sourceFiles(site, /^page\.tsx$/).filter((file) => {
+    const source = readSource(file);
+    return !/export const dynamic = "force-dynamic";/.test(source) && !redirectOnly(source);
+  });
+
+  it.each(pages.map((file) => ({ file, route: path.relative(site, path.dirname(file)) || "/" })))(
+    "$route is cached for a day",
+    ({ file }) => {
+      expect(readSource(file)).toMatch(ONE_DAY);
+    }
+  );
+
+  // Next.js keeps a page for the shortest time of the caches it reads: a 5-minute cache in the
+  // layout held every page to 5 minutes. The two background jobs belong to route handlers only.
+  it("no page or layout reads a timed cache or starts a background job", () => {
+    const rendered = [
+      ...sourceFiles(site, /\.tsx?$/),
+      ...sourceFiles(fromRoot("components"), /\.tsx?$/),
+      fromRoot("app", "layout.tsx"),
+      fromRoot("app", "global-not-found.tsx"),
+    ];
+    const offenders = rendered.filter((file) =>
+      /unstable_cache|getCachedTransitionImages|readTransitionImages|scheduleNftChainSync|scheduleMissingPosterRetry|next: \{ revalidate/.test(readSource(file))
+    );
+    expect(offenders.map((file) => path.relative(fromRoot(), file))).toEqual([]);
+  });
 });

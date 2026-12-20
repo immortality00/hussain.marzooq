@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 import { getAllPageSettings } from "@/lib/server/page-settings";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export default async function PeoplePage() {
   const [items, pageSettings, seo, sections] = await Promise.all([

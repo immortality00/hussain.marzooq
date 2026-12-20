@@ -12,9 +12,8 @@ const PERSON_ID = new ObjectId().toString();
 const OTHER_GATED_ID = new ObjectId().toString();
 const OTHER_PUBLIC_ID = new ObjectId().toString();
 
-vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => ({ value: "cookie" }) }),
-}));
+const cookies = vi.hoisted(() => vi.fn(async () => ({ get: () => ({ value: "cookie" }) })));
+vi.mock("next/headers", () => ({ cookies }));
 
 vi.mock("@/lib/password-gate", () => ({
   getPersonGateSecret: () => "secret",
@@ -108,8 +107,8 @@ describe("an unlocked private person page", () => {
   test("shows the person's own hidden media", async () => {
     mediaDocs = [{ _id: new ObjectId(), peopleIds: [PERSON_ID], isPublic: false }];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") expect(result.person.mediaItems).toHaveLength(1);
@@ -121,8 +120,8 @@ describe("an unlocked private person page", () => {
       { _id: new ObjectId(), peopleIds: [PERSON_ID], isPublic: true, publishAt: new Date(Date.now() + 86_400_000) },
     ];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") expect(result.person.mediaItems).toHaveLength(1);
@@ -133,8 +132,8 @@ describe("an unlocked private person page", () => {
     mediaDocs = [{ _id: inGallery, peopleIds: [PERSON_ID], isPublic: false, deliveryType: "authenticated" }];
     galleries = [{ _id: new ObjectId(), mediaIds: [String(inGallery)] }];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") expect(result.person.mediaItems).toHaveLength(0);
@@ -152,8 +151,8 @@ describe("an unlocked private person page", () => {
       },
     ];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") {
@@ -168,8 +167,8 @@ describe("an unlocked private person page", () => {
     ];
     otherPeople = [{ _id: new ObjectId(OTHER_GATED_ID), isPrivate: true }];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") expect(result.person.mediaItems).toHaveLength(0);
@@ -184,8 +183,8 @@ describe("an unlocked private person page", () => {
       { _id: new ObjectId(OTHER_PUBLIC_ID), slug: "pat", isPrivate: false, isPublic: true },
     ];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") {
@@ -202,10 +201,61 @@ describe("an unlocked private person page", () => {
     ];
     otherPeople = [{ _id: new ObjectId(OTHER_PUBLIC_ID), isPrivate: false, isPublic: true }];
 
-    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
-    const result = await getPersonPageBySlug("subject");
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    const result = await getUnlockedPersonPage("subject");
 
     expect(result.state).toBe("open");
     if (result.state === "open") expect(result.person.mediaItems).toHaveLength(1);
+  });
+});
+
+describe("the cached public page of a password-protected profile", () => {
+  test("is its lock, even for a browser holding a valid unlock cookie, and never reads cookies", async () => {
+    mediaDocs = [{ _id: new ObjectId(), peopleIds: [PERSON_ID], isPublic: false }];
+    cookies.mockClear();
+
+    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
+    const result = await getPersonPageBySlug("subject");
+
+    expect(result).toEqual({ state: "locked", slug: "subject", name: "Subject", bio: null, avatarUrl: null });
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  test("with no password says content is not available", async () => {
+    personDoc.passwordHash = "";
+
+    const { getPersonPageBySlug } = await import("@/lib/server/public-people");
+    expect((await getPersonPageBySlug("subject")).state).toBe("unavailable");
+  });
+});
+
+describe("the unlocked page", () => {
+  test("never opens a profile that isn't password-protected", async () => {
+    personDoc.isPrivate = false;
+    mediaDocs = [{ _id: new ObjectId(), peopleIds: [PERSON_ID], isPublic: false }];
+
+    const { getUnlockedPersonPage, personUnlockedHere } = await import("@/lib/server/public-people");
+    expect(await getUnlockedPersonPage("subject")).toEqual({ state: "missing" });
+    expect(await personUnlockedHere("subject")).toBe(false);
+  });
+
+  test("never opens without the profile's current access token (a changed password)", async () => {
+    personDoc.accessToken = "";
+
+    const { getUnlockedPersonPage, personUnlockedHere } = await import("@/lib/server/public-people");
+    expect(await getUnlockedPersonPage("subject")).toEqual({ state: "missing" });
+    expect(await personUnlockedHere("subject")).toBe(false);
+  });
+
+  test("a hidden profile is missing", async () => {
+    personDoc.isPublic = false;
+
+    const { getUnlockedPersonPage } = await import("@/lib/server/public-people");
+    expect(await getUnlockedPersonPage("subject")).toEqual({ state: "missing" });
+  });
+
+  test("the lock page's question says yes for an unlocked browser", async () => {
+    const { personUnlockedHere } = await import("@/lib/server/public-people");
+    expect(await personUnlockedHere("subject")).toBe(true);
   });
 });

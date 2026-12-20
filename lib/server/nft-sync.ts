@@ -9,6 +9,7 @@ import { correctListings } from "./nft-resale";
 import { isBuildPhase } from "./public-read";
 import { readTokenStates } from "./nft-chain";
 import { tzktOperationIndexed, tzktStorage } from "./tzkt";
+import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
 // and that listing's pause, all sales paused, copies sold, closed, retired, collectors and their burns) and pages work out what to show
@@ -120,13 +121,21 @@ const RUN_EVERY_MS = 5 * 60_000;
 let lastRun = 0;
 let reportedFailure = false;
 
-async function runIfDue() {
+/**
+ * Re-reads the chain when 5 minutes have passed on this server instance, and refreshes the NFT pages when anything
+ * changed (they are cached for a day): a purchase made straight on the contracts shows within minutes. Only from a
+ * route handler or its after() — the watch, every 2 minutes, and the admin data check; never a page build.
+ */
+export async function syncNftChainIfDue() {
   const now = Date.now();
   if (now - lastRun < RUN_EVERY_MS) return;
   lastRun = now;
   try {
     const { changed } = await syncMintedTokens(await getDb());
-    if (changed) console.info(`[nft-sync] ${changed} minted artwork(s) updated from the chain`);
+    if (changed) {
+      console.info(`[nft-sync] ${changed} minted artwork(s) updated from the chain`);
+      refreshNftPages();
+    }
     reportedFailure = false;
   } catch (error) {
     if (!reportedFailure) console.error("[nft-sync] failed", error);
@@ -134,16 +143,20 @@ async function runIfDue() {
   }
 }
 
-/**
- * Re-reads the chain after the response, at most every 5 minutes per server instance (an admin data check, an
- * NFT page render). It refreshes no page itself (only route handlers may): pages read the facts when they
- * next render, within their own 5 minutes.
- */
+function refreshNftPages() {
+  try {
+    revalidatePublicTree("/nft");
+  } catch (error) {
+    console.error("[nft-sync] pages not refreshed", error);
+  }
+}
+
+/** Re-reads the chain after the response of an admin request, at most every 5 minutes per server instance. */
 export function scheduleNftChainSync() {
   if (isBuildPhase() || process.env.NODE_ENV === "test" || Date.now() - lastRun < RUN_EVERY_MS) return;
   try {
-    after(() => runIfDue());
+    after(() => syncNftChainIfDue());
   } catch {
-    void runIfDue();
+    void syncNftChainIfDue();
   }
 }

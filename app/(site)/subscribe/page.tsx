@@ -6,7 +6,7 @@ import { getPageSections } from "@/lib/server/page-sections";
 import { getBlogActive } from "@/lib/server/page-settings";
 import { cn } from "@/lib/utils";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: "Confirm your subscription — Hussain.Art",

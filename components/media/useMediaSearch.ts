@@ -26,6 +26,9 @@ type MediaSearchMemory = {
 };
 
 const SEARCH_LIMIT = 60;
+// The Cylinder and Scroll views load the rest of the list in the background: one request
+// for up to 300 when browsing (the route keeps a search at 60 and the cursor goes on).
+const LOAD_ALL_LIMIT = 300;
 // The results on screen are the page's own list (browsing), not a search's.
 const BROWSE_RESULTS = "";
 
@@ -39,17 +42,19 @@ function buildSearchUrl({
   query,
   tag,
   cursor,
+  limit = SEARCH_LIMIT,
 }: {
   category: string;
   mode: PublicMediaSearchMode;
   query: string;
   tag: string;
   cursor?: string | null;
+  limit?: number;
 }) {
   const params = new URLSearchParams();
   params.set("category", category);
   params.set("mode", mode);
-  params.set("limit", String(SEARCH_LIMIT));
+  params.set("limit", String(limit));
 
   const cleanQuery = query.trim();
   const cleanTag = tag.trim();
@@ -267,6 +272,7 @@ export function useMediaSearch({
           query: cleanQuery,
           tag: effectiveTag,
           cursor,
+          limit: loadAll ? LOAD_ALL_LIMIT : SEARCH_LIMIT,
         }),
         { cache: "no-store" }
       );

@@ -13,7 +13,7 @@ import { DISCIPLINE_HREF, type DisciplineSlug } from "@/lib/disciplines";
 
 const LEGACY_SLUGS: DisciplineSlug[] = ["photography", "videography", "nft", "dancing"];
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getPageSeo("about");

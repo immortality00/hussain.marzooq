@@ -13,21 +13,19 @@ export function SiteFrame({
   children,
   footer,
   social,
-  transitionImages,
   activeDisciplines,
   fullPageLoads,
 }: {
   children: React.ReactNode;
   footer: React.ReactNode;
   social: React.ReactNode;
-  transitionImages: string[];
   activeDisciplines: DisciplineSlug[];
   fullPageLoads?: boolean;
 }) {
   if (usePathname().startsWith("/admin")) return <>{children}</>;
 
   return (
-    <TransitionProvider images={transitionImages} fullPageLoads={fullPageLoads}>
+    <TransitionProvider fullPageLoads={fullPageLoads}>
       <PullToRefresh />
       <Navbar activeDisciplines={activeDisciplines} />
       <div data-pull-moves className="relative z-10">

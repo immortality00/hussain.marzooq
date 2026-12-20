@@ -17,7 +17,7 @@ import { getPageSections } from "@/lib/server/page-sections";
 import { getBlogActive } from "@/lib/server/page-settings";
 import { getPublishedPosts, getPublicBlogCategories } from "@/lib/server/public-blog";
 
-export const revalidate = 300;
+export const revalidate = 86400;
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getPageSeo("blog");
