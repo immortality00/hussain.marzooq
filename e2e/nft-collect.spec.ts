@@ -677,23 +677,30 @@ test("the flipped card's Make an offer opens the offer's own pop-up, on an artwo
 
 // NFT3i Gate 2, round 2: what the site keeps of the chain shows at once, the important first, and a collector's offers
 // are in one place.
-async function withKeptOffers(offers: { id: number; maker: string; amountMutez: number; expiry: string }[], run: (kept: { name: string; title: string; id: string }) => Promise<void>) {
+// Each test names its own artwork: a build keeps an artwork's page after its first visit, so a second test at the same
+// address would be served the first one's offers (`next dev` keeps none, and never shows it).
+async function withKeptOffers(
+  kept: { name: string; id: string },
+  offers: { id: number; maker: string; amountMutez: number; expiry: string }[],
+  run: (kept: { name: string; title: string; id: string }) => Promise<void>
+) {
   const db = await e2eDb();
-  const id = new ObjectId("64b0000000000000000c0117");
+  const id = new ObjectId(kept.id);
   const base = await db.collection("media").findOne({ _id: SOLD_ID });
   await db.collection("media").deleteOne({ _id: id });
   const facts = { ...base!.nft.chain.facts, offers, offersRoyalty: 1000 };
   const nft = { ...base!.nft, resale: null, onchain: { ...base!.nft.onchain, tokenId: TOKEN_ID - 4 }, chain: { ...base!.nft.chain, facts } };
-  await db.collection("media").insertOne({ ...base, _id: id, slug: "e2e-minted-offered", title: "E2E Minted Offered", description: "A test.", nft });
+  await db.collection("media").insertOne({ ...base, _id: id, slug: kept.name, title: "E2E Minted Offered", description: "A test.", nft });
   try {
-    await run({ name: "e2e-minted-offered", title: "E2E Minted Offered", id: String(id) });
+    await run({ ...kept, title: "E2E Minted Offered" });
   } finally {
     await db.collection("media").deleteOne({ _id: id });
   }
 }
 
 test("the window opens on what the site keeps, before the chain answers: price with its currency and edition, then offers, then the rest", async ({ page }) => {
-  await withKeptOffers([{ id: 900_002, maker: OTHER_MAKER, amountMutez: 6_000_000, expiry: from(3) }], async ({ name, title, id }) => {
+  const artwork = { name: "e2e-minted-kept-window", id: "64b0000000000000000c0117" };
+  await withKeptOffers(artwork, [{ id: 900_002, maker: OTHER_MAKER, amountMutez: 6_000_000, expiry: from(3) }], async ({ name, title, id }) => {
     // The chain never answers in this test.
     await page.route("**/api/nft/*/activity", () => undefined);
     const row = { event: "created", who: OTHER_MAKER, other: null, priceMutez: null, quantity: null, commercial: false, marketplace: null, at: "2026-12-20T10:00:00Z", hash: "ooKept" };
@@ -717,7 +724,8 @@ test("a collector's offers are in one place: their own to take back, those on wh
     { id: 900_004, maker: OTHER_MAKER, amountMutez: 5_000_000, expiry: from(3) },
     { id: 900_003, maker: MAKER, amountMutez: 2_000_000, expiry: from(-1) },
   ];
-  await withKeptOffers(offers, async ({ name, title }) => {
+  const artwork = { name: "e2e-minted-kept-offers", id: "64b0000000000000000c0118" };
+  await withKeptOffers(artwork, offers, async ({ name, title }) => {
     await withOffers(page, offers, 1000, { [String(TOKEN_ID - 4)]: 1 });
     await page.goto(`/nft/${name}`);
     await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Close" }).click();
