@@ -9,7 +9,7 @@ import { deliverWatchAlert, undelivered, type WatchAlertKind } from "./deliver";
 import { contractsStateId, watchStates, type ContractsWatchDoc } from "./state";
 import { readWallets } from "./wallets";
 
-// Every run: the three contracts' events since the last one handled, once their block is final (two blocks on top —
+// Every run: the four contracts' events since the last one handled, once their block is final (two blocks on top —
 // TzKT itself doesn't wait), become alerts — each kept on the Alerts screen before it is sent, so it opens there. A
 // watch with no history starts at the newest final event, silently.
 
@@ -20,8 +20,8 @@ const FAILING_ALERT_AFTER_MS = 60 * 60_000;
 const STATUS_PAGE = adminAlertsHref();
 
 function watched(): string[] {
-  const { payout, collection, sale } = TEZOS_CONTRACTS;
-  return [payout, collection, sale];
+  const { payout, collection, sale, offers } = TEZOS_CONTRACTS;
+  return [payout, collection, sale, offers];
 }
 
 /** The final events after `cursor`, oldest first: up to 500 a run, and never past `upTo` while a retry runs. */
@@ -109,13 +109,23 @@ async function recordFailure(db: Db, previous: ContractsWatchDoc | null, now: Da
   );
 }
 
-/** Keeps and sends what wasn't sent yet; true when a security alert reached nobody. */
-async function sendAll(db: Db, entries: KeyedMessage[], kind: WatchAlertKind, delivered: Set<string>, now: Date): Promise<boolean> {
+/**
+ * Keeps and sends what wasn't sent yet; true when a security alert reached nobody. Control changes are serious, a new
+ * offer needs a look (yellow, NFT3i), everything else is news.
+ */
+async function sendAll(
+  db: Db,
+  entries: KeyedMessage[],
+  kind: WatchAlertKind,
+  delivered: Set<string>,
+  now: Date,
+  severity: "serious" | "warning" | "news" = kind === "security" ? "serious" : "news"
+): Promise<boolean> {
   let missed = false;
   for (const entry of entries) {
     const { key } = entry;
     if (delivered.has(key)) continue;
-    const message = await keepContractAlert(db, entry, kind === "security" ? "serious" : "news", now);
+    const message = await keepContractAlert(db, entry, severity, now);
     const delivery = await deliverWatchAlert(message, kind, now);
     if (undelivered(delivery)) {
       missed ||= kind === "security";
@@ -164,6 +174,7 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
   const alerts = buildWatchAlerts(events, { origins, names, ...known });
   const delivered = new Set(previous.retry?.delivered ?? []);
   const missedSecurity = await sendAll(db, alerts.security, "security", delivered, now);
+  await sendAll(db, alerts.offers, "routine", delivered, now, "warning");
   await sendAll(db, alerts.routine, "routine", delivered, now);
 
   const lastId = events[events.length - 1]!.id;

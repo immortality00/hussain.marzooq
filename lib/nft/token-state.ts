@@ -1,4 +1,5 @@
 import { MUTEZ_PER_TEZ } from "./mint-fields";
+import { storedOffers, type OpenOffer } from "./offers";
 
 // A registered artwork as the contracts hold it, and what the site shows from that.
 // Parsed from TzKT's JSON (numbers arrive as strings); shared by the admin and the public page.
@@ -36,6 +37,10 @@ export type TokenChainState = {
   holders?: number | null;
   /** Copies their collectors burned: TzKT's count less the held copies a close or a retirement destroyed. */
   burned?: number | null;
+  /** The offers still holding tez on it, newest first, and its royalty for offers a holder accepts (basis points; null:
+   * none recorded). Absent on facts stored before the site kept them. */
+  offers?: OpenOffer[];
+  offersRoyalty?: number | null;
 };
 
 export type TokenStatus = "retired" | "sold-out" | "ended" | "not-listed" | "paused" | "scheduled" | "available";
@@ -160,13 +165,14 @@ export function nftFieldsFromChain(state: TokenChainState, now: Date) {
  * The chain facts kept with a minted item (`nft.chain.facts`): pages work out what to show from them when they
  * render, so a listing that starts or ends later needs no new read of the chain.
  */
-export type ChainFacts = Pick<TokenChainState, "edition" | "sale" | "commercialPriceMutez" | "salesPaused">;
+export type ChainFacts = Pick<TokenChainState, "edition" | "sale" | "commercialPriceMutez" | "salesPaused" | "offers" | "offersRoyalty">;
 
 export const chainFactsOf = (state: TokenChainState): ChainFacts => ({
   edition: state.edition,
   sale: state.sale,
   commercialPriceMutez: state.commercialPriceMutez,
   salesPaused: state.salesPaused,
+  ...(state.offers ? { offers: state.offers, offersRoyalty: state.offersRoyalty ?? null } : {}),
 });
 
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -217,5 +223,14 @@ export function storedChainState(tokenId: unknown, facts: unknown, readAt: unkno
   const sale = storedSale(source.sale);
   const commercialPriceMutez = countOrNull(source.commercialPriceMutez);
   if (edition === undefined || sale === undefined || commercialPriceMutez === undefined) return null;
-  return { tokenId, edition, sale, commercialPriceMutez, salesPaused: source.salesPaused, readAt: isTime(readAt) ? readAt : new Date(0).toISOString() };
+  const offers = storedOffers(source.offers);
+  return {
+    tokenId,
+    edition,
+    sale,
+    commercialPriceMutez,
+    salesPaused: source.salesPaused,
+    readAt: isTime(readAt) ? readAt : new Date(0).toISOString(),
+    ...(offers ? { offers, offersRoyalty: isCount(source.offersRoyalty) ? source.offersRoyalty : null } : {}),
+  };
 }

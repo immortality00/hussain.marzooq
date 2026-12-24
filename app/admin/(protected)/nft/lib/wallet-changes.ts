@@ -50,7 +50,7 @@ export type RoleView = {
   admin: string;
   guardian: string;
   state: ChangeState;
-  /** The three contracts don't agree (a call made outside the site): each one's own holder and state. */
+  /** The four contracts don't agree (a call made outside the site): each one's own holder and state. */
   split: { name: string; holder: string; state: ChangeState }[] | null;
 };
 
@@ -59,6 +59,7 @@ export function roleViews(contracts: ContractsState, now: number): RoleView[] {
     ["Collection", contracts.collection],
     ["Sale", contracts.sale],
     ["Payout", contracts.payout],
+    ["Offers", contracts.offers],
   ];
   const views: RoleView[] = (["admin", "guardian"] as const).map((role) => {
     const each = controls.map(([name, c]) => ({

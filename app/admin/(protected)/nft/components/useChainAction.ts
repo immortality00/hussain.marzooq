@@ -14,6 +14,10 @@ export type ChainRun = {
   question: ConfirmQuestion | null;
   calls: () => ContractCall[] | Promise<ContractCall[]>;
   done: string;
+  /** The wallet that must sign it, when the step is shown whatever wallet is connected (an offer's Accept). */
+  signer?: string;
+  /** Its question is answered yes: a window it was asked from can close, so the steps show on the page. */
+  onStart?: () => void;
   /** Runs once the chain has applied it, before the done message (pausing all sales re-reads every artwork; a send
    * or burn re-reads its artworks, waiting on the operation's hash for TzKT to show it). */
   afterConfirmed?: (hash: string) => Promise<unknown>;
@@ -34,13 +38,18 @@ const INDEX_DELAY_MS = 4000;
 export function useChainAction({ reload, setFeedback, ask, shownFor }: Options) {
   const [busy, setBusy] = useState(false);
 
-  async function run({ question, calls, done, afterConfirmed }: ChainRun): Promise<boolean> {
+  async function run({ question, calls, done, signer, onStart, afterConfirmed }: ChainRun): Promise<boolean> {
     if (question && !(await ask(question))) return false;
+    onStart?.();
     setBusy(true);
     try {
       const me = await walletForAction();
       if (!me) return false;
-      if (me !== shownFor) {
+      if (signer && me !== signer) {
+        setFeedback({ type: "err", text: `Not done: connect ${shortWallet(signer)}, this wallet can't sign it.` });
+        return false;
+      }
+      if (!signer && me !== shownFor) {
         setFeedback({ type: "err", text: `Not done: the wallet is now ${shortWallet(me)}. Check the steps it can take, then try again.` });
         return false;
       }

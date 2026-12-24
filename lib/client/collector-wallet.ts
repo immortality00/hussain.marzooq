@@ -1,4 +1,4 @@
-import { isWalletAddress } from "@/lib/nft/tezos-contracts";
+import { isWalletAddress, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 // The collector's wallet address the NFT page keeps in this browser — public, it is on the chain — so it can
 // show which artworks that wallet holds without loading any wallet code. Kept when a wallet connects through
@@ -7,6 +7,7 @@ import { isWalletAddress } from "@/lib/nft/tezos-contracts";
 
 const KEY = "hm.nft.wallet";
 const EVENT = "hm-collector-wallet";
+const HOLDINGS_KEY = `hm.nft.holdings.${TEZOS_CONTRACTS.collection}`;
 
 export function readCollector(): string | null {
   try {
@@ -31,7 +32,40 @@ export const rememberCollector = (address: string) => {
   if (isWalletAddress(address) && readCollector() !== address) write(address);
 };
 
-export const forgetCollector = () => write(null);
+export const forgetCollector = () => {
+  try {
+    window.localStorage.removeItem(HOLDINGS_KEY);
+  } catch {
+    // Storage refused: nothing was kept.
+  }
+  write(null);
+};
+
+/** What the wallet held and had bought when it was last read, by token id: shown at once on a return visit, then read
+ * again from the chain. Kept beside the address, in this browser only. */
+export type KeptHoldings = { address: string; owned: Record<string, number>; bought: Record<string, number> };
+
+const countsOf = (value: unknown): Record<string, number> =>
+  value && typeof value === "object"
+    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => /^\d{1,18}$/.test(entry[0]) && Number.isSafeInteger(entry[1]) && entry[1] > 0))
+    : {};
+
+export function readKeptHoldings(address: string): KeptHoldings | null {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(HOLDINGS_KEY) ?? "null") as Partial<KeptHoldings> | null;
+    return kept?.address === address ? { address, owned: countsOf(kept.owned), bought: countsOf(kept.bought) } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function keepHoldings(holdings: KeptHoldings) {
+  try {
+    window.localStorage.setItem(HOLDINGS_KEY, JSON.stringify(holdings));
+  } catch {
+    // Storage refused: read again next time.
+  }
+}
 
 export function subscribeCollector(callback: () => void) {
   window.addEventListener(EVENT, callback);

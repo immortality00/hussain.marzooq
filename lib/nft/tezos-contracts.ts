@@ -11,6 +11,9 @@ export type TezosContracts = {
   collection: string;
   /** The sale contract a purchase names: the collection's `buy` hands over the copies and asks it to record the sale. */
   sale: string;
+  /** The offers contract (NFT3i): a collector's offer for a copy, listed or not, held there until it ends. A sale
+   * contract the collection accepts, like the sale. */
+  offers: string;
   /** The collection's admin wallet: the creator written into every token's metadata. */
   creator: string;
   /** The node the admin browser's wallet code talks to (security header: connect-src). */
@@ -31,11 +34,13 @@ export type TezosContracts = {
 
 export const TEZOS_CONTRACTS: TezosContracts = {
   network: "shadownet",
-  tag: "tezos-shadownet-v4",
-  // v2's payout contract; the collection and sale deployed 2026-12-15 (NFT2d): copies exist from registration.
+  tag: "tezos-shadownet-v5",
+  // v2's payout contract; v4's collection and sale (2026-12-15, NFT2d: copies exist from registration); the offers
+  // contract deployed 2026-12-23 (NFT3i).
   payout: "KT1MMHoyb2hmQet7FcSJ9UvMqDtXf8PEuyPT",
   collection: "KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq",
   sale: "KT1EKqvJjAznCVBwkpbFKuTHxqCKeWQb5vwU",
+  offers: "KT1THtX6ePLrr7HzmsMFNG1H7cHNxAzGfKeW",
   creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
   rpcUrl: "https://rpc.shadownet.teztnets.com",
   tzktApi: "https://api.shadownet.tzkt.io",

@@ -118,7 +118,8 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
     }
 
     setBanner(info("Checking your wallet…"));
-    const wallet = await adminWallet("collection").catch((error: unknown) => ({ ok: false as const, error: String(error instanceof Error ? error.message : error) }));
+    // The registration goes to the collection, its royalty for offers to the offers contract, in the same approval.
+    const wallet = await adminWallet(["collection", "offers"]).catch((error: unknown) => ({ ok: false as const, error: String(error instanceof Error ? error.message : error) }));
     if (!wallet.ok) return setBanner(wallet.error ? { type: "err", text: wallet.error } : null);
     setBanner(null);
     if (!(await confirmPlan(plan).catch((error: unknown) => {

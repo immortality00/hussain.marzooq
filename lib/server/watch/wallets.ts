@@ -1,7 +1,7 @@
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { tzktStorage } from "@/lib/server/tzkt";
 
-// Who controls the three contracts now, read from their storage: the alerts name each address, and the balance check
+// Who controls the four contracts now, read from their storage: the alerts name each address, and the balance check
 // covers each wallet.
 
 export type Wallet = { address: string; label: string };
@@ -17,13 +17,14 @@ function joinRoles(roles: string[]): string {
 }
 
 export async function readWallets(): Promise<Wallets> {
-  const { collection, sale, payout } = TEZOS_CONTRACTS;
-  const [collectionStorage, saleStorage, payoutStorage] = await Promise.all([
+  const { collection, sale, payout, offers } = TEZOS_CONTRACTS;
+  const [collectionStorage, saleStorage, payoutStorage, offersStorage] = await Promise.all([
     tzktStorage(collection),
     tzktStorage(sale),
     tzktStorage(payout),
+    tzktStorage(offers),
   ]);
-  if (!collectionStorage || !saleStorage || !payoutStorage) throw new Error("TzKT doesn't know one of the contracts.");
+  if (!collectionStorage || !saleStorage || !payoutStorage || !offersStorage) throw new Error("TzKT doesn't know one of the contracts.");
 
   const roles = new Map<string, string[]>();
   const add = (address: unknown, role: string) => {
@@ -32,7 +33,7 @@ export async function readWallets(): Promise<Wallets> {
     if (!list.includes(role)) list.push(role);
     roles.set(address, list);
   };
-  for (const storage of [collectionStorage, saleStorage, payoutStorage]) {
+  for (const storage of [collectionStorage, saleStorage, payoutStorage, offersStorage]) {
     add(storage.administrator, "admin wallet");
     add(storage.guardian, "guardian");
   }
@@ -44,5 +45,6 @@ export async function readWallets(): Promise<Wallets> {
   names.set(collection, "the collection");
   names.set(sale, "the sale contract");
   names.set(payout, "the payout contract");
+  names.set(offers, "the offers contract");
   return { names, wallets };
 }

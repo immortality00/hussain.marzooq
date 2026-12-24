@@ -173,8 +173,9 @@ test("the NFT popup shows its status on the artwork, its details once, and steps
   await expect(first).toBeVisible();
   await expect(first.locator("[data-expand-target]").getByText("Available")).toBeVisible();
   await expect(first.getByText("Available", { exact: true })).toHaveCount(1);
-  await expect(first.getByText("Currency", { exact: true })).toBeVisible();
-  await expect(first.getByText("ETH", { exact: true })).toHaveCount(1);
+  // The currency is part of the price, never a row of its own.
+  await expect(first.getByText("Currency", { exact: true })).toHaveCount(0);
+  await expect(first.getByText(/^(–|[\d.]+) ETH$/)).toHaveCount(1);
   await expect(first.getByText("2026", { exact: true })).toHaveCount(1);
   await expect(first.getByRole("link", { name: "Exhibitions" })).toHaveAttribute("href", "/photography/exhibitions");
   await expect(first.getByText(/^Categories/)).toHaveCount(0);

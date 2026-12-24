@@ -57,6 +57,18 @@ const WORDS: Record<string, string> = {
   FA2_NOT_OPERATOR: "This wallet can't move those copies.",
   FA2_TOKEN_UNDEFINED: "The contract doesn't know this artwork.",
   FA2_TX_DENIED: "Transfers are switched off.",
+  // Offers (the offers contract, NFT3i).
+  NOT_A_WALLET: "Only a wallet can make an offer, not a contract.",
+  BAD_EXPIRY: "An offer must end within 31 days.",
+  NO_OFFER: "That offer has already ended.",
+  OFFER_EXPIRED: "That offer has expired.",
+  NOT_EXPIRED: "That offer hasn't expired yet.",
+  NOT_MAKER: "Only the wallet that made the offer can withdraw it.",
+  OWN_OFFER: "That's this wallet's own offer.",
+  NO_ROYALTY: "Its royalty for offers isn't recorded yet.",
+  ROYALTY_SET: "Its royalty for offers is already recorded.",
+  BAD_ROYALTY: "A royalty can be at most 25%.",
+  NOT_OURS: "That purchase isn't the offers contract's.",
 };
 
 // What a collector reads instead, where the admin's words name an admin's task.
@@ -75,6 +87,8 @@ const COLLECTOR_WORDS: Record<string, string> = {
   NO_EDITION_VIEW: "The sale can't read the collection right now.",
   NO_RIGHTS_ENTRYPOINT: "Sales are closed right now.",
   NO_PAYOUT: "Sales are closed right now.",
+  BELOW_FLOOR: "That's below the lowest price this artwork can sell for.",
+  NO_ROYALTY: "Collectors can't accept offers on this artwork yet.",
 };
 
 // A collector's listing bought through objkt's marketplace (v6.2's own codes, and the collection's transfer of the
@@ -144,12 +158,17 @@ function textOf(error: unknown): { head: string; all: string } {
 
 export type ChainFailure = { cancelled: boolean; text: string };
 
+/** The site itself stopped it before the wallet opened, with its own words (an offer still holding tez, NFT3i): never
+ * read as a cancel, whatever the words say. */
+export class SiteRefusal extends Error {}
+
 /** Who reads it: the admin, or a collector on the NFT page — buying from the sale or from another collector's
  * listing (some refusals read differently there). */
 export type FailureAudience = "admin" | "collector" | "resale";
 
 /** Why a wallet operation failed, in words; `cancelled` when you said no in the wallet. */
 export function chainFailure(error: unknown, audience: FailureAudience = "admin"): ChainFailure {
+  if (error instanceof SiteRefusal) return { cancelled: false, text: error.message };
   const { head, all } = textOf(error);
   if (audience === "resale") {
     for (const [code, words] of Object.entries(RESALE_WORDS)) {

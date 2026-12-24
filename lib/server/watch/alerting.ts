@@ -34,7 +34,12 @@ function placeLink(url: string): AlertLink {
 }
 
 /** A contract operation (serious) or a check's artwork changes and sales (news), kept once: a retried send finds it. */
-export async function keepContractAlert(db: Db, entry: KeyedMessage, severity: "serious" | "news", now: Date): Promise<WatchMessage> {
+export async function keepContractAlert(
+  db: Db,
+  entry: KeyedMessage,
+  severity: "serious" | "warning" | "news",
+  now: Date
+): Promise<WatchMessage> {
   const { message } = entry;
   const links = [placeLink(message.url), ...(message.link ? [{ label: "The operation on TzKT", href: message.link.href }] : [])];
   const input: AlertInput = { key: `contracts:${entry.key}`, severity, source: "contracts", ...textOf(message), links };

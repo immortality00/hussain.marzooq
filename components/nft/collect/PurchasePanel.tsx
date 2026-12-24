@@ -32,6 +32,7 @@ export function PurchasePanel({
   listings,
   inquiryHref,
   onViewCart,
+  onOffer,
 }: {
   item: PublicNftItem;
   /** Collectors' listings of it, cheapest first: offered once its own sale can't be bought (the artist's comes first). */
@@ -39,6 +40,8 @@ export function PurchasePanel({
   inquiryHref: string;
   /** Opens the cart (the window closes first); the cart opens over the page otherwise. */
   onViewCart?: () => void;
+  /** Opens the offer form (NFT3i): shown beside Inquire, listed or not. */
+  onOffer?: () => void;
 }) {
   const now = useNow();
   const collect = useCollect();
@@ -46,7 +49,15 @@ export function PurchasePanel({
   // The rights choice starts as the cart has it, so the window and the cart never disagree.
   const [withRights, setWithRights] = useState(() => collect?.cart.lines.find((entry) => entry.id === item.id)?.commercial ?? false);
   const terms = now === null ? null : itemTerms(item, now, boughtIn(collect?.collector.bought, item));
-  if (!terms || !collect) return null;
+  if (now === null || !collect) return null;
+  // The site hasn't read this artwork from the chain yet: nothing to buy here for now, but it can be asked about.
+  if (!terms) {
+    return (
+      <Button href={inquiryHref} className={WIDE}>
+        Inquire
+      </Button>
+    );
+  }
 
   const { purchase, moves, cart } = collect;
   const phase = purchase.phaseOf(item.id);
@@ -131,7 +142,7 @@ export function PurchasePanel({
 
       {elsewhere ? (
         <p className="text-sm text-muted-foreground">
-          {moves.busy ? "A send or burn is going through." : cart.busy ? "The cart's purchase is going through." : "Another purchase is going through."}
+          {moves.busy ? `${moves.busyWith} is going through.` : cart.busy ? "The cart's purchase is going through." : "Another purchase is going through."}
         </p>
       ) : null}
       <PurchaseStatus phase={phase} objktUrl={item.token?.objktUrl ?? null} />
@@ -159,9 +170,14 @@ export function PurchasePanel({
             </Button>
           ) : null}
           {canBuy && cartLine ? <InCartNote line={cartLine} single={single} onView={onViewCart ?? cart.openWindow} className="col-span-2" /> : null}
-          <Button href={inquiryHref} className={`${WIDE}${holderRights !== null && !canBuy ? "" : " col-span-2"}`}>
+          <Button href={inquiryHref} className={`${WIDE}${(holderRights !== null && !canBuy) || onOffer ? "" : " col-span-2"}`}>
             Inquire
           </Button>
+          {onOffer ? (
+            <Button className={`${WIDE}${holderRights !== null && !canBuy ? " col-span-2" : ""}`} disabled={elsewhere} onClick={onOffer}>
+              Make an offer
+            </Button>
+          ) : null}
         </div>
       )}
 

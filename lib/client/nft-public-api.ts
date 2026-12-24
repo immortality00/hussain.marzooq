@@ -1,4 +1,5 @@
 import type { HistoryRow, ResaleListing } from "@/lib/nft/history";
+import type { OpenOffer } from "@/lib/nft/offers";
 import type { ResaleAsk } from "@/lib/nft/resale";
 import type { RecipientCheck } from "@/lib/nft/send-address";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
@@ -116,7 +117,7 @@ export class ReadFailure extends Error {
 }
 
 /** The site's answer when it couldn't read the chain in time (502), was busy (503) or got no answer (504). */
-const LATE_STATUSES = new Set([502, 503, 504]);
+export const LATE_STATUSES = new Set([502, 503, 504]);
 
 async function post<T>(path: string, body: Record<string, unknown>, fallback: string): Promise<T> {
   let response: Response;
@@ -185,11 +186,24 @@ function artworkIn(reply: unknown): PublicNftItem | null {
   return item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string" ? (item as PublicNftItem) : null;
 }
 
-export type ArtworkActivityReply = { history: HistoryRow[]; resale: ResaleListing[] };
+export type ArtworkActivityReply = {
+  history: HistoryRow[];
+  resale: ResaleListing[];
+  /** Offers still holding tez on the offers contract, newest first (NFT3i). */
+  offers: OpenOffer[];
+  /** The royalty a holder accepting an offer pays, in basis points; null when none is recorded. */
+  offersRoyalty: number | null;
+};
 
-/** An artwork's history and its collectors' resale listings (NftHistory, FromCollectors). */
-export function readActivity(id: string): Promise<ArtworkActivityReply> {
-  return post<ArtworkActivityReply>(`/api/nft/${encodeURIComponent(id)}/activity`, {}, "The history couldn't be read. Try again.");
+/** An artwork's history, its collectors' resale listings and the offers on it (NftActivity, OffersBox). */
+export async function readActivity(id: string): Promise<ArtworkActivityReply> {
+  const reply = await post<Partial<ArtworkActivityReply>>(`/api/nft/${encodeURIComponent(id)}/activity`, {}, "The history couldn't be read. Try again.");
+  return {
+    history: reply.history ?? [],
+    resale: reply.resale ?? [],
+    offers: Array.isArray(reply.offers) ? reply.offers : [],
+    offersRoyalty: typeof reply.offersRoyalty === "number" ? reply.offersRoyalty : null,
+  };
 }
 
 /** What the chain says about `recipient` for the wallet sending to it (a lookalike, a contract, never used). */

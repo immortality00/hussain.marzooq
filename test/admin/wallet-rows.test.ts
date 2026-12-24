@@ -27,6 +27,7 @@ const control = (address: string): ControlState => ({
 const contracts: ContractsState = {
   collection: { ...control(TEZOS_CONTRACTS.collection), minters: [TEZOS_CONTRACTS.sale], minterVotes: [], nextTokenId: 3 },
   sale: { ...control(TEZOS_CONTRACTS.sale), paused: false },
+  offers: { ...control(TEZOS_CONTRACTS.offers), paused: false },
   payout: { ...control(TEZOS_CONTRACTS.payout), wallet: GUARDIAN_AND_PAYOUT, payoutVotes: none, payoutApproved: null },
   readAt: new Date(NOW).toISOString(),
 };
@@ -77,7 +78,7 @@ describe("the guardian row", () => {
     const [{ question, calls, done }] = run.mock.calls[0] as unknown as [Parameters<ChainAction["run"]>[0]];
     expect(question).toMatchObject({ heading: "Vote for this wallet as the guardian?", detail: NEW });
     expect(done).toBe("Vote cast for tz1cmeU…RgLWq as the guardian.");
-    expect((await calls()).map((call) => call.entrypoint)).toEqual(["propose_guardian", "propose_guardian", "propose_guardian"]);
+    expect((await calls()).map((call) => call.entrypoint)).toEqual(["propose_guardian", "propose_guardian", "propose_guardian", "propose_guardian"]);
   });
 });
 

@@ -4,6 +4,7 @@ import { findRegistration } from "./nft-chain";
 import { siteMintedNft } from "./nft-draft-chain";
 import { moveDraft, nftDrafts, type NftDraftDoc } from "./nft-drafts";
 import { deletePinataFile, listPinataFilesFor } from "./pinata";
+import { keepTokenState } from "./nft-sync";
 import { discardPendingUpload } from "./upload-ledger";
 
 // The two ways out of a draft: the save (a registered artwork becomes a media item) or, while nothing
@@ -28,6 +29,12 @@ export async function finishDraft(db: Db, draft: NftDraftDoc): Promise<FinishRes
   if (!created.ok) return { ok: false, status: created.status, error: created.error };
   const mediaId = String(created.found._id);
   await moveDraft(db, draft._id, ["registered"], { state: "saved", mediaId });
+  // Its chain facts, or an artwork minted without a price would show no Make an offer until the next sync. A read that
+  // fails never fails the save: the sync, within minutes, reads it again.
+  const tokenId = draft.onchain?.tokenId;
+  if (typeof tokenId === "number") {
+    await keepTokenState(db, created.found, tokenId).catch((error: unknown) => console.error("[nft-finish] chain facts not read", error));
+  }
   return { ok: true, mediaId, created: created.created };
 }
 

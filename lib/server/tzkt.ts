@@ -1,3 +1,5 @@
+import type { OfferEvent } from "@/lib/nft/history";
+import { offerTokenOf, parseOffer, type OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 // Every read of the chain, through TzKT's public API (free, no key). Server only: the browser never
@@ -395,4 +397,64 @@ export async function tzktBalances(addresses: string[]): Promise<Map<string, num
     }
   }
   return out;
+}
+
+/** The offers still holding tez, by token id, from the offers contract's `offers` big map; `filter` narrows them. */
+async function openOffers(filter: string, limit: number): Promise<Map<number, OpenOffer[]>> {
+  const body = await get(`/v1/contracts/${enc(TEZOS_CONTRACTS.offers)}/bigmaps/offers/keys?active=true&limit=${limit}&select=key,value${filter}`);
+  // An unknown contract or map is a 404 (no offers is an empty list): never read as "no offers", which would let a
+  // guard pass.
+  if (!Array.isArray(body)) throw new Error("TzKT doesn't know the offers contract.");
+  const out = new Map<number, OpenOffer[]>();
+  for (const entry of body as { key?: unknown; value?: unknown }[]) {
+    const tokenId = offerTokenOf(entry.value);
+    const offer = parseOffer(entry.key, entry.value);
+    if (tokenId === null || !offer) continue;
+    out.set(tokenId, [...(out.get(tokenId) ?? []), offer]);
+  }
+  return out;
+}
+
+/** Every offer still holding tez, on any artwork, by token id. */
+export const tzktAllOffers = () => openOffers("", 10_000);
+
+/**
+ * The offers still holding tez on the offers contract (open, or expired and not yet returned) for these artworks, by
+ * token id. One request each 100 artworks; TzKT refuses an `.in` list of one, so a lone artwork is asked for with `=`.
+ * Throws when TzKT doesn't know the contract, so Close, Retire, Burn and Delete wait.
+ */
+export async function tzktOffersFor(tokenIds: number[]): Promise<Map<number, OpenOffer[]>> {
+  const out = new Map<number, OpenOffer[]>();
+  const unique = [...new Set(tokenIds)];
+  for (const id of unique) out.set(id, []);
+  for (let start = 0; start < unique.length; start += 100) {
+    const batch = unique.slice(start, start + 100);
+    const filter = batch.length === 1 ? `&value.token_id=${batch[0]}` : `&value.token_id.in=${batch.join(",")}`;
+    for (const [tokenId, offers] of await openOffers(filter, 1000)) if (out.has(tokenId)) out.set(tokenId, offers);
+  }
+  return out;
+}
+
+/** The artwork an offer is (or was) for: TzKT keeps a removed key's last value. Null when the offer never existed. */
+export async function tzktOfferToken(offerId: number): Promise<number | null> {
+  const body = await get(`/v1/contracts/${enc(TEZOS_CONTRACTS.offers)}/bigmaps/offers/keys/${offerId}`);
+  return offerTokenOf(body && typeof body === "object" ? (body as { value?: unknown }).value : null);
+}
+
+/** The artwork's royalty recorded on the offers contract, in basis points; null when none is. */
+export async function tzktOfferRoyalty(tokenId: number): Promise<number | null> {
+  const value = await tzktBigMapValue(TEZOS_CONTRACTS.offers, "royalties", String(tokenId));
+  return typeof value === "string" && /^\d{1,5}$/.test(value) ? Number(value) : null;
+}
+
+/** The offers contract's events about one artwork, newest first, each with its operation's hash. */
+export async function tzktOfferEvents(tokenId: number): Promise<OfferEvent[]> {
+  const query = new URLSearchParams({ contract: TEZOS_CONTRACTS.offers, "payload.token_id": String(tokenId), "sort.desc": "id", limit: "200" });
+  const body = await get(`/v1/contracts/events?${query}`);
+  const events = (Array.isArray(body) ? (body as Record<string, unknown>[]) : []).map(eventOf).filter((event): event is TzktEvent => event !== null);
+  const origins = await tzktTransactionOrigins(events.map((event) => event.transactionId).filter((id): id is number => id !== null));
+  return events.flatMap((event) => {
+    const hash = event.transactionId === null ? null : origins.get(event.transactionId)?.hash;
+    return hash ? [{ tag: event.tag, payload: event.payload, timestamp: event.timestamp, hash }] : [];
+  });
 }

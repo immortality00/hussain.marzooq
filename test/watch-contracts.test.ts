@@ -42,6 +42,7 @@ vi.mock("@/lib/server/watch/deliver", () => ({
   undelivered: (outcome: { reached: boolean; failed: boolean }) => !outcome.reached && outcome.failed,
 }));
 
+import { keepOfferAlerts, offerRecordKey } from "@/lib/server/alerts/offers";
 import { checkContracts } from "@/lib/server/watch/contracts";
 import { claimLease, contractsStateId, releaseLease } from "@/lib/server/watch/state";
 import { runWatch } from "@/lib/server/watch/run";
@@ -53,9 +54,9 @@ const T0 = new Date("2026-12-02T10:00:00Z");
 const minutes = (n: number) => new Date(T0.getTime() + n * 60_000);
 
 let nextId = 827_000;
-function emit(tag: string, payload: unknown, level: number) {
+function emit(tag: string, payload: unknown, level: number, contract: string = TEZOS_CONTRACTS.sale) {
   nextId += 1;
-  chain.events.push({ id: nextId, level, timestamp: "2026-12-02T09:50:00Z", contract: TEZOS_CONTRACTS.sale, tag, payload, transactionId: nextId * 10 });
+  chain.events.push({ id: nextId, level, timestamp: "2026-12-02T09:50:00Z", contract, tag, payload, transactionId: nextId * 10 });
   return nextId;
 }
 
@@ -99,6 +100,17 @@ describe("checkContracts", () => {
 
     await checkContracts(db, minutes(6));
     expect(sent).toHaveLength(2);
+  });
+
+  test("an offer whose alert the site already keeps is still sent, once, on that same alert", async () => {
+    await checkContracts(db, T0);
+    const offer = { id: 7, maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amountMutez: 3_000_000, expiry: "2027-01-01T00:00:00Z" };
+    await keepOfferAlerts(db, [{ title: "Muse", offers: [offer] }], minutes(1));
+    emit("offer_made", { offer_id: "7", maker: offer.maker, token_id: "4", amount: "3000000", expiry: offer.expiry }, 990, TEZOS_CONTRACTS.offers);
+    await checkContracts(db, minutes(2));
+    await checkContracts(db, minutes(4));
+    expect(sent).toHaveLength(1);
+    expect(memory.collections.admin_alerts!.map((doc) => doc.key)).toEqual([offerRecordKey(7)]);
   });
 
   test("sales are routine; control events are security", async () => {

@@ -30,6 +30,9 @@ export type MarketEvent = {
  */
 export type ResaleListing = { seller: string; priceMutez: number; editions: number; marketplace: string; ask?: number };
 
+/** An event of the offers contract about this artwork (its payload as TzKT decodes it), with its operation. */
+export type OfferEvent = { tag: string; payload: unknown; timestamp: string; hash: string };
+
 export type HistoryEvent =
   | "created"
   | "listed"
@@ -48,7 +51,12 @@ export type HistoryEvent =
   | "closed"
   | "resale-listed"
   | "resale-sold"
-  | "resale-cancelled";
+  | "resale-cancelled"
+  | "offer-made"
+  | "offer-withdrawn"
+  | "offer-declined"
+  | "offer-returned"
+  | "offer-accepted";
 
 export type HistoryRow = {
   event: HistoryEvent;
@@ -85,9 +93,36 @@ function row(event: HistoryEvent, call: { hash: string; timestamp: string }, fie
 
 const SALES = new Set(["list_buy", "offer_accept", "offer_floor_accept", "dutch_auction_buy", "english_auction_settle"]);
 
+const OFFER_ROWS: Record<string, HistoryEvent> = {
+  offer_made: "offer-made",
+  offer_withdrawn: "offer-withdrawn",
+  offer_declined: "offer-declined",
+  offer_returned: "offer-returned",
+  offer_accepted: "offer-accepted",
+};
+
+/** The offers contract's events for this artwork, as rows: made, withdrawn, declined, returned, accepted (the copy
+ * from its seller — the collection's own, shown as Hussain's — to the offer's maker). */
+function offerRows(events: OfferEvent[], collectionAddress: string, creator: string | null): HistoryRow[] {
+  return events.flatMap((event) => {
+    const kind = OFFER_ROWS[event.tag];
+    if (!kind) return [];
+    const value = record(event.payload);
+    const seller = text(value.seller);
+    return [
+      row(kind, event, {
+        who: text(value.maker),
+        other: kind === "offer-accepted" ? (seller === collectionAddress ? creator : seller) : null,
+        priceMutez: parseMutez(value.amount),
+      }),
+    ];
+  });
+}
+
 /**
  * Every row, newest first. `collectionAddress`: the collection, whose own copies (created at registration, handed
  * over by a purchase, destroyed by a close or a retirement) are told by those calls, never as moves of their own.
+ * An accepted offer is one row: the collection's purchase or the holder's transfer inside it isn't told again.
  */
 export function buildHistory(input: {
   collectionAddress: string;
@@ -95,15 +130,19 @@ export function buildHistory(input: {
   collection: ChainCall[];
   transfers: TransferRecord[];
   market: MarketEvent[];
+  offers?: OfferEvent[];
+  /** Hussain's wallet, named as the seller of an offer accepted for a copy the collection held. */
+  creator?: string | null;
 }): HistoryRow[] {
-  const rows: HistoryRow[] = [];
+  const rows: HistoryRow[] = offerRows(input.offers ?? [], input.collectionAddress, input.creator ?? null);
+  const acceptedHashes = new Set(rows.filter((entry) => entry.event === "offer-accepted").map((entry) => entry.hash));
 
   for (const call of [...input.collection].sort(byTime)) {
     const value = record(call.value);
     if (call.entrypoint === "register") rows.push(row("created", call, { who: call.sender }));
     if (call.entrypoint === "retire") rows.push(row("retired", call, { who: call.sender }));
     if (call.entrypoint === "close") rows.push(row("closed", call, { who: call.sender }));
-    if (call.entrypoint === "buy") {
+    if (call.entrypoint === "buy" && !acceptedHashes.has(call.hash)) {
       rows.push(
         row("collected", call, {
           who: text(value.recipient) ?? call.sender,
@@ -149,7 +188,7 @@ export function buildHistory(input: {
   const marketHashes = new Set(input.market.map((event) => event.hash));
   const collectedHashes = new Set(rows.filter((entry) => entry.event === "collected").map((entry) => entry.hash));
   for (const move of input.transfers) {
-    if (!move.hash || marketHashes.has(move.hash)) continue;
+    if (!move.hash || marketHashes.has(move.hash) || acceptedHashes.has(move.hash)) continue;
     if (move.from === input.collectionAddress || move.to === input.collectionAddress) continue;
     // A copy created for a buyer (an open edition's) is a purchase, told with its price above; one no purchase call
     // explains is still a copy collected, so nothing the chain holds goes missing from the history.
@@ -212,6 +251,11 @@ const LABELS: Record<HistoryEvent, string> = {
   "resale-listed": "Listed",
   "resale-sold": "Sold",
   "resale-cancelled": "Listing cancelled",
+  "offer-made": "Offer made",
+  "offer-withdrawn": "Offer withdrawn",
+  "offer-declined": "Offer declined",
+  "offer-returned": "Offer returned",
+  "offer-accepted": "Offer accepted",
 };
 
 /** What happened, in words: "Collected ×2", "Collected with commercial rights", "Sold on objkt". */

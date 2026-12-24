@@ -37,6 +37,8 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async () => ({ administrator: chain.admin, paused: false }),
   tzktBigMapValue: async (_contract: string, map: string, key: string) => chain.bigmaps.get(`${map}:${key}`) ?? null,
   tzktTokenCounts: async (_contract: string, ids: string[]) => new Map(ids.map((id) => [id, { holders: 0, burned: 0 }])),
+  tzktOffersFor: async () => new Map(),
+  tzktOfferRoyalty: async () => null,
   tzktOperationIndexed: async () => {
     chain.indexedAsked += 1;
     return chain.indexed.shift() ?? true;
@@ -70,6 +72,7 @@ import { POST as discard } from "@/app/api/admin/nft/drafts/[id]/discard/route";
 import { POST as refresh } from "@/app/api/admin/nft/tokens/[id]/refresh/route";
 import { POST as history } from "@/app/api/admin/nft/tokens/[id]/history/route";
 import { sweepNftDrafts } from "@/lib/server/nft-draft-sweep";
+import { offerRecordKey } from "@/lib/server/alerts/offers";
 import { memoryDb } from "@/test/support/memory-db";
 
 const URI = "ipfs://bafkreifsop56ykvqvjuwu6wl3lscobxdvrqs66e73od3fv5xj4sgplbuqi";
@@ -195,6 +198,24 @@ describe("finish", () => {
     expect(created).toHaveLength(1);
   });
 
+  test("the artwork is saved with its chain facts, so its window can take an offer at once, listed or not", async () => {
+    registerOnChain();
+    await call(confirm, DRAFT);
+    await call(finish, DRAFT);
+    const saved = memory.collections.media!.find((doc) => doc._id === created[0]!._id)!;
+    expect(saved).toMatchObject({ nft: { status: "coming-soon", chain: { retired: false, closed: false, sold: 0, facts: { edition: { cap: 1 }, sale: null } } } });
+  });
+
+  test("a chain that can't be read then doesn't stop the save: the next sync reads its facts", async () => {
+    registerOnChain();
+    await call(confirm, DRAFT);
+    const edition = chain.bigmaps.get("editions:7");
+    chain.bigmaps.delete("editions:7");
+    expect(await (await call(finish, DRAFT)).json()).toMatchObject({ ok: true, created: true });
+    expect(memory.collections.media!.find((doc) => doc._id === created[0]!._id)!.nft).not.toHaveProperty("chain");
+    chain.bigmaps.set("editions:7", edition);
+  });
+
   test("a draft not registered can't be finished", async () => {
     expect((await call(finish, DRAFT)).status).toBe(409);
     expect(created).toHaveLength(0);
@@ -285,6 +306,20 @@ describe("a minted artwork's token", () => {
     chain.indexedAsked = 0;
     expect((await call(refresh, MEDIA, { hash: "not-a-hash" })).status).toBe(200);
     expect(chain.indexedAsked).toBe(0);
+  });
+
+  test("an offer answered from the Collections page reads its alert, and no other", async () => {
+    seedMinted();
+    chain.bigmaps.set("editions:7", EDITION);
+    const alert = (key: string) => ({ _id: new ObjectId(), key, openKey: key, state: "open", severity: "warning", readAt: null, steps: [] });
+    memory.collections.admin_alerts = [alert(offerRecordKey(3)), alert(offerRecordKey(4))];
+    expect((await call(refresh, MEDIA, { offers: [3] })).status).toBe(200);
+    const [answered, other] = memory.collections.admin_alerts as { readAt: unknown }[];
+    expect(answered!.readAt).toBeTruthy();
+    expect(other!.readAt).toBeNull();
+    // Anything but an offer's number is ignored.
+    expect((await call(refresh, MEDIA, { offers: ["4", -1, 4.5] })).status).toBe(200);
+    expect(other!.readAt).toBeNull();
   });
 
   test("refresh refuses an item not registered from this site", async () => {

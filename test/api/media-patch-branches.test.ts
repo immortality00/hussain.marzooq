@@ -10,6 +10,8 @@ const { moveStoredMediaAssetToFolder, storeVideoPoster, discardUnsavedPoster } =
 
 vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
 vi.mock("@/lib/auth/admin", () => ({ requireAdminOr401: async () => null }));
+const offersHolding = vi.hoisted(() => vi.fn(async (ids: number[]) => new Map(ids.map((id) => [id, 0]))));
+vi.mock("@/lib/server/nft-offers", () => ({ offersHolding }));
 vi.mock("@/app/api/_lib/revalidate", () => ({ revalidateMediaSurfaces: vi.fn(), revalidateSitePages: vi.fn() }));
 vi.mock("@/lib/server/video-posters", () => ({ storeVideoPoster, discardUnsavedPoster, deleteVideoPoster: vi.fn() }));
 vi.mock("@/lib/server/private-gallery-admin", () => ({
@@ -220,8 +222,23 @@ describe("a minted artwork", () => {
   });
 
   test("can't be deleted until it is retired on-chain", async () => {
-    expect(guardMintedDelete({ nft: STORED })?.status).toBe(409);
-    expect(guardMintedDelete({ nft: { ...STORED, chain: { retired: true } } })).toBeNull();
-    expect(guardMintedDelete({ nft: { status: "available" } })).toBeNull();
+    expect((await guardMintedDelete({ nft: STORED }))?.status).toBe(409);
+    expect(await guardMintedDelete({ nft: { ...STORED, chain: { retired: true } } })).toBeNull();
+    expect(await guardMintedDelete({ nft: { status: "available" } })).toBeNull();
+  });
+
+  test("nor while an offer on it still holds its maker's tez, read fresh; an unread chain refuses too", async () => {
+    const retired = { nft: { ...STORED, chain: { retired: true } } };
+    offersHolding.mockResolvedValueOnce(new Map([[STORED.onchain.tokenId, 2]]));
+    const held = await guardMintedDelete(retired);
+    expect(held?.status).toBe(409);
+    expect((await held!.json()).error).toBe(
+      "Not deleted: 2 offers on it still hold their makers' tez: accept or decline them first, or wait until they are withdrawn or returned."
+    );
+    expect(offersHolding).toHaveBeenLastCalledWith([STORED.onchain.tokenId]);
+    offersHolding.mockRejectedValueOnce(new Error("TzKT answered 503."));
+    const unread = await guardMintedDelete(retired);
+    expect(unread?.status).toBe(502);
+    expect(await guardMintedDelete(retired)).toBeNull();
   });
 });

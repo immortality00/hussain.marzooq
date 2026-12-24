@@ -1,5 +1,5 @@
 import type { ConfirmQuestion } from "@/components/admin/choice-dialog/ConfirmDialog";
-import { shortWallet } from "@/lib/nft/tezos-contracts";
+import { shortWallet, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import {
   VOTE_LIFE_MS,
   type ChangeState,
@@ -104,7 +104,7 @@ export function roleAsk(view: RoleView, step: RoleStep, candidate: string, me: s
     const detail =
       view.role === "payout"
         ? `Every sale and royalty goes to ${shortWallet(me)} from then on.`
-        : `${shortWallet(me)} takes over from ${shortWallet(view.holder)} on all three contracts. Every other open vote ends.`;
+        : `${shortWallet(me)} takes over from ${shortWallet(view.holder)} on all four contracts. Every other open vote ends.`;
     return { question: { heading: `Make this wallet ${name}?`, detail, action: "Take over", variant: "solid" }, done: `${shortWallet(me)} is now ${name}.` };
   }
   return {
@@ -113,7 +113,14 @@ export function roleAsk(view: RoleView, step: RoleStep, candidate: string, me: s
   };
 }
 
-export function minterAsk(step: MinterStep | { kind: "change" } | { kind: "remove"; isSale: boolean }, minter: string, now = Date.now()): Asked {
+/** What stops when a contract is no longer a minter. */
+function withoutMinter(minter: string): string {
+  if (minter === TEZOS_CONTRACTS.sale) return "Nothing can be collected until it is a minter again.";
+  if (minter === TEZOS_CONTRACTS.offers) return "You can't accept an offer for a copy the collection holds until it is a minter again.";
+  return "It can't mint any more.";
+}
+
+export function minterAsk(step: MinterStep | { kind: "change" } | { kind: "remove" }, minter: string, now = Date.now()): Asked {
   const short = shortWallet(minter);
   if (step.kind === "object") return objectQuestion("Object to this minter?", "adding it", now);
   if (step.kind === "withdraw") return withdrawQuestion("adding it", now);
@@ -121,7 +128,7 @@ export function minterAsk(step: MinterStep | { kind: "change" } | { kind: "remov
     return {
       question: {
         heading: `Remove ${short} as a minter?`,
-        detail: step.isSale ? "Nothing can be collected until it is a minter again." : "It can't mint any more.",
+        detail: withoutMinter(minter),
         action: "Remove",
         variant: "danger",
       },

@@ -30,7 +30,7 @@ export function WalletBar({ roleOf, inline = false }: { roleOf?: (address: strin
         <>
           <span className={cn(text, "text-muted-foreground")}>No wallet connected.</span>
           <AdminButton size="sm" variant="solid" onClick={() => void wallet.connect()} disabled={wallet.busy}>
-            {wallet.busy ? "Connecting…" : "Connect wallet"}
+            {wallet.disconnecting ? "Disconnecting…" : wallet.busy ? "Connecting…" : "Connect wallet"}
           </AdminButton>
         </>
       )}

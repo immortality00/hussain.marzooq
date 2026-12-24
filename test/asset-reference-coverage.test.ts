@@ -26,6 +26,8 @@ const COLLECTIONS_WITHOUT_ASSETS = [
   "watch_state",
   // The Alerts screen's alerts: text, links to admin pages and explorers, and their history.
   "admin_alerts",
+  // What the chain last said: histories (addresses, amounts, hashes), the contracts' state and balances.
+  "nft_chain",
 ];
 
 function sourceFiles(dir: string): string[] {

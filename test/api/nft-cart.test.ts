@@ -44,6 +44,7 @@ vi.mock("@/lib/server/tzkt", () => {
     tzktGroupTransactions: async () => (up(), chain.group),
     tzktWalletTokens: async () => (up(), new Map<string, number>()),
     tzktWalletBought: async () => (up(), chain.bought),
+    tzktOffersFor: async () => (up(), new Map()),
   };
 });
 

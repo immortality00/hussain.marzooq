@@ -534,3 +534,203 @@ test("a 1/1's commercial rights are one choice in the window and the cart; remov
   await expect(singleWindow.getByText(/In cart/)).toHaveCount(0);
   await expect(singleWindow.getByRole("button", { name: "Add to cart" })).toBeEnabled();
 });
+
+// Offers (NFT3i). The offers contract is read by the server, so the window's reads are answered here.
+const MAKER = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+const OTHER_MAKER = "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb";
+const DAY = 86_400_000;
+const from = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+
+async function withOffers(page: Page, offers: { id: number; maker: string; amountMutez: number; expiry: string }[], royalty: number | null, owned: Record<string, number>) {
+  await page.addInitScript((address) => window.localStorage.setItem("hm.nft.wallet", address), MAKER);
+  await page.route("**/api/nft/holdings", (route) => route.fulfill({ json: { ok: true, owned, bought: {} } }));
+  await page.route("**/api/nft/*/activity", (route) => route.fulfill({ json: { ok: true, history: [], resale: [], offers, offersRoyalty: royalty } }));
+}
+
+test("an offer can be made on an artwork that isn't for sale: under its floor it is refused in words, and nothing reaches a wallet", async ({ page }) => {
+  const wallet = walletRequests(page);
+  await page.goto(`/nft/${SOLD_NAME}`);
+  const dialog = page.getByRole("dialog", { name: SOLD_TITLE });
+  await dialog.getByRole("button", { name: "Make an offer" }).click();
+  const amount = dialog.getByLabel("Your offer, in tez");
+  await expect(amount).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+  await amount.fill("0.5");
+  await dialog.getByRole("button", { name: /^Offer/ }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("The lowest offer for this artwork is 1 XTZ.");
+  await expect(amount).toHaveAttribute("aria-invalid", "true");
+  await amount.fill("5");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByRole("button", { name: "Make an offer" })).toBeVisible();
+  expect(wallet).toEqual([]);
+});
+
+test("an artwork the site hasn't read from the chain yet can still be asked about", async ({ page }) => {
+  const db = await e2eDb();
+  const unread = { _id: new ObjectId("64b0000000000000000c0116"), slug: "e2e-minted-unread" };
+  const base = await db.collection("media").findOne({ _id: ID });
+  const nft = { ...base!.nft, status: "coming-soon", price: null, onchain: { ...base!.nft.onchain, tokenId: TOKEN_ID - 3 } };
+  delete nft.chain;
+  await db.collection("media").deleteOne({ _id: unread._id });
+  await db.collection("media").insertOne({ ...base, ...unread, title: "E2E Minted Unread", nft });
+  try {
+    await page.goto(`/nft/${unread.slug}`);
+    const popup = page.getByRole("dialog", { name: "E2E Minted Unread" });
+    await expect(popup.getByRole("link", { name: "Inquire" })).toBeVisible();
+    await expect(popup.getByRole("button", { name: "Make an offer" })).toHaveCount(0);
+  } finally {
+    await db.collection("media").deleteOne({ _id: unread._id });
+  }
+});
+
+test("on a phone the offer form's buttons stay on screen, a refusal included", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/nft/${SOLD_NAME}`);
+  const dialog = page.getByRole("dialog", { name: SOLD_TITLE });
+  await dialog.getByRole("button", { name: "Make an offer" }).click();
+  await dialog.getByLabel("Your offer, in tez").fill("0.5");
+  await dialog.getByRole("button", { name: /^Offer/ }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Offer/ })).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeInViewport({ ratio: 1 });
+});
+
+test("the offers on an artwork, highest first: a maker takes their own back, open or expired, and nobody else's", async ({ page }) => {
+  await withOffers(
+    page,
+    [
+      { id: 3, maker: MAKER, amountMutez: 2_000_000, expiry: from(-1) },
+      { id: 2, maker: OTHER_MAKER, amountMutez: 6_000_000, expiry: from(3) },
+      { id: 1, maker: MAKER, amountMutez: 4_000_000, expiry: from(2) },
+    ],
+    1000,
+    {}
+  );
+  await page.goto(`/nft/${NAME}`);
+  const rows = buyWindow(page).getByRole("listitem").filter({ hasText: /Until|Expired/ });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("6");
+  await expect(rows.nth(0).getByRole("button")).toHaveCount(0);
+  await expect(rows.nth(1).getByRole("button", { name: "Withdraw" })).toBeEnabled();
+  await expect(rows.nth(2)).toContainText("Expired");
+  await expect(rows.nth(2).getByRole("button", { name: "Get your tez back" })).toBeEnabled();
+});
+
+test("a holder sees what an offer pays them after the royalty before accepting; their own offer and an expired one aren't among them", async ({ page }) => {
+  const wallet = walletRequests(page);
+  await withOffers(
+    page,
+    [
+      { id: 4, maker: OTHER_MAKER, amountMutez: 9_000_000, expiry: from(-1) },
+      { id: 3, maker: MAKER, amountMutez: 8_000_000, expiry: from(2) },
+      { id: 2, maker: OTHER_MAKER, amountMutez: 5_000_000, expiry: from(3) },
+    ],
+    1000,
+    { [String(TOKEN_ID)]: 1 }
+  );
+  await page.goto(`/nft/${NAME}`);
+  const dialog = buyWindow(page);
+  await dialog.getByRole("button", { name: "Accept the offer" }).click();
+  await expect(dialog.getByText("You receive").locator("..")).toContainText("4.5");
+  await expect(dialog.getByText("Royalty to the artist").locator("..")).toContainText("0.5");
+  await expect(dialog.getByRole("button", { name: "Accept offer" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog.getByRole("button", { name: "Send" })).toBeVisible();
+  expect(wallet).toEqual([]);
+});
+
+test("with no royalty recorded for offers, a holder can't accept one yet", async ({ page }) => {
+  await withOffers(page, [{ id: 2, maker: OTHER_MAKER, amountMutez: 5_000_000, expiry: from(3) }], null, { [String(TOKEN_ID)]: 1 });
+  await page.goto(`/nft/${NAME}`);
+  const dialog = buyWindow(page);
+  await expect(dialog.getByRole("button", { name: "Send" })).toBeVisible();
+  await expect(dialog.getByText(/^Until/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Accept/ })).toHaveCount(0);
+});
+
+test("the flipped card's Make an offer opens the offer's own pop-up, on an artwork for sale and one that isn't", async ({ page }) => {
+  const wallet = walletRequests(page);
+  await page.route("**/api/nft/*/activity", (route) => route.fulfill({ json: { ok: true, history: [], resale: [], offers: [], offersRoyalty: null } }));
+  for (const [name, title] of [[NAME, TITLE], [SOLD_NAME, SOLD_TITLE]] as const) {
+    await page.goto(`/nft/${name}`);
+    const popup = page.getByRole("dialog", { name: title });
+    await popup.getByRole("button", { name: "Close" }).click();
+    await expect(popup).toBeHidden();
+
+    const card = page.locator("article").filter({ has: page.getByRole("button", { name: `View ${title}` }) });
+    await card.hover();
+    await card.getByRole("button", { name: "Make an offer", includeHidden: true }).click();
+    const offer = page.getByRole("dialog", { name: "Make an offer" });
+    await expect(offer.getByRole("link", { name: title })).toHaveAttribute("href", `/nft/${name}`);
+    const amount = offer.getByLabel("Your offer, in tez");
+    await expect(amount).toBeFocused();
+    await amount.fill("0.5");
+    await offer.getByRole("button", { name: /^Offer/ }).click();
+    await expect(offer.getByRole("alert")).toHaveText("The lowest offer for this artwork is 1 XTZ.");
+    await offer.getByRole("button", { name: "Close" }).click();
+    await expect(offer).toHaveCount(0);
+    await expect(popup).toHaveCount(0);
+  }
+  expect(wallet).toEqual([]);
+});
+
+// NFT3i Gate 2, round 2: what the site keeps of the chain shows at once, the important first, and a collector's offers
+// are in one place.
+async function withKeptOffers(offers: { id: number; maker: string; amountMutez: number; expiry: string }[], run: (kept: { name: string; title: string; id: string }) => Promise<void>) {
+  const db = await e2eDb();
+  const id = new ObjectId("64b0000000000000000c0117");
+  const base = await db.collection("media").findOne({ _id: SOLD_ID });
+  await db.collection("media").deleteOne({ _id: id });
+  const facts = { ...base!.nft.chain.facts, offers, offersRoyalty: 1000 };
+  const nft = { ...base!.nft, resale: null, onchain: { ...base!.nft.onchain, tokenId: TOKEN_ID - 4 }, chain: { ...base!.nft.chain, facts } };
+  await db.collection("media").insertOne({ ...base, _id: id, slug: "e2e-minted-offered", title: "E2E Minted Offered", description: "A test.", nft });
+  try {
+    await run({ name: "e2e-minted-offered", title: "E2E Minted Offered", id: String(id) });
+  } finally {
+    await db.collection("media").deleteOne({ _id: id });
+  }
+}
+
+test("the window opens on what the site keeps, before the chain answers: price with its currency and edition, then offers, then the rest", async ({ page }) => {
+  await withKeptOffers([{ id: 900_002, maker: OTHER_MAKER, amountMutez: 6_000_000, expiry: from(3) }], async ({ name, title, id }) => {
+    // The chain never answers in this test.
+    await page.route("**/api/nft/*/activity", () => undefined);
+    const row = { event: "created", who: OTHER_MAKER, other: null, priceMutez: null, quantity: null, commercial: false, marketplace: null, at: "2026-12-20T10:00:00Z", hash: "ooKept" };
+    await page.route("**/api/nft/histories", (route) => route.fulfill({ json: { histories: { [id]: [row] } } }));
+    await page.goto(`/nft/${name}`);
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog.getByText("– XTZ")).toBeVisible();
+    await expect(dialog.getByText("Created", { exact: true })).toBeAttached();
+    await expect(dialog.getByText("Currency", { exact: true })).toHaveCount(0);
+    const top = async (heading: string) => (await dialog.getByText(heading, { exact: true }).first().boundingBox())!.y;
+    const tops = [await top("Price"), await top("Offers"), await top("Description"), await top("Token"), await top("History")];
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    expect(await top("Edition")).toBeCloseTo(tops[0]!, 0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});
+
+test("a collector's offers are in one place: their own to take back, those on what they hold to accept", async ({ page }) => {
+  const wallet = walletRequests(page);
+  const offers = [
+    { id: 900_004, maker: OTHER_MAKER, amountMutez: 5_000_000, expiry: from(3) },
+    { id: 900_003, maker: MAKER, amountMutez: 2_000_000, expiry: from(-1) },
+  ];
+  await withKeptOffers(offers, async ({ name, title }) => {
+    await withOffers(page, offers, 1000, { [String(TOKEN_ID - 4)]: 1 });
+    await page.goto(`/nft/${name}`);
+    await page.getByRole("dialog", { name: title }).getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: /^Offers, \d+$/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Offers" });
+    // Only this artwork's lines: a test database can hold real test offers of the same wallet.
+    const lines = sheet.getByRole("listitem").filter({ hasText: title });
+    await expect(lines).toHaveCount(2);
+    await expect(lines.getByRole("button", { name: "Get your tez back" })).toBeEnabled();
+    await lines.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(sheet.getByText("You receive").locator("..")).toContainText("4.5");
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await expect(sheet.getByText("You receive")).toHaveCount(0);
+    expect(wallet).toEqual([]);
+  });
+});

@@ -49,18 +49,20 @@ describe("NftPrice", () => {
     expect(html).not.toMatch(TYPED_SIGNS);
   });
 
-  it("says Price on request when there is no price", () => {
-    expect(renderToStaticMarkup(createElement(NftPrice, { item: nft("XTZ", null) }))).toBe("Price on request");
+  it("no price is – and the currency, on the card and in the window", () => {
+    expect(renderToStaticMarkup(createElement(NftPrice, { item: nft("XTZ", null) }))).toMatch(/^<span[^>]*>– <svg[^>]*aria-label="XTZ"/);
+    expect(renderToStaticMarkup(createElement(NftPrice, { item: nft("ETH", null), named: true }))).toMatch(/^<span[^>]*>– ETH<\/span>$/);
+    expect(renderToStaticMarkup(createElement(NftPrice, { item: nft("ETH", 4), named: true }))).toMatch(/^<span[^>]*>4 ETH<\/span>$/);
   });
 
-  it("an artwork minted here shows the chain's price, exact; Free only at a free artwork's 1 mutez; — when not on sale", () => {
+  it("an artwork minted here shows the chain's price, exact; Free only at a free artwork's 1 mutez; – when not on sale", () => {
     const minted = (priceMutez: number | null, free = false) =>
       renderToStaticMarkup(createElement(NftPrice, { item: { ...nft("XTZ", 99), token: { free, priceMutez } } as unknown as PublicNftItem }));
     expect(minted(2_500_000)).toMatch(/^<span[^>]*>2\.5 <svg[^>]*aria-label="XTZ"/);
     expect(minted(1, true)).toBe("Free");
     // A free artwork listed at a price shows that price: the total a buyer sends.
     expect(minted(5_000_000, true)).toMatch(/^<span[^>]*>5 <svg/);
-    expect(minted(null)).toBe("—");
+    expect(minted(null)).toMatch(/^<span[^>]*>– <svg[^>]*aria-label="XTZ"/);
   });
 });
 

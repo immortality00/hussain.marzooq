@@ -42,7 +42,8 @@ export function NftOwnedBadge({
       ) : (
         <span>
           You own <RollingNumber value={count} />
-          {long ? (count === 1 ? " edition" : " editions") : null}
+          {/* On a phone the status badge shares the artwork's width: the short wording keeps them apart. */}
+          {long ? <span className="max-sm:sr-only">{count === 1 ? " edition" : " editions"}</span> : null}
         </span>
       )}
     </span>

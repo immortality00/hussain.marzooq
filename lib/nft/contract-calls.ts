@@ -8,8 +8,8 @@ import { TEZOS_CONTRACTS } from "./tezos-contracts";
 
 export type ContractCall = { contract: string; entrypoint: string; args: unknown; amountMutez?: number };
 
-const { collection, sale, payout } = TEZOS_CONTRACTS;
-const all = [collection, sale, payout];
+const { collection, sale, payout, offers } = TEZOS_CONTRACTS;
+const all = [collection, sale, payout, offers];
 
 export const registerCall = (metadataUri: string, r: Registration): ContractCall => ({
   contract: collection,
@@ -78,7 +78,11 @@ export function saleLeftoverCalls(tokenId: number, chain: { sale: unknown; comme
   ];
 }
 
-export const pauseAllCall = (paused: boolean): ContractCall => ({ contract: sale, entrypoint: "set_paused", args: paused });
+/** Pausing or resuming every sale: the sale contract's listings and the offers contract's offers, in one approval. */
+export const pauseAllCalls = (paused: boolean): ContractCall[] => [
+  { contract: sale, entrypoint: "set_paused", args: paused },
+  { contract: offers, entrypoint: "set_paused", args: paused },
+];
 
 export type BuyInput = { tokenId: number; quantity: number; recipient: string; commercial: boolean; amountMutez: number };
 
@@ -130,10 +134,59 @@ export const fulfillAskCall = (askId: number, copies: number, amountMutez: numbe
   amountMutez,
 });
 
+/** An offer of `amountMutez` for one copy of the artwork, held by the offers contract until `expiry` (NFT3i). */
+export const offerCall = (tokenId: number, expiry: string, amountMutez: number): ContractCall => ({
+  contract: offers,
+  entrypoint: "offer",
+  args: { token_id: String(tokenId), expiry },
+  amountMutez,
+});
+
+/** Its maker takes an offer back: its tez goes home. */
+export const withdrawOfferCall = (offerId: number): ContractCall => ({ contract: offers, entrypoint: "withdraw", args: String(offerId) });
+
+/** Expired offers returned to their makers (anyone can send it). */
+export const returnExpiredCall = (offerIds: number[]): ContractCall => ({
+  contract: offers,
+  entrypoint: "return_expired",
+  args: offerIds.map(String),
+});
+
+/** Offers declined by the admin: each one's tez goes back to its maker. */
+export const declineOffersCall = (offerIds: number[]): ContractCall => ({
+  contract: offers,
+  entrypoint: "decline",
+  args: offerIds.map(String),
+});
+
+/** The admin accepts an offer for a copy the collection holds: the collection hands it over and pays the payout contract. */
+export const acceptHeldCall = (offerId: number): ContractCall => ({ contract: offers, entrypoint: "accept_held", args: String(offerId) });
+
+/**
+ * A holder accepts an offer for their own copy, in one approval: the offers contract becomes their operator for that
+ * token only, takes the copy to the offer's maker and pays them (the royalty to the payout contract), and stops being
+ * their operator — nothing stays approved.
+ */
+export function acceptOfferCalls(holder: string, tokenId: number, offerId: number): ContractCall[] {
+  const operator = { owner: holder, operator: offers, token_id: String(tokenId) };
+  return [
+    { contract: collection, entrypoint: "update_operators", args: [{ add_operator: operator }] },
+    { contract: offers, entrypoint: "accept", args: String(offerId) },
+    { contract: collection, entrypoint: "update_operators", args: [{ remove_operator: operator }] },
+  ];
+}
+
+/** The artwork's royalty for offers a holder accepts, recorded once (basis points, at most 2,500). */
+export const setRoyaltyCall = (tokenId: number, royaltyBps: number): ContractCall => ({
+  contract: offers,
+  entrypoint: "set_royalty",
+  args: { token_id: String(tokenId), royalty: String(royaltyBps) },
+});
+
 export type WalletRole = "admin" | "guardian";
 export type VoteAction = "propose" | "cancel" | "accept";
 
-/** A change of admin or guardian is voted on all three contracts at once: one approval per wallet. */
+/** A change of admin or guardian is voted on all four contracts at once: one approval per wallet. */
 export function controlVoteCalls(role: WalletRole, action: VoteAction, candidate: string | null): ContractCall[] {
   const entrypoint = `${action}_${role}`;
   return all.map((contract) => ({ contract, entrypoint, args: action === "propose" ? candidate : null }));

@@ -45,6 +45,7 @@ export const NFT_CHAINS = ["tezos"] as const;
 export type NftChainKey = (typeof NFT_CHAINS)[number];
 export const NFT_FOCUS = [
   "wallet",
+  "offers",
   "wallets",
   "admin",
   "guardian",
@@ -53,6 +54,7 @@ export const NFT_FOCUS = [
   "collection",
   "minters",
   "sale",
+  "offers-contract",
   "payout-contract",
   "settings",
   "unfinished",

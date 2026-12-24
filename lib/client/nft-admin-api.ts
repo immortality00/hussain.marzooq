@@ -1,10 +1,14 @@
 import { adminWrite, type AdminSlice } from "@/lib/client/admin-store";
 import type { IdentityAnswer } from "@/lib/client/admin-security-api";
+import { LATE_STATUSES, ReadFailure } from "@/lib/client/nft-public-api";
 import { expectVersion, throwIfRecordChanged } from "@/lib/record-changed";
 import type { CollectionSettings } from "@/lib/nft/collection-settings";
+import type { OpenOffer } from "@/lib/nft/offers";
 import type { Registration } from "@/lib/nft/registration";
 import type { TokenChainState } from "@/lib/nft/token-state";
 import type { ContractsState } from "@/lib/server/nft-contracts-state";
+import type { HistoryRow } from "@/lib/nft/history";
+import type { ArtworkOffers, OfferedArtwork } from "@/lib/server/nft-offers";
 import type { WalletCopy } from "@/lib/server/nft-wallet-copies";
 import type { SavedMedia } from "@/app/admin/(protected)/media/lib/media-store";
 
@@ -53,22 +57,45 @@ export async function discardMintDraft(id: string, notSent: boolean) {
   await post(`${NFT_API}/drafts/${id}/discard`, { notSent }, ["nft"]);
 }
 
-/** The three contracts as the chain holds them now, and the tez (in mutez) each wallet of the collection holds. */
-/** The contracts and the wallets' balances as the chain holds them now. */
-export async function readChain(): Promise<{ contracts: ContractsState; balances: Record<string, number> }> {
-  const res = await fetch(`${NFT_API}/chain`, { cache: "no-store" });
+/** A read of the chain through the site; one that came back late can be asked again (readPatiently). */
+async function readFrom(path: string, failed: string): Promise<Reply> {
+  const res = await fetch(`${NFT_API}/${path}`, { cache: "no-store" });
   const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
-  if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The chain could not be read (${res.status}).`);
+  if (res.ok) return body;
+  throw new ReadFailure(typeof body.error === "string" ? body.error : `${failed} (${res.status}).`, LATE_STATUSES.has(res.status), body);
+}
+
+const readOffers = (path: string) => readFrom(path, "The offers could not be read");
+
+/** The contracts and the wallets' balances (in mutez) as the chain holds them now. */
+export async function readChain(): Promise<{ contracts: ContractsState; balances: Record<string, number> }> {
+  const body = await readFrom("chain", "The chain could not be read");
   const balances = body.balances && typeof body.balances === "object" ? (body.balances as Record<string, number>) : {};
   return { contracts: body.contracts as ContractsState, balances };
 }
 
 /** The copies of this collection a wallet holds, each with its artwork on the site (Copies in this wallet). */
 export async function readWalletCopies(wallet: string): Promise<WalletCopy[]> {
-  const res = await fetch(`${NFT_API}/wallet-copies?wallet=${encodeURIComponent(wallet)}`, { cache: "no-store" });
-  const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
-  if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The wallet's copies could not be read (${res.status}).`);
+  const body = await readFrom(`wallet-copies?wallet=${encodeURIComponent(wallet)}`, "The wallet's copies could not be read");
   return Array.isArray(body.copies) ? (body.copies as WalletCopy[]) : [];
+}
+
+/** Every offer still holding tez, by artwork (Collections → Offers), read fresh from the chain. */
+export async function readAllOffers(wallet: string | null): Promise<OfferedArtwork[]> {
+  const body = await readOffers(`offers${wallet ? `?wallet=${encodeURIComponent(wallet)}` : ""}`);
+  return Array.isArray(body.artworks) ? (body.artworks as OfferedArtwork[]) : [];
+}
+
+/** A minted artwork's history, read fresh from the chain (an offer's pop-up). */
+export async function readTokenHistory(mediaId: string): Promise<HistoryRow[]> {
+  const body = await readFrom(`tokens/${encodeURIComponent(mediaId)}/activity`, "The history could not be read");
+  return Array.isArray(body.history) ? (body.history as HistoryRow[]) : [];
+}
+
+/** The offers still holding tez on a minted artwork and its royalty for offers, read fresh from the chain (NFT3i). */
+export async function readTokenOffers(mediaId: string): Promise<ArtworkOffers> {
+  const body = await readOffers(`tokens/${encodeURIComponent(mediaId)}/offers`);
+  return { offers: Array.isArray(body.offers) ? (body.offers as OpenOffer[]) : [], royalty: typeof body.royalty === "number" ? body.royalty : null };
 }
 
 export async function readContracts(): Promise<ContractsState> {
@@ -120,9 +147,11 @@ export async function followAdminOperation(
   throw new OperationNotSeen();
 }
 
-/** Re-reads a minted artwork's token; after an action, its operation's hash makes the read wait for TzKT to show it. */
-export async function refreshMintedToken(mediaId: string, hash?: string): Promise<TokenRefresh> {
-  return (await post(`${NFT_API}/tokens/${mediaId}/refresh`, hash ? { hash } : {}, ["media"])) as unknown as TokenRefresh;
+/** Re-reads a minted artwork's token; after an action, its operation's hash makes the read wait for TzKT to show it.
+ * `offers`: those that action answered, whose alerts the site then reads. */
+export async function refreshMintedToken(mediaId: string, hash?: string, offers: number[] = []): Promise<TokenRefresh> {
+  const body = { ...(hash ? { hash } : {}), ...(offers.length ? { offers } : {}) };
+  return (await post(`${NFT_API}/tokens/${mediaId}/refresh`, body, offers.length ? ["media", "alerts"] : ["media"])) as unknown as TokenRefresh;
 }
 
 /** Re-reads every artwork minted here (after all sales are paused or resumed); the NFT page follows. */

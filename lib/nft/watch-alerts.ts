@@ -4,11 +4,12 @@ import { FREE_MUTEZ } from "./mint-fields";
 import { priceText } from "./purchase";
 import { explorerUrl, NETWORK_LABEL, shortWallet, TEZOS_CONTRACTS } from "./tezos-contracts";
 
-// The alerts for the three contracts' events (hussain-nft-contracts: control.py, minters.py, payout.py,
-// collection.py, sale.py). Who controls the contracts — votes, objections, new wallets, minters, pausing every
-// sale, a purchase through any sale contract but the site's — is one alert per operation; anything else changed on an
-// artwork is one summary per check, and so are sales (the sale contract's `sold`: the collection's own `bought`, sent
-// with it, says the same).
+// The alerts for the four contracts' events (hussain-nft-contracts: control.py, minters.py, payout.py,
+// collection.py, sale.py, offers.py). Who controls the contracts — votes, objections, new wallets, minters, pausing
+// every sale, a purchase through any sale contract but the site's two — is one alert per operation; a new offer is one
+// alert each, to look at (NFT3i); anything else changed on an artwork is one summary per check, and so are sales (the
+// sale contract's `sold` and the offers contract's `offer_accepted`: the collection's own `bought`, sent with them,
+// says the same).
 // An event this file doesn't know is treated as a control event: better a strange alert than a silent change.
 // Each alert opens the place that shows it: the wallet's row, the contract's row, or the artwork's token panel.
 
@@ -34,7 +35,8 @@ export type WatchAlertContext = {
   mediaIds?: Map<string, string>;
 };
 
-export type WatchAlerts = { security: KeyedMessage[]; routine: KeyedMessage[] };
+/** `offers`: one alert per new offer, opening the Collections page's Offers, to accept or decline. */
+export type WatchAlerts = { security: KeyedMessage[]; offers: KeyedMessage[]; routine: KeyedMessage[] };
 
 const HOUR_MS = 60 * 60_000;
 // The contracts' own durations (control.py): a lone vote waits 48 hours, a vote counts for 9 days, and a change both
@@ -72,7 +74,7 @@ export function decodeHistoryText(hex: unknown): string {
 }
 
 /** `place`: where a control event shows on the Collections page. */
-type Described = { title: string; sentence: string; kind: "control" | "artwork" | "sale"; place?: NftFocus };
+type Described = { title: string; sentence: string; kind: "control" | "offer" | "artwork" | "sale"; place?: NftFocus };
 
 function describer(ctx: WatchAlertContext) {
   const who = namer(ctx);
@@ -167,10 +169,59 @@ function describer(ctx: WatchAlertContext) {
           place: "minters",
         };
       }
-      case "all_paused":
+      case "all_paused": {
+        // Pause all sales switches the sale contract and the offers contract in one approval.
+        const offers = event.contract === TEZOS_CONTRACTS.offers;
         return event.payload === true
-          ? { title: "All sales paused", sentence: "Every sale is paused.", kind: "control", place: "sale" }
-          : { title: "All sales resumed", sentence: "Sales are open again.", kind: "control", place: "sale" };
+          ? { title: "All sales paused", sentence: offers ? "Offers are paused too." : "Every sale is paused.", kind: "control", place: "sale" }
+          : { title: "All sales resumed", sentence: offers ? "Offers are open again." : "Sales are open again.", kind: "control", place: "sale" };
+      }
+      default:
+        return null;
+    }
+  }
+
+  function offer(event: ContractEvent): Described | null {
+    if (event.contract !== TEZOS_CONTRACTS.offers) return null;
+    const payload = record(event.payload);
+    const name = artwork(payload.token_id);
+    const amount = priceText(count(payload.amount));
+    const maker = who(text(payload.maker));
+    switch (event.tag) {
+      case "offer_made":
+        return { ...offerAlertText({ name, amountMutez: count(payload.amount), maker, expiry: text(payload.expiry) }), kind: "offer" };
+      case "offer_withdrawn":
+        return { title: `Offer withdrawn — ${name}`, sentence: `${startSentence(maker)} withdrew its offer of ${amount} for ${name}.`, kind: "artwork" };
+      case "offer_declined":
+        return {
+          title: `Offer declined — ${name}`,
+          sentence: `The offer of ${amount} from ${maker} for ${name} was declined; its tez went back.`,
+          kind: "artwork",
+        };
+      case "offer_returned":
+        return {
+          title: `Offer returned — ${name}`,
+          sentence: `The expired offer of ${amount} from ${maker} for ${name} went back to its maker.`,
+          kind: "artwork",
+        };
+      case "offer_accepted": {
+        const seller = text(payload.seller);
+        const royalty = count(payload.royalty);
+        return {
+          title: `Offer accepted — ${name}`,
+          sentence:
+            seller === TEZOS_CONTRACTS.collection
+              ? `${startSentence(name)} sold to ${maker} for ${amount}, their accepted offer. The tez went to the payout wallet.`
+              : `${startSentence(who(seller))} sold a copy of ${name} to ${maker} for ${amount}, accepting an offer${royalty ? `; ${priceText(royalty)} royalty` : ""}.`,
+          kind: "sale",
+        };
+      }
+      case "royalty_set":
+        return {
+          title: `Royalty for offers — ${name}`,
+          sentence: `${startSentence(name)}'s royalty for offers is recorded: ${count(payload.royalty) / 100}%.`,
+          kind: "artwork",
+        };
       default:
         return null;
     }
@@ -289,6 +340,7 @@ function describer(ctx: WatchAlertContext) {
   return function describe(event: ContractEvent): Described {
     return (
       control(event) ??
+      offer(event) ??
       minter(event) ??
       piece(event) ?? {
         title: "Unknown contract event",
@@ -304,6 +356,7 @@ function describer(ctx: WatchAlertContext) {
 function contractPlace(address: string): NftFocus {
   if (address === TEZOS_CONTRACTS.collection) return "collection";
   if (address === TEZOS_CONTRACTS.sale) return "sale";
+  if (address === TEZOS_CONTRACTS.offers) return "offers-contract";
   if (address === TEZOS_CONTRACTS.payout) return "payout-contract";
   return "contracts";
 }
@@ -335,11 +388,25 @@ export function tokenIdOf(event: ContractEvent): string | null {
   return typeof value === "string" && /^\d+$/.test(value) ? value : null;
 }
 
-/** What a sale brought in: nothing for a free one (1 mutez a copy). */
+/** What a sale brought in: nothing for a free one (1 mutez a copy); for an offer a holder accepted, its royalty. */
 function paidOf(event: ContractEvent): number {
   const payload = record(event.payload);
+  if (event.tag === "offer_accepted") {
+    return payload.seller === TEZOS_CONTRACTS.collection ? count(payload.amount) : count(payload.royalty);
+  }
   const paid = count(payload.paid);
   return event.tag === "sold" && paid <= Math.max(1, count(payload.quantity)) * FREE_MUTEZ ? 0 : paid;
+}
+
+/** An offer's own alert, by its number on this offers contract: the watch and the site's own check raise the same one. */
+export const offerAlertKey = (offerId: string | number) => `offer:${TEZOS_CONTRACTS.offers}:${offerId}`;
+
+/** A new offer in words, as its alert says it; `maker` already named (a short address, or whose wallet it is). */
+export function offerAlertText(offer: { name: string; amountMutez: number; maker: string; expiry: string }) {
+  return {
+    title: `Offer — ${offer.name}`,
+    sentence: `${startSentence(offer.maker)} offered ${priceText(offer.amountMutez)} for ${offer.name}, until ${dubaiTime(offer.expiry)}.`,
+  };
 }
 
 /** The alerts for one check's new events, oldest first. */
@@ -357,14 +424,21 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
       .map((event) => `${operationOf(event)}:${tokenIdOf(event)}`)
   );
 
+  // A mint records its royalty for offers in the registration's own operation: the registration already says it's minted.
+  const registered = new Set(events.filter((event) => event.tag === "registered").map((event) => `${operationOf(event)}:${tokenIdOf(event)}`));
+
   const operations = new Map<string, { events: ContractEvent[]; described: Described[] }>();
   const artwork: { event: ContractEvent; described: Described }[] = [];
   const sales: { event: ContractEvent; described: Described }[] = [];
+  const offers: KeyedMessage[] = [];
 
   for (const event of events) {
     if (event.tag === "commercial_rights_added" && boughtRights.has(`${operationOf(event)}:${tokenIdOf(event)}`)) continue;
-    // The site's own sale contract says it in its `sold`; a purchase through any other one is an alert of its own.
-    if (event.tag === "bought" && record(event.payload).seller === TEZOS_CONTRACTS.sale) continue;
+    if (event.tag === "royalty_set" && registered.has(`${operationOf(event)}:${tokenIdOf(event)}`)) continue;
+    // The site's own sale contract says it in its `sold`, the offers contract in its `offer_accepted`; a purchase
+    // through any other one is an alert of its own.
+    const seller = record(event.payload).seller;
+    if (event.tag === "bought" && (seller === TEZOS_CONTRACTS.sale || seller === TEZOS_CONTRACTS.offers)) continue;
     const described = describe(event);
     if (described.kind === "control") {
       const hash = operationOf(event);
@@ -372,6 +446,18 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
       operation.events.push(event);
       operation.described.push(described);
       operations.set(hash, operation);
+    } else if (described.kind === "offer") {
+      const hash = operationOf(event);
+      offers.push({
+        key: offerAlertKey(text(record(event.payload).offer_id)),
+        message: {
+          title: described.title,
+          body: cut(described.sentence),
+          lines: [described.sentence, `On ${network}, ${dubaiTime(event.timestamp)}.`],
+          link: hash.startsWith("event-") ? undefined : { lead: "The operation on TzKT:", href: explorerUrl(hash) },
+          url: adminNftHref("offers"),
+        },
+      });
     } else {
       (described.kind === "sale" ? sales : artwork).push({ event, described });
     }
@@ -441,6 +527,6 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
     });
   }
 
-  return { security, routine };
+  return { security, offers, routine };
 }
 

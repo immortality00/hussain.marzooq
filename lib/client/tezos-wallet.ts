@@ -5,8 +5,8 @@ import { isBalanceShort, isContractRefusal } from "@/lib/nft/contract-errors";
 import { TEZOS_CONTRACTS, WALLETCONNECT_RELAY } from "@/lib/nft/tezos-contracts";
 
 // The Tezos wallet — the admin's on NFT screens, a collector's once they press Buy — through Taquito's
-// Beacon wallet (pinned exactly, @ecadlabs/beacon-* inside). Loaded only when one of those needs it, never
-// with a page. Every call is signed in the wallet; this code never holds a key. Ending a session is
+// Beacon wallet (pinned exactly: 25.2.0 since NFT3i, @ecadlabs/beacon-* 4.9.0-ecad inside). Loaded only when one of
+// those needs it, never with a page. Every call is signed in the wallet; this code never holds a key. Ending a session is
 // wallet.disconnect(), never clearActiveAccount() (Tezos Agora advisory, 2026-03-02). Checked against
 // Taquito's dApp Best Practices Checklist (25.1.3, 2026-11-24): one wallet per session, the account followed
 // before any permission is asked, Taquito's cached account cleared on every switch, contracts read once,
@@ -96,6 +96,20 @@ export async function disconnectWallet() {
     // Taquito 25.1.x needs a new wallet instance to connect again after a disconnect.
     session = null;
   }
+}
+
+/**
+ * The id the collection gives the next artwork registered, read from the node at this moment (TzKT can be seconds
+ * behind): a mint records the artwork's royalty for offers in the same approval as its registration (NFT3i). Only the
+ * admin registers, so nothing can take the id in between; were it stale, the offers contract refuses and nothing lands.
+ */
+export async function nextTokenId(): Promise<number> {
+  const { tezos, contracts } = await load();
+  const contract = await contractAt(contracts, tezos, TEZOS_CONTRACTS.collection);
+  const storage = await contract.storage<{ next_token_id?: { toNumber?: () => number } }>();
+  const id = storage.next_token_id?.toNumber?.();
+  if (id === undefined || !Number.isSafeInteger(id) || id < 0) throw new Error("The collection's next token id couldn't be read.");
+  return id;
 }
 
 export async function walletPublicKey(): Promise<string> {

@@ -113,7 +113,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const found = await findByIdOr404(db, "media", oid);
   if (found instanceof Response) return found;
   const media = found.doc;
-  const minted = guardMintedDelete(media);
+  const minted = await guardMintedDelete(media);
   if (minted) return minted;
 
   const mediaAsset = getStoredMediaAsset(media);

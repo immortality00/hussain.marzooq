@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { SearchInput } from "@/components/search/SearchInput";
 import { ChipScroller } from "@/components/shared/ChipScroller";
@@ -25,6 +25,7 @@ export default function NftFilters({
   statusFilter,
   setStatusFilter,
   wallet = false,
+  offers = null,
 }: {
   query: string;
   setQuery: (value: string) => void;
@@ -33,6 +34,8 @@ export default function NftFilters({
   setStatusFilter: (value: StatusFilter) => void;
   /** The page has artworks minted here: Connect wallet shows, and the cart once it holds one. */
   wallet?: boolean;
+  /** The connected wallet's offers, beside the cart. */
+  offers?: ReactNode;
 }) {
   // A search brought back by Back opens with its words, without taking the focus.
   const [searchOpen, setSearchOpen] = useState(query !== "");
@@ -106,6 +109,7 @@ export default function NftFilters({
           {wallet ? (
             <>
               <CollectorButton />
+              {offers}
               <CartButton />
             </>
           ) : null}

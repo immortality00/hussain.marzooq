@@ -14,6 +14,8 @@ const { chain, revalidated } = vi.hoisted(() => ({
     indexed: [] as boolean[],
     holders: new Map<string, number>(),
     burned: new Map<string, number>(),
+    // The offers still holding tez, by token id (NFT3i).
+    offers: new Map<number, unknown[]>(),
     // objkt's valid resale listings by token id, or "fail" when objkt doesn't answer.
     listings: new Map<string, unknown[]>() as Map<string, unknown[]> | "fail",
   },
@@ -26,7 +28,9 @@ vi.mock("@/lib/server/request-guards", () => ({
   consumeFixedWindowRateLimit: async () => ({ limited: false, count: 1, resetAt: "" }),
 }));
 vi.mock("@/lib/server/public-profile-links", () => ({ publicProfileSlugs: async () => new Map() }));
-vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidated.push(path) }));
+vi.mock("next/cache", () => ({ revalidatePath: (path: string) => revalidated.push(path), revalidateTag: (tag: string) => revalidated.push(tag), unstable_cache: <T,>(read: T) => read }));
+const refreshed = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("@/lib/server/nft-history-refresh", () => ({ refreshKeptHistories: refreshed }));
 vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async () => ({ paused: chain.paused.length > 1 ? chain.paused.shift() : chain.paused[0] }),
   tzktBigMapValues: async (_contract: string, map: string, keys: string[]) =>
@@ -34,6 +38,8 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktTokenCounts: async (_contract: string, ids: string[]) =>
     new Map(ids.map((id) => [id, { holders: chain.holders.get(id) ?? 0, burned: chain.burned.get(id) ?? 0 }])),
   tzktOperationIndexed: async () => chain.indexed.shift() ?? true,
+  tzktOffersFor: async () => chain.offers,
+  tzktAllOffers: async () => chain.offers,
 }));
 
 vi.mock("@/lib/server/objkt", () => ({
@@ -44,7 +50,8 @@ vi.mock("@/lib/server/objkt", () => ({
   },
 }));
 
-import { syncMintedTokens, waitForIndexed } from "@/lib/server/nft-sync";
+import { offerRecordKey } from "@/lib/server/alerts/offers";
+import { syncMintedTokens, syncNftChainIfDue, waitForIndexed } from "@/lib/server/nft-sync";
 import { POST as sync } from "@/app/api/admin/nft/tokens/sync/route";
 import { getPublicNfts } from "@/lib/server/public-nfts";
 import { memoryDb } from "@/test/support/memory-db";
@@ -82,6 +89,7 @@ beforeEach(() => {
   chain.indexed = [];
   chain.holders = new Map();
   chain.burned = new Map();
+  chain.offers = new Map();
   chain.listings = new Map();
   chain.bigmaps = new Map<string, unknown>([
     ["editions:2", EDITION],
@@ -235,6 +243,22 @@ describe("POST /api/admin/nft/tokens/sync", () => {
     expect(revalidated).toEqual(["/(site)/nft"]);
     expect(await (await post({})).json()).toEqual({ ok: true, checked: 2, changed: 0 });
     expect(revalidated).toEqual(["/(site)/nft"]);
+  });
+});
+
+describe("the background sync", () => {
+  test("keeps each artwork's offers with its facts, and an alert for every open one", async () => {
+    const offer = { id: 5, maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amountMutez: 3_000_000, expiry: "2027-01-01T00:00:00Z" };
+    chain.offers = new Map([[2, [offer]]]);
+    await syncNftChainIfDue();
+    const listed = memory.collections.media!.find((doc) => doc.title === "Listed") as { nft: { chain: { facts: { offers: unknown[] } } } };
+    expect(listed.nft.chain.facts.offers).toEqual([offer]);
+    expect(memory.collections.admin_alerts).toMatchObject([{ key: offerRecordKey(5), source: "contracts", severity: "warning", readAt: null }]);
+    expect(refreshed).toHaveBeenCalled();
+    expect(revalidated).toContain("/(site)/nft");
+    // Every 5 minutes at most: a second call in between reads nothing.
+    await syncNftChainIfDue();
+    expect(refreshed).toHaveBeenCalledTimes(1);
   });
 });
 

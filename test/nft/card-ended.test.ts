@@ -74,7 +74,7 @@ describe("an open edition's end on its card", () => {
     expect(view.getAllByText("Inquire")).toHaveLength(1);
     expect(view.queryByText("Buy")).toBeNull();
     // Its own price goes with the sale: no price it can still be collected at.
-    expect(priceOf(view.container)).toBe("—");
+    expect(priceOf(view.container)).toBe("–");
   });
 
   test("rendered after it closed: Ended from the first paint, never Sold", () => {

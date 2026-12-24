@@ -1,7 +1,7 @@
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { tzktBalances, tzktBigMapEntries, tzktStorage } from "./tzkt";
 
-// The three contracts as the Collections page shows them: who controls each one and the votes in flight.
+// The four contracts as the Collections page shows them: who controls each one and the votes in flight.
 
 export type Vote = { candidate: string | null; at: string; epoch: number };
 export type Votes = { byAdmin: Vote | null; byGuardian: Vote | null };
@@ -21,6 +21,8 @@ export type ControlState = {
 export type ContractsState = {
   collection: ControlState & { minters: string[]; minterVotes: { minter: string; votes: Votes }[]; nextTokenId: number };
   sale: ControlState & { paused: boolean };
+  /** The offers contract (NFT3i): paused with the sale by Pause all sales. */
+  offers: ControlState & { paused: boolean };
   payout: ControlState & { wallet: string; payoutVotes: Votes; payoutApproved: Approval | null };
   readAt: string;
 };
@@ -61,15 +63,16 @@ function control(address: string, storage: Record<string, unknown>): ControlStat
 }
 
 export async function readContractsState(): Promise<ContractsState> {
-  const { collection, sale, payout } = TEZOS_CONTRACTS;
-  const [collectionStorage, saleStorage, payoutStorage, minters, minterVotes] = await Promise.all([
+  const { collection, sale, payout, offers } = TEZOS_CONTRACTS;
+  const [collectionStorage, saleStorage, payoutStorage, offersStorage, minters, minterVotes] = await Promise.all([
     tzktStorage(collection),
     tzktStorage(sale),
     tzktStorage(payout),
+    tzktStorage(offers),
     tzktBigMapEntries(collection, "minters"),
     tzktBigMapEntries(collection, "minter_votes"),
   ]);
-  if (!collectionStorage || !saleStorage || !payoutStorage) throw new Error("TzKT doesn't know one of the contracts.");
+  if (!collectionStorage || !saleStorage || !payoutStorage || !offersStorage) throw new Error("TzKT doesn't know one of the contracts.");
 
   return {
     collection: {
@@ -79,6 +82,7 @@ export async function readContractsState(): Promise<ContractsState> {
       nextTokenId: number(collectionStorage.next_token_id),
     },
     sale: { ...control(sale, saleStorage), paused: saleStorage.paused === true },
+    offers: { ...control(offers, offersStorage), paused: offersStorage.paused === true },
     payout: {
       ...control(payout, payoutStorage),
       wallet: text(payoutStorage.payout),
@@ -91,14 +95,16 @@ export async function readContractsState(): Promise<ContractsState> {
 
 /** The wallets of the collection — every admin wallet and guardian, and the payout wallet — in the order shown. */
 export function collectionWallets(contracts: ContractsState): string[] {
-  const { collection, sale, payout } = contracts;
+  const { collection, sale, payout, offers } = contracts;
   const addresses = [
     collection.administrator,
     sale.administrator,
     payout.administrator,
+    offers.administrator,
     collection.guardian,
     sale.guardian,
     payout.guardian,
+    offers.guardian,
     payout.wallet,
   ];
   return [...new Set(addresses.filter(Boolean))];

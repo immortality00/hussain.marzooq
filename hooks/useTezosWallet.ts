@@ -7,11 +7,18 @@ import { activeWalletAddress, connectWallet, disconnectWallet, hasStoredWallet, 
 // The connected wallet, shared by every wallet screen of a page: connecting on the Collections page shows on
 // the media editor too; on the NFT page, the Buy panel and its window. One store for the page.
 
-type WalletState = { address: string | null; busy: boolean; error: string | null; restored: boolean };
+type WalletState = {
+  address: string | null;
+  busy: boolean;
+  /** Busy letting a wallet go: its account clears at once, but closing its relay connection can take half a minute. */
+  disconnecting: boolean;
+  error: string | null;
+  restored: boolean;
+};
 
-let current: WalletState = { address: null, busy: false, error: null, restored: false };
+let current: WalletState = { address: null, busy: false, disconnecting: false, error: null, restored: false };
 const listeners = new Set<() => void>();
-const SERVER: WalletState = { address: null, busy: false, error: null, restored: false };
+const SERVER: WalletState = { address: null, busy: false, disconnecting: false, error: null, restored: false };
 
 function set(next: Partial<WalletState>) {
   current = { ...current, ...next };
@@ -47,11 +54,11 @@ async function connect() {
 }
 
 async function disconnect() {
-  set({ busy: true, error: null });
+  set({ busy: true, disconnecting: true, error: null });
   try {
     await disconnectWallet();
   } finally {
-    set({ address: null, busy: false });
+    set({ address: null, busy: false, disconnecting: false });
   }
 }
 

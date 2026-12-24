@@ -2,20 +2,16 @@
 
 import { useState } from "react";
 import { historyLabel, type HistoryRow } from "@/lib/nft/history";
+import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
 import { explorerUrl } from "@/lib/nft/tezos-contracts";
 import { localDateTime } from "@/lib/nft/time-left";
-import type { PublicNftItem } from "@/lib/server/public-nfts";
-import { NftBox } from "../NftBox";
-import { ResaleRows } from "./resale/ResaleRows";
-import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
 import { TezPrice } from "./TezPrice";
-import { listingsOf, type ArtworkActivity } from "./useArtworkActivity";
 import { QUIET_LINK, WalletLink } from "./WalletLink";
 
 const SHOWN = 8;
 
 function Row({ entry }: { entry: HistoryRow }) {
-  const between = entry.event === "sent" || entry.event === "resale-sold";
+  const between = entry.event === "sent" || entry.event === "resale-sold" || (entry.event === "offer-accepted" && entry.other !== null);
   return (
     <li className="space-y-1 border-t border-border py-2.5 first:border-t-0 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -47,7 +43,8 @@ function Row({ entry }: { entry: HistoryRow }) {
   );
 }
 
-function History({ rows }: { rows: HistoryRow[] }) {
+/** An artwork's history, newest first: the first few, then Show all. In its window and an offer's pop-up in the admin. */
+export function HistoryList({ rows }: { rows: HistoryRow[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
@@ -62,40 +59,6 @@ function History({ rows }: { rows: HistoryRow[] }) {
           Show all {rows.length}
         </button>
       ) : null}
-    </>
-  );
-}
-
-/**
- * An artwork minted here, as the chain tells it (NFT3c Gate 2): collectors' resale listings of it — found by
- * objkt's indexer on any Tezos marketplace, only those that pay the royalty, and bought here on objkt's (NFT3h) —
- * and its history: created, listed, collected, sent, resold; when, by whom, for how much. Read by the window
- * (useArtworkActivity).
- */
-export function NftActivity({ item, activity }: { item: PublicNftItem; activity: ArtworkActivity }) {
-  if (activity.state === "none") return null;
-  const resale = listingsOf(item, activity);
-  return (
-    <>
-      {resale.length ? (
-        <NftBox title="In secondary">
-          <ResaleRows item={item} listings={resale} />
-        </NftBox>
-      ) : null}
-      <NftBox title="History">
-        {activity.state === "reading" ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span aria-hidden className="hm-spinner [--hm-spinner-size:0.875rem]" />
-            Reading the chain…
-          </p>
-        ) : activity.state === "failed" ? (
-          <p className="text-sm text-muted-foreground">{activity.error}</p>
-        ) : activity.data.history.length ? (
-          <History rows={activity.data.history} />
-        ) : (
-          <p className="text-sm text-muted-foreground">Nothing yet.</p>
-        )}
-      </NftBox>
     </>
   );
 }

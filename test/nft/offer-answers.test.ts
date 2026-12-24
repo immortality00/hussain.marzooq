@@ -1,0 +1,56 @@
+import { describe, expect, test } from "vitest";
+import { acceptCalls, OFFERS_PER_ANSWER, ownShare, planAccepts, wayToAccept, type ChosenOffer } from "@/lib/nft/offer-answers";
+import type { OfferedArtwork } from "@/lib/server/nft-offers";
+
+// Which copy each accepted offer takes, before the wallet opens: one approval, so one that can't go through would undo
+// them all (NFT3i Gate 2).
+
+const ADMIN = "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP";
+const HOLDER = "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb";
+const MAKER = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+const NOW = new Date("2026-12-24T12:00:00Z");
+const offer = (id: number, tez: number, over = {}) => ({ id, maker: MAKER, amountMutez: tez * 1_000_000, expiry: "2027-01-01T00:00:00Z", ...over });
+const artwork = (over: Partial<OfferedArtwork> = {}) => ({ tokenId: 4, title: "Muse", held: 2, owned: 0, royalty: 1000, ...over }) as OfferedArtwork;
+const on = (art: OfferedArtwork, ...offers: ReturnType<typeof offer>[]): ChosenOffer[] => offers.map((entry) => ({ artwork: art, offer: entry }));
+const plan = (chosen: ChosenOffer[], me: string | null = ADMIN) => planAccepts(chosen, me, ADMIN, NOW);
+
+describe("accepting several offers", () => {
+  test("the collection's copies go first, to the highest offers, then the wallet's own", () => {
+    const result = plan(on(artwork({ held: 1, owned: 1 }), offer(1, 3), offer(2, 8)));
+    expect(result).toMatchObject({ ok: true, signer: ADMIN });
+    if (!result.ok) return;
+    expect(result.accepts.map((entry) => [entry.offer.id, entry.way])).toEqual([[2, "held"], [1, "own"]]);
+    expect(acceptCalls(result.accepts, ADMIN).map((call) => call.entrypoint)).toEqual(["accept_held", "update_operators", "accept", "update_operators"]);
+    expect(ownShare(result.accepts)).toEqual({ restMutez: 2_700_000, royaltyMutez: 300_000 });
+  });
+
+  test("an open edition still creating copies takes any number", () => {
+    expect(plan(on(artwork({ held: null }), offer(1, 1), offer(2, 2), offer(3, 3)))).toMatchObject({ ok: true });
+  });
+
+  test("a holder's own copies are signed by that wallet; both kinds need the admin to be the holder", () => {
+    expect(plan(on(artwork({ held: 0, owned: 1 }), offer(1, 3)), HOLDER)).toMatchObject({ ok: true, signer: HOLDER });
+    const both = [...on(artwork({ held: 0, owned: 1 }), offer(1, 3)), ...on(artwork({ tokenId: 5, title: "Dune" }), offer(2, 4))];
+    expect(plan(both, HOLDER)).toEqual({ ok: false, error: "Some of these take the collection's copies and some your own: accept them separately." });
+    expect(plan(both, ADMIN)).toMatchObject({ ok: true, signer: ADMIN });
+  });
+
+  test("refused in words: too few copies, no copy here, no royalty recorded, expired, too many", () => {
+    const error = (chosen: ChosenOffer[], me?: string) => {
+      const result = plan(chosen, me);
+      return result.ok ? null : result.error;
+    };
+    expect(error(on(artwork({ held: 1 }), offer(1, 3), offer(2, 4)))).toBe("“Muse” has 1 copy left for 2 offers.");
+    expect(error(on(artwork({ held: 2 }), offer(1, 3), offer(2, 4), offer(3, 5)))).toBe("“Muse” has 2 copies left for 3 offers.");
+    expect(error(on(artwork({ held: 0 }), offer(1, 3)))).toBe("Only a collector holding “Muse” can accept an offer on it.");
+    expect(error(on(artwork({ held: 0, owned: 1, royalty: null }), offer(1, 3)))).toBe("Only a collector holding “Muse” can accept an offer on it.");
+    expect(error(on(artwork(), offer(1, 3, { expiry: "2026-12-24T11:59:59Z" })))).toBe("The 3 tez offer on “Muse” has expired: it can only be returned.");
+    expect(error(on(artwork({ held: null }), ...Array.from({ length: OFFERS_PER_ANSWER + 1 }, (_, id) => offer(id, 1))))).toBe(`Accept up to ${OFFERS_PER_ANSWER} offers at a time.`);
+  });
+
+  test("a wallet never accepts its own offer for its own copy", () => {
+    expect(wayToAccept(on(artwork({ held: 0, owned: 1 }), offer(1, 3, { maker: HOLDER }))[0]!, HOLDER, ADMIN, NOW)).toBeNull();
+    expect(wayToAccept(on(artwork({ held: 0, owned: 1 }), offer(1, 3))[0]!, HOLDER, ADMIN, NOW)).toBe("own");
+    expect(wayToAccept(on(artwork(), offer(1, 3))[0]!, null, ADMIN, NOW)).toBe("held");
+  });
+});

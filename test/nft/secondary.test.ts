@@ -21,12 +21,11 @@ describe("Available in secondary", () => {
   });
 
   test("the window's listings stand in for the page's last sync; until they're read, the page's stay", () => {
-    const read: ArtworkActivity = { state: "read", data: { history: [], resale: [listing, { ...listing, priceMutez: 5_000_000, editions: 1 }] } };
+    const activity = (over: Partial<ArtworkActivity>): ArtworkActivity => ({ history: { state: "reading" }, resale: [], offers: [], offersRoyalty: null, live: true, ...over });
+    const read = activity({ resale: [listing, { ...listing, priceMutez: 5_000_000, editions: 1 }] });
     expect(withListings(item, read).token?.resale).toMatchObject({ lowestMutez: 5_000_000, listings: 2, editions: 3 });
     expect(withListings(item, read).token?.resale?.offers.map((offer) => offer.priceMutez)).toEqual([5_000_000, 7_000_000]);
-    expect(withListings(item, { state: "read", data: { history: [], resale: [] } }).token?.resale).toBeNull();
-    for (const activity of [{ state: "reading" }, { state: "failed", error: "x" }, { state: "none" }] as ArtworkActivity[]) {
-      expect(withListings(item, activity)).toBe(item);
-    }
+    expect(withListings(item, activity({})).token?.resale).toBeNull();
+    for (const kept of [activity({ resale: [listing], live: false }), null]) expect(withListings(item, kept)).toBe(item);
   });
 });

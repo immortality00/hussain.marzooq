@@ -9,7 +9,10 @@ import { useBulkSelection } from "@/components/admin/bulk/useBulkSelection";
 import { useConfirmIdentity } from "@/components/admin/security/useConfirmIdentity";
 import { QuantityStepper } from "@/components/nft/collect/QuantityStepper";
 import { readWalletCopies, refreshMintedToken } from "@/lib/client/nft-admin-api";
+import { readPatiently } from "@/lib/client/nft-public-api";
 import { burnCall, transferCall } from "@/lib/nft/contract-calls";
+import { SiteRefusal } from "@/lib/nft/contract-errors";
+import { offersCount, offersHoldingText } from "@/lib/nft/offers";
 import { shortWallet } from "@/lib/nft/tezos-contracts";
 import { countOf } from "@/lib/plural";
 import type { WalletCopy } from "@/lib/server/nft-wallet-copies";
@@ -23,11 +26,21 @@ type Props = {
   setFeedback: (feedback: AdminActionFeedbackState) => void;
 };
 
+// Each wallet's copies as last read in this visit: shown at once when it connects again, then read from the chain.
+const lastRead = new Map<string, WalletCopy[]>();
+
 const keyOf = (copy: WalletCopy) => String(copy.tokenId);
 
 function heldLine(copy: WalletCopy): string {
   const of = copy.cap !== null && copy.cap > 1 ? ` of ${copy.cap}` : "";
-  return `Token #${copy.tokenId} · holds ${copy.count}${of}${copy.commercial ? " · commercial rights" : ""}${copy.mediaId ? "" : " · not on the site"}`;
+  const offers = copy.offers ? ` · ${offersCount(copy.offers)} holding tez` : "";
+  return `Token #${copy.tokenId} · holds ${copy.count}${of}${copy.commercial ? " · commercial rights" : ""}${offers}${copy.mediaId ? "" : " · not on the site"}`;
+}
+
+/** Copies can't be burned while offers on their artwork hold tez (NFT3i): the first one in the way, as words. */
+function burnBlocked(list: WalletCopy[]): string | null {
+  const held = list.find((copy) => copy.offers > 0);
+  return held ? offersHoldingText(held.offers, `“${held.title}”`) : null;
 }
 
 /**
@@ -38,7 +51,7 @@ function heldLine(copy: WalletCopy): string {
  */
 export function WalletCopies({ me, action, setFeedback }: Props) {
   const identity = useConfirmIdentity();
-  const [copies, setCopies] = useState<WalletCopy[] | null>(null);
+  const [copies, setCopies] = useState<WalletCopy[] | null>(me ? (lastRead.get(me) ?? null) : null);
   const [error, setError] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, number>>({});
   const [dialog, setDialog] = useState<{ mode: "send" | "burn"; chosen: ChosenCopy[] } | null>(null);
@@ -46,10 +59,11 @@ export function WalletCopies({ me, action, setFeedback }: Props) {
 
   const read = useCallback(
     (wallet: string) =>
-      readWalletCopies(wallet).then(
+      readPatiently(() => readWalletCopies(wallet), () => true).then(
         (list) => {
           setError(null);
           setCopies(list);
+          lastRead.set(wallet, list);
         },
         (failure: unknown) => setError(failure instanceof Error ? failure.message : "The wallet's copies could not be read.")
       ),
@@ -81,7 +95,15 @@ export function WalletCopies({ me, action, setFeedback }: Props) {
     setDialog(null);
     const done = await action.run({
       question: null,
-      calls: () => [mode === "send" && to ? transferCall(me, to, moves) : burnCall(me, moves)],
+      calls: async () => {
+        // Read again right before the wallet opens: an offer made since the list was read still stops a burn.
+        if (mode === "burn") {
+          const fresh = await readWalletCopies(me);
+          const blocked = burnBlocked(fresh.filter((copy) => moves.some((move) => move.tokenId === copy.tokenId)));
+          if (blocked) throw new SiteRefusal(blocked);
+        }
+        return [mode === "send" && to ? transferCall(me, to, moves) : burnCall(me, moves)];
+      },
       done: mode === "send" && to ? `${countOf(total, "copy", "copies")} sent to ${shortWallet(to)}.` : `${countOf(total, "copy", "copies")} burned.`,
       afterConfirmed: (hash) =>
         Promise.all(chosen.flatMap(({ copy }) => (copy.mediaId ? [refreshMintedToken(copy.mediaId, hash)] : []))),
@@ -99,7 +121,7 @@ export function WalletCopies({ me, action, setFeedback }: Props) {
         <AdminButton size="xs" disabled={action.busy} onClick={() => open("send", ticked)}>
           Send {ticked.length}
         </AdminButton>
-        <AdminButton size="xs" variant="danger" disabled={action.busy} onClick={() => open("burn", ticked)}>
+        <AdminButton size="xs" variant="danger" disabled={action.busy || burnBlocked(ticked) !== null} onClick={() => open("burn", ticked)}>
           Burn {ticked.length}
         </AdminButton>
       </div>
@@ -138,7 +160,7 @@ export function WalletCopies({ me, action, setFeedback }: Props) {
                 <AdminButton size="xs" disabled={action.busy} onClick={() => open("send", [copy])}>
                   Send
                 </AdminButton>
-                <AdminButton size="xs" variant="danger" disabled={action.busy} onClick={() => open("burn", [copy])}>
+                <AdminButton size="xs" variant="danger" disabled={action.busy || copy.offers > 0} onClick={() => open("burn", [copy])}>
                   Burn
                 </AdminButton>
               </div>

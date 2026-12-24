@@ -11,6 +11,8 @@ import { adminWallet, type AdminContract } from "./wallet-checks";
 
 export type PanelDeps = {
   mediaId: string;
+  /** The token as the site last read it: shown until the chain answers. */
+  kept: TokenChainState | null;
   setBanner: (feedback: AdminActionFeedbackState) => void;
   keepSaved: (saved: SavedMedia, created: boolean) => void;
   ask: AskConfirm;
@@ -20,8 +22,8 @@ export type PanelDeps = {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A minted artwork's token as the chain holds it, and the actions on it: one wallet approval each. */
-export function useTokenPanel({ mediaId, setBanner, keepSaved }: PanelDeps) {
-  const [chain, setChain] = useState<TokenChainState | null>(null);
+export function useTokenPanel({ mediaId, kept, setBanner, keepSaved }: PanelDeps) {
+  const [read, setChain] = useState<TokenChainState | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // The editor hands a new keepSaved on every render; reading the latest keeps `read` stable.
@@ -89,5 +91,5 @@ export function useTokenPanel({ mediaId, setBanner, keepSaved }: PanelDeps) {
     throw new Error("The record is on the chain, but the site couldn't confirm it yet.");
   }
 
-  return { chain, readError, busy, act, keepHistory };
+  return { chain: read ?? kept, readError, busy, act, keepHistory };
 }

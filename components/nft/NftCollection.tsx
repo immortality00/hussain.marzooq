@@ -14,8 +14,11 @@ import { NoResults } from "@/components/shared/NoResults";
 import { displayStatus, statusGroup } from "./lib";
 import { CollectProvider } from "./collect/CollectProvider";
 import { CartWindow } from "./collect/cart/CartWindow";
+import { CollectorOffersButton } from "./collect/offer/CollectorOffers";
+import { OfferWindow } from "./collect/offer/OfferWindow";
 import { ResaleWindow } from "./collect/resale/ResaleWindow";
 import { newerItem } from "./collect/terms";
+import { loadKeptHistories } from "@/lib/client/nft-histories";
 import { useDebouncedSearch } from "@/hooks/useDebouncedSearch";
 import { useEntryMemory } from "@/hooks/useEntryMemory";
 
@@ -52,6 +55,12 @@ export default function NftCollection({
   const keepFresh = useCallback((item: PublicNftItem) => setFresh((all) => ({ ...all, [item.id]: item })), []);
   const current = useMemo(() => items.map((item) => (fresh[item.id] ? newerItem(item, fresh[item.id]) : item)), [items, fresh]);
 
+  // Its artworks' histories, before any window opens.
+  const minted = items.some((item) => item.token);
+  useEffect(() => {
+    if (minted) loadKeptHistories();
+  }, [minted]);
+
   const query = search.query;
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -84,6 +93,7 @@ export default function NftCollection({
           statusFilter={statusFilter}
           setStatusFilter={setStatusFilter}
           wallet={current.some((item) => item.token?.collectHere)}
+          offers={<CollectorOffersButton items={current} />}
         />
 
         {filtered.length === 0 ? (
@@ -112,6 +122,7 @@ export default function NftCollection({
         ) : null}
         <CartWindow items={current} />
         <ResaleWindow items={current} />
+        <OfferWindow items={current} />
       </div>
     </CollectProvider>
   );

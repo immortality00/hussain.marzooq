@@ -6,7 +6,7 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 // The NFT page's Buy panel asks this public route for an artwork as the chain holds it now, and — with a
 // purchase's hash — whether TzKT shows that purchase applied. Every fact comes from TzKT, never the browser.
 
-const { chain, limits, revalidated } = vi.hoisted(() => ({
+const { chain, later, limits, revalidated } = vi.hoisted(() => ({
   chain: {
     bigmaps: new Map<string, unknown>(),
     holders: 0,
@@ -19,7 +19,10 @@ const { chain, limits, revalidated } = vi.hoisted(() => ({
     /** objkt's marketplace asks, by id, and the listings objkt's indexer shows (NFT3h). */
     asks: new Map<string, unknown>(),
     listings: [] as Record<string, unknown>[],
+    /** The offers still holding tez on token 4 (NFT3i). */
+    offers: [] as Record<string, unknown>[],
   },
+  later: [] as (() => unknown)[],
   limits: new Set<string>(),
   revalidated: [] as string[],
 }));
@@ -30,7 +33,7 @@ vi.mock("@/lib/server/request-guards", () => ({
 }));
 vi.mock("@/lib/server/public-profile-links", () => ({ publicProfileSlugs: async () => new Map() }));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string, type?: string) => revalidated.push(`${path}:${type ?? ""}`) }));
-vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: vi.fn() }));
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
 vi.mock("@/lib/server/tzkt", () => {
   const up = () => {
     if (chain.down) throw new Error("TzKT did not answer: timeout");
@@ -45,8 +48,12 @@ vi.mock("@/lib/server/tzkt", () => {
     },
     tzktTokenCounts: async (_contract: string, ids: string[]) => (up(), new Map(ids.map((id) => [id, { holders: chain.holders, burned: 0 }]))),
     tzktGroupTransactions: async () => (up(), chain.group),
+    // Offer 7 was on token 4, offer 8 on token 9 (TzKT keeps a removed key's last value).
+    tzktOfferToken: async (id: number) => (up(), id === 7 ? 4 : id === 8 ? 9 : null),
     tzktWalletTokens: async () => (up(), new Map<string, number>()),
     tzktWalletBought: async () => (up(), chain.bought),
+    tzktOffersFor: async () => (up(), new Map([[4, chain.offers]])),
+    tzktOfferRoyalty: async () => (up(), 1000),
     tzktBigMapValues: async (_contract: string, _map: string, keys: string[]) =>
       (up(), new Map(keys.filter((key) => chain.asks.has(key)).map((key) => [key, chain.asks.get(key)]))),
   };
@@ -58,6 +65,7 @@ vi.mock("@/lib/server/objkt", () => ({
 import { POST } from "@/app/api/nft/[id]/listing/route";
 import { forgetListingReads, READ_EVERY_MS } from "@/lib/server/nft-listing";
 import { forgetActivity } from "@/lib/server/nft-activity";
+import { offerRecordKey } from "@/lib/server/alerts/offers";
 
 const NOW = new Date("2026-11-30T12:00:00Z");
 const ARTWORK = new ObjectId();
@@ -123,7 +131,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   forgetListingReads();
   forgetActivity();
-  Object.assign(chain, { holders: 0, paused: false, group: [], down: false, reads: 0, bought: new Map(), asks: new Map(), listings: [] });
+  Object.assign(chain, { holders: 0, paused: false, group: [], down: false, reads: 0, bought: new Map(), asks: new Map(), listings: [], offers: [] });
+  later.length = 0;
   chain.bigmaps = new Map<string, unknown>([
     ["editions:4", EDITION],
     ["sales:4", SALE],
@@ -295,6 +304,42 @@ describe("a purchase's confirmation", () => {
       chain.group = [...group];
       expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe(state);
     }
+  });
+
+  test("an offer made, withdrawn, returned or declined on it is confirmed (NFT3i); one on another artwork isn't", async () => {
+    const offers = (entrypoint: string, value: unknown) => ({ ...buy("applied"), target: TEZOS_CONTRACTS.offers, entrypoint, value });
+    for (const [group, state] of [
+      [[offers("offer", { token_id: "4", expiry: "2026-12-07T12:00:00Z" })], "confirmed"],
+      [[offers("offer", { token_id: "9", expiry: "2026-12-07T12:00:00Z" })], "unrelated"],
+      [[offers("withdraw", "7")], "confirmed"],
+      [[offers("withdraw", "8")], "unrelated"],
+      [[offers("return_expired", ["8", "7"])], "confirmed"],
+      [[offers("decline", ["99"])], "unrelated"],
+      [[{ ...offers("withdraw", "7"), status: "backtracked" }], "failed"],
+    ] as const) {
+      forgetListingReads();
+      chain.group = [...group];
+      expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe(state);
+    }
+  });
+
+  test("a confirmed offer has its alert at once, and the page's copy of the artwork carries it", async () => {
+    chain.group = [{ ...buy("applied"), target: TEZOS_CONTRACTS.offers, entrypoint: "offer", value: { token_id: "4", expiry: "2026-12-07T12:00:00Z" } }];
+    chain.offers = [{ id: 7, maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amountMutez: 3_000_000, expiry: "2027-01-01T00:00:00Z" }];
+    const { item } = await (await post(String(ARTWORK), { hash: HASH })).json();
+    expect(item.token.facts).toMatchObject({ offers: [{ id: 7, amountMutez: 3_000_000 }], offersRoyalty: 1000 });
+    for (const task of later.splice(0)) await task();
+    expect((memory.collections.admin_alerts ?? []).map((doc) => doc.key)).toEqual([offerRecordKey(7)]);
+  });
+
+  test("a holder accepting an offer is confirmed by the call and the transfer inside it", async () => {
+    const holder = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    chain.group = [
+      { ...buy("applied"), sender: holder, target: TEZOS_CONTRACTS.collection, entrypoint: "update_operators", value: [] },
+      { ...buy("applied"), sender: holder, target: TEZOS_CONTRACTS.offers, entrypoint: "accept", value: "7" },
+      { ...buy("applied"), sender: TEZOS_CONTRACTS.offers, target: TEZOS_CONTRACTS.collection, entrypoint: "transfer", value: [{ from_: holder, txs: [{ to_: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", token_id: "4", amount: "1" }] }] },
+    ];
+    expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe("confirmed");
   });
 
   test("a collector's listing bought on objkt is confirmed by the transfer inside it, and the card's resale follows", async () => {

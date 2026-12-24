@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { memory, resetMemoryDb } from "@/test/support/memory-db";
+import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
+import { readKeptContracts } from "@/lib/server/nft-kept";
+
+const later = vi.hoisted(() => [] as (() => unknown)[]);
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
 
 const { chainDown, password, passkeys, verified } = vi.hoisted(() => ({
   chainDown: { on: false },
@@ -107,6 +111,9 @@ test("the contracts' state with each wallet's balance, or TzKT's failure as a 50
   const body = await (await readChain()).json();
   expect(body.contracts.collection.administrator).toBe("tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP");
   expect(body.balances).toEqual({ tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP: 844_584_168 });
+  // Kept, so the Collections page shows them at once next time.
+  for (const task of later.splice(0)) await task();
+  expect(await readKeptContracts(memoryDb as never)).toEqual({ contracts: body.contracts, balances: body.balances });
   chainDown.on = true;
   expect((await readChain()).status).toBe(502);
 });

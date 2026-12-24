@@ -1,14 +1,15 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { connectNewWallet } from "@/hooks/useTezosWallet";
-import { forgetCollector, readCollector, rememberCollector, subscribeCollector } from "@/lib/client/collector-wallet";
+import { forgetCollector, keepHoldings, readCollector, readKeptHoldings, rememberCollector, subscribeCollector } from "@/lib/client/collector-wallet";
 import { readHoldings, readPatiently, type Holdings } from "@/lib/client/nft-public-api";
 import { disconnectWallet } from "@/lib/client/tezos-wallet";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCartStore, type CartStore } from "./cart/useCartStore";
 import { useResaleWindow, type ResaleWindowStore } from "./resale/useResaleWindow";
+import { useOfferWindow, type OfferWindowStore } from "./offer/useOfferWindow";
 import { useMoveStore, type MoveStore } from "./useMoveStore";
 import { inFlight } from "./purchase-phase";
 import { usePurchaseStore, type PurchaseStore } from "./usePurchase";
@@ -33,6 +34,8 @@ export type Collect = {
   cart: CartStore;
   /** The pop-up a collector's listing is bought in from the flipped card. */
   resale: ResaleWindowStore;
+  /** The pop-up an offer is made in from the flipped card. */
+  offer: OfferWindowStore;
   collector: Collector;
   /** A purchase, the cart's checkout, a send or a burn is going through: everything else waits for it. */
   busy: boolean;
@@ -59,7 +62,11 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
     if (!address) return;
     let live = true;
     readPatiently(() => readHoldings(address), () => live)
-      .then((holdings) => live && setHeld({ address, ...holdings }))
+      .then((holdings) => {
+        if (!live) return;
+        setHeld({ address, ...holdings });
+        keepHoldings({ address, ...holdings });
+      })
       .catch(() => undefined);
     return () => {
       live = false;
@@ -73,6 +80,11 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
   // A confirmed cart: the same, for every artwork it bought.
   const cart = useCartStore(onFresh, () => setReads((count) => count + 1));
   const resale = useResaleWindow(purchase);
+  const offer = useOfferWindow(moves);
+
+  // Until this visit's read: what the wallet held at the last one.
+  const kept = useMemo(() => (address ? readKeptHoldings(address) : null), [address]);
+  const holdings = held && held.address === address ? held : kept;
 
   async function connect() {
     setConnecting(true);
@@ -97,15 +109,15 @@ export function CollectProvider({ onFresh, children }: { onFresh: (item: PublicN
 
   const collector: Collector = {
     address,
-    owned: held && held.address === address ? held.owned : null,
-    bought: held && held.address === address ? held.bought : null,
+    owned: holdings?.owned ?? null,
+    bought: holdings?.bought ?? null,
     connecting,
     error,
     connect,
     disconnect,
   };
   const busy = Boolean(purchase.current && inFlight(purchase.current.phase)) || moves.busy || cart.busy;
-  return <CollectContext.Provider value={{ purchase, moves, cart, resale, collector, busy }}>{children}</CollectContext.Provider>;
+  return <CollectContext.Provider value={{ purchase, moves, cart, resale, offer, collector, busy }}>{children}</CollectContext.Provider>;
 }
 
 /** The page's purchases and collector; null outside the NFT page (a card shown elsewhere has neither). */

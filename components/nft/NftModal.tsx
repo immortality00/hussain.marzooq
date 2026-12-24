@@ -10,7 +10,7 @@ import { buildInquiryHref, displayStatus, editionLabel, inSecondary, nftAction }
 import { NftDetails } from "./NftDetails";
 import { CollectFooter } from "./collect/CollectFooter";
 import { useCollect } from "./collect/CollectProvider";
-import { listingsOf, useArtworkActivity, withListings } from "./collect/useArtworkActivity";
+import { useArtworkActivity, withListings } from "./collect/useArtworkActivity";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { useArtworkCorner } from "./useArtworkCorner";
@@ -71,10 +71,9 @@ export default function NftModal({
 }) {
   const action = nftAction(item);
   const shownStatus = displayStatus(item);
-  // Its history and collectors' listings, read once for the side panel, the footer and the badge.
+  // Its history, collectors' listings and offers, for the side panel, the footer and the badge.
   const activity = useArtworkActivity(item);
   const shown = withListings(item, activity);
-  const listings = listingsOf(item, activity);
   const secondary = inSecondary(shownStatus, Boolean(shown.token?.resale));
   const { panelRef, requestClose, retarget } = useCardExpand<HTMLDivElement>(onClose);
   useCloseRequest(closeRequest, requestClose);
@@ -146,10 +145,19 @@ export default function NftModal({
                 <NftDetails item={shown} tagLinks={tagLinks} activity={activity} />
               </div>
 
-              <div className="border-t bg-background p-4">
+              {/* On a phone the footer can need more than its half: it scrolls, so a panel's buttons are always reachable. */}
+              <div className="max-h-full shrink-0 overflow-y-auto overscroll-contain border-t bg-background p-4" data-lenis-prevent>
                 {item.token?.collectHere ? (
                   // Keyed by artwork: moving to the next one starts its own panel.
-                  <CollectFooter key={item.id} item={item} listings={listings} inquiryHref={buildInquiryHref(item)} onViewCart={viewCart} />
+                  <CollectFooter
+                    key={item.id}
+                    item={item}
+                    listings={activity?.resale ?? []}
+                    offers={activity?.offers ?? []}
+                    offersRoyalty={activity?.offersRoyalty ?? null}
+                    inquiryHref={buildInquiryHref(item)}
+                    onViewCart={viewCart}
+                  />
                 ) : action.kind === "buy" ? (
                   <a
                     href={action.href}

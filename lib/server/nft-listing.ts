@@ -3,7 +3,7 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { readTokenState } from "./nft-chain";
 import { chainChanged, chainUpdate } from "./nft-sync";
 import { publicNftFilter } from "./public-nfts";
-import { tzktGroupTransactions } from "./tzkt";
+import { tzktGroupTransactions, tzktOfferToken } from "./tzkt";
 
 // A minted artwork as a collector's Buy panel needs it, fresh from the chain: before a purchase (has anything
 // changed?) and after one (has TzKT got it?). Every fact comes from TzKT; a browser only names the artwork and,
@@ -90,11 +90,33 @@ export function forgetListingReads() {
   lastRead.clear();
 }
 
+const OFFER_IDS = new Set(["withdraw", "accept", "accept_held", "decline", "return_expired"]);
+
+/** The offer ids an offers-contract call names: one (withdraw, accept, accept_held) or a list (decline, return_expired). */
+function offerIdsOf(entrypoint: string, value: unknown): number[] {
+  if (!OFFER_IDS.has(entrypoint)) return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list.filter(isTokenId).map(Number);
+}
+
+/**
+ * The artworks an offers-contract call is about: `offer` and `set_royalty` name the token; the others name offers,
+ * whose artwork TzKT still knows after the offer has ended (a removed key keeps its last value).
+ */
+async function offerTokens(entrypoint: string, value: unknown): Promise<number[]> {
+  if (entrypoint === "offer" || entrypoint === "set_royalty") {
+    const tokenId = tokenOf(value);
+    return tokenId === null ? [] : [tokenId];
+  }
+  const tokens = await Promise.all(offerIdsOf(entrypoint, value).slice(0, 50).map((id) => tzktOfferToken(id)));
+  return tokens.filter((id): id is number => id !== null);
+}
+
 /**
  * What TzKT shows of an operation a browser says bought (the collection's `buy`, the sale's `buy_commercial_rights`, or
  * a collector's listing on objkt — the collection's transfer inside it names the token), sent or burned copies of these
- * artworks: not indexed yet, refused (an operation group is all-or-nothing: anything in it not applied means nothing
- * happened), not about every one of them (a cart's group buys each of its artworks), or applied.
+ * artworks, or made, withdrew, returned or accepted an offer on them (the offers contract): not indexed yet, refused
+ * (an operation group is all-or-nothing: anything in it not applied means nothing happened), not about every one of them (a cart's group buys each of its artworks), or applied.
  */
 export async function checkTokensOperation(hash: string, tokenIds: number[]): Promise<OperationCheck> {
   const ids = new Set(tokenIds);
@@ -110,6 +132,12 @@ export async function checkTokensOperation(hash: string, tokenIds: number[]): Pr
       if (tokenId === null || !ids.has(tokenId)) continue;
       touched.add(tokenId);
       wallets.add(call.sender);
+    } else if (call.target === TEZOS_CONTRACTS.offers) {
+      for (const tokenId of await offerTokens(call.entrypoint, call.value)) {
+        if (!ids.has(tokenId)) continue;
+        touched.add(tokenId);
+        wallets.add(call.sender);
+      }
     } else if (call.target === TEZOS_CONTRACTS.collection) {
       for (const tokenId of ids) {
         const moved = movedBy(call.entrypoint, call.value, tokenId, call.sender);

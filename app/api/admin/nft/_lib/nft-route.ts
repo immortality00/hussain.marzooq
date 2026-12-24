@@ -29,6 +29,11 @@ export async function routeId(ctx: { params: Promise<{ id: string }> }): Promise
 
 /** Pinata or TzKT failing becomes a 502 carrying its reason; anything else is a real fault and is rethrown. */
 export function upstreamError(error: unknown): Response {
+  // A late or unreachable index says so in words; its own error (a timeout, a status) goes to the log.
+  if (error instanceof Error && /TzKT (did not answer|answered \d)/.test(error.message)) {
+    console.error("[admin-nft] TzKT", error.message);
+    return refuse(502, "The chain index isn't answering. Try again in a moment.");
+  }
   if (error instanceof Error && /Pinata|TzKT/.test(error.message)) {
     return refuse(502, errorMessage(error, "The service did not answer."));
   }

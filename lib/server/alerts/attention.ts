@@ -13,6 +13,7 @@ import { pageSectionsOf, type HomeSections } from "@/lib/server/page-sections";
 import { readWatchStatus } from "@/lib/server/watch/state";
 import { cut, dubaiTime } from "@/lib/watch-message";
 import { inquirySourceOf, sourceLine, type InquirySource } from "@/lib/visit-source";
+import { keepOfferAlerts, storedOffersOn } from "./offers";
 import { alertRecords, clearAlert, raiseAlert, type AlertInput } from "./records";
 
 // Everything on the site that waits for Hussain is an alert, like the watch's: a new inquiry, review or removal request,
@@ -247,6 +248,7 @@ export async function ensureAttentionAlerts(db: Db, now: Date = new Date()): Pro
     ...drafts.map((doc) => ({ input: draftAlertInput({ id: String(doc._id), title: text(doc.title) }), at: createdAt(doc, now) })),
     ...mints.map((doc) => ({ input: mintAlertInput({ id: String(doc._id), title: text(doc.title) }), at: now })),
   ]);
+  await keepOfferAlerts(db, await storedOffersOn(db), now);
   await syncPageImageAlert(db, now);
   await syncWatchStoppedAlerts(db, now);
   return added;

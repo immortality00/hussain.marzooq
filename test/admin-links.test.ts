@@ -50,6 +50,7 @@ describe("admin links", () => {
 
   it("read an alert's place back from the link it opens: the page, the row or card, and whether opening it reads the alert", () => {
     expect(adminPlaceOf(adminNftHref("payout"))).toMatchObject({ page: "/admin/nft", row: "payout", opens: false });
+    expect(adminPlaceOf(adminNftHref("offers"))).toMatchObject({ page: "/admin/nft", row: "offers", opens: false });
     expect(adminPlaceOf(adminDashboardHref("security"))).toMatchObject({ page: "/admin/dashboard", row: "security", opens: false });
     expect(adminPlaceOf(adminInquiryHref("66a1"))).toMatchObject({ page: "/admin/inquiries", row: "66a1", opens: true });
     expect(adminPlaceOf(adminReviewHref("66a2"))).toMatchObject({ page: "/admin/testimonials", row: "66a2", opens: true });

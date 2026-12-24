@@ -505,6 +505,12 @@ const routes: Route[] = [
     load: () => import("@/app/api/admin/nft/wallet-copies/route"),
   },
   {
+    name: "GET /api/admin/nft/offers",
+    method: "GET",
+    path: "/api/admin/nft/offers?wallet=tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
+    load: () => import("@/app/api/admin/nft/offers/route"),
+  },
+  {
     name: "POST /api/admin/nft/operation",
     method: "POST",
     path: "/api/admin/nft/operation",
@@ -522,6 +528,20 @@ const routes: Route[] = [
     method: "POST",
     path: "/api/admin/nft/tokens/sync",
     load: () => import("@/app/api/admin/nft/tokens/sync/route"),
+  },
+  {
+    name: "GET /api/admin/nft/tokens/[id]/offers",
+    method: "GET",
+    path: `/api/admin/nft/tokens/${OID}/offers`,
+    params: { id: OID },
+    load: () => import("@/app/api/admin/nft/tokens/[id]/offers/route"),
+  },
+  {
+    name: "GET /api/admin/nft/tokens/[id]/activity",
+    method: "GET",
+    path: `/api/admin/nft/tokens/${OID}/activity`,
+    params: { id: OID },
+    load: () => import("@/app/api/admin/nft/tokens/[id]/activity/route"),
   },
   {
     name: "POST /api/admin/nft/tokens/[id]/history",

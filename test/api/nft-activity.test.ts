@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ObjectId } from "mongodb";
-import { resetMemoryDb } from "@/test/support/memory-db";
+import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 // The NFT window's history and resale listings, and a connected wallet's holdings: public, read-only routes.
 
-const { limits, chain } = vi.hoisted(() => ({
+const { limits, chain, later } = vi.hoisted(() => ({
+  later: [] as (() => unknown)[],
   limits: { limited: new Set<string>() },
   chain: { failing: false, objktFailing: false, calls: [] as Record<string, string>[] },
 }));
 
+vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
+vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: <T,>(read: T) => read }));
 vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/test/support/memory-db")).memoryDb }));
 vi.mock("@/lib/server/request-guards", () => ({
   consumeFixedWindowRateLimit: async ({ bucket }: { bucket: string }) => ({ limited: limits.limited.has(bucket) }),
@@ -45,6 +48,24 @@ vi.mock("@/lib/server/tzkt", () => ({
     if (chain.failing) throw new Error("TzKT answered 500.");
     return new Map([["4", 2]]);
   },
+  // An offer of 5 tez on token 4, made and still standing (NFT3i).
+  tzktOfferEvents: async () => {
+    if (chain.failing) throw new Error("TzKT answered 500.");
+    return [
+      {
+        tag: "offer_made",
+        payload: { offer_id: "0", maker: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", token_id: "4", amount: "5000000", expiry: "2026-12-08T14:10:00Z" },
+        timestamp: "2026-12-01T14:10:00Z",
+        hash: "oOffer",
+      },
+    ];
+  },
+  tzktOffersFor: async (ids: number[]) => {
+    if (chain.failing) throw new Error("TzKT answered 500.");
+    const offer = { id: 0, maker: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", amountMutez: 5_000_000, expiry: "2026-12-08T14:10:00Z" };
+    return new Map(ids.map((id) => [id, id === 4 ? [offer] : []]));
+  },
+  tzktOfferRoyalty: async () => 1000,
   // Bought 3 of token 4 and 1 of token 5, whatever it holds now (it sent some away).
   tzktWalletBought: async () => {
     if (chain.failing) throw new Error("TzKT answered 500.");
@@ -65,6 +86,8 @@ vi.mock("@/lib/server/objkt", () => ({
 import { POST as activity } from "@/app/api/nft/[id]/activity/route";
 import { POST as holdings } from "@/app/api/nft/holdings/route";
 import { forgetActivity } from "@/lib/server/nft-activity";
+import { readPublicHistories } from "@/lib/server/nft-histories";
+import { keepHistory, readKeptHistories } from "@/lib/server/nft-kept";
 
 const ID = new ObjectId("64b0000000000000000c0113");
 const json = (body: unknown, headers: Record<string, string> = {}) => ({
@@ -79,6 +102,7 @@ const askHoldings = (body: unknown, headers: Record<string, string> = {}) =>
 
 beforeEach(() => {
   forgetActivity();
+  later.length = 0;
   limits.limited.clear();
   Object.assign(chain, { failing: false, objktFailing: false, calls: [] });
   resetMemoryDb({
@@ -99,7 +123,9 @@ describe("POST /api/nft/[id]/activity", () => {
     const response = await askActivity();
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.history.map((row: { event: string }) => row.event)).toEqual(["collected", "listed", "created"]);
+    expect(body.history.map((row: { event: string }) => row.event)).toEqual(["offer-made", "collected", "listed", "created"]);
+    expect(body.offers).toEqual([{ id: 0, maker: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", amountMutez: 5_000_000, expiry: "2026-12-08T14:10:00Z" }]);
+    expect(body.offersRoyalty).toBe(1000);
     expect(body.resale).toEqual([{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" }]);
     // The sale contract's listings, and the collection's purchases, retirement and close.
     expect(chain.calls.filter((query) => query.target === TEZOS_CONTRACTS.sale)).toHaveLength(2);
@@ -112,8 +138,27 @@ describe("POST /api/nft/[id]/activity", () => {
   test("objkt not answering leaves the marketplace side out; the chain's history still shows", async () => {
     chain.objktFailing = true;
     const body = await (await askActivity()).json();
-    expect(body.history).toHaveLength(3);
+    expect(body.history).toHaveLength(4);
     expect(body.resale).toEqual([]);
+    // Without its marketplace rows it isn't kept for the next window.
+    for (const task of later.splice(0)) await task();
+    expect(memory.collections.nft_chain ?? []).toEqual([]);
+  });
+
+  test("the history read is kept, and the page's kept histories hold it — a hidden artwork's never", async () => {
+    await askActivity();
+    for (const task of later.splice(0)) await task();
+    const kept = await readKeptHistories(memoryDb as never, [4]);
+    expect(kept.get(4)!.history.map((row) => row.event)).toEqual(["offer-made", "collected", "listed", "created"]);
+    expect(Object.keys(await readPublicHistories())).toEqual([String(ID)]);
+    memory.collections.media![0]!.isPublic = false;
+    expect(await readPublicHistories()).toEqual({});
+  });
+
+  test("the same history kept again is no change, so the page's copy isn't made again", async () => {
+    const rows = [{ event: "created", hash: "oReg" }] as never;
+    expect(await keepHistory(memoryDb as never, 4, rows, new Date())).toBe(true);
+    expect(await keepHistory(memoryDb as never, 4, rows, new Date())).toBe(false);
   });
 
   test("refusals: another site, a bad id, a body that isn't JSON, too many requests, unknown artwork, TzKT down", async () => {

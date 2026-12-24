@@ -15,6 +15,6 @@ const WALLET_ROWS: readonly NftFocus[] = ["admin", "guardian", "payout"];
 /** The section a row belongs to, for a link to a row the page doesn't show. */
 export function sectionOf(focus: string): NftFocus | null {
   if (WALLET_ROWS.includes(focus as NftFocus)) return "wallets";
-  if (focus === "collection" || focus === "minters" || focus === "sale" || focus === "payout-contract") return "contracts";
+  if (focus === "collection" || focus === "minters" || focus === "sale" || focus === "offers-contract" || focus === "payout-contract") return "contracts";
   return null;
 }

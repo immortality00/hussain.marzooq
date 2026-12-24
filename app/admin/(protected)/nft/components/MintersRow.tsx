@@ -15,6 +15,9 @@ import type { ChainAction } from "./useChainAction";
 type Props = { contracts: ContractsState; me: string | null; now: number; action: ChainAction };
 type Step = MinterStep | { kind: "change" } | { kind: "remove" };
 
+/** The site's own minters by name; any other shows its address alone. */
+const MINTER_NAMES: Record<string, string> = { [TEZOS_CONTRACTS.sale]: "Sale contract", [TEZOS_CONTRACTS.offers]: "Offers contract" };
+
 /** The contracts allowed to mint on the Collection contract: removed at once by either wallet, added by vote. A vote
  * under way is red. */
 export function MintersRow({ contracts, me, now, action }: Props) {
@@ -29,8 +32,7 @@ export function MintersRow({ contracts, me, now, action }: Props) {
       step.kind === "change" &&
       changes.some((change) => change.minter === minter && change.votes.some((vote) => vote.by !== voter && vote.candidate));
     const shown: Step = agrees ? { kind: "agree", candidate: minter } : step;
-    const asked = shown.kind === "remove" ? { kind: "remove" as const, isSale: minter === TEZOS_CONTRACTS.sale } : shown;
-    const { question, done } = minterAsk(asked, minter);
+    const { question, done } = minterAsk(shown, minter);
     return action.run({ question, calls: () => minterCalls(shown, minter), done });
   }
 
@@ -41,7 +43,7 @@ export function MintersRow({ contracts, me, now, action }: Props) {
           {collection.minters.map((minter) => (
             <li key={minter} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="min-w-0 flex-1">
-                <ChainAddress value={minter} label={minter === TEZOS_CONTRACTS.sale ? "Sale contract" : undefined} />
+                <ChainAddress value={minter} label={MINTER_NAMES[minter]} />
               </span>
               {voter ? (
                 <AdminButton size="xs" variant="danger" disabled={action.busy} onClick={() => void take({ kind: "remove" }, minter)}>
@@ -58,7 +60,7 @@ export function MintersRow({ contracts, me, now, action }: Props) {
         const steps = minterSteps(change, voter, now);
         return (
           <div key={change.minter} className="space-y-2">
-            <ChainAddress value={change.minter} />
+            <ChainAddress value={change.minter} label={MINTER_NAMES[change.minter]} />
             <ChainLines lines={minterLines(change, voter, now)} attention={change.votes.some((vote) => vote.candidate !== null)} />
             {steps.length ? (
               <div className="flex flex-wrap gap-2">

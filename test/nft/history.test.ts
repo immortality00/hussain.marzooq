@@ -134,3 +134,48 @@ describe("marketplaces and resale", () => {
     expect(resaleSummary(undefined)).toBeNull();
   });
 });
+
+describe("offers (NFT3i)", () => {
+  const OFFERS = "KT1Offers1111111111111111111111111111";
+  const event = (tag: string, minute: number, payload: Record<string, unknown>, hash = `o${tag}${minute}`) => ({
+    tag,
+    payload: { token_id: "4", maker: BUYER, amount: "5000000", ...payload },
+    timestamp: `2026-12-01T15:${String(minute).padStart(2, "0")}:00Z`,
+    hash,
+  });
+
+  test("each offer event is a row; an accepted one is one row, the purchase or transfer inside it isn't told again", () => {
+    const rows = buildHistory({
+      collectionAddress: COLLECTION,
+      creator: ADMIN,
+      sale: [],
+      collection: [
+        call("buy", 30, { seller: OFFERS, quantity: "1", token_id: "4", recipient: BUYER, commercial: false }, { sender: OFFERS, amount: 5_000_000, hash: "oHeld" }),
+      ],
+      transfers: [
+        { timestamp: "2026-12-01T15:30:00Z", from: COLLECTION, to: BUYER, amount: 1, hash: "oHeld" },
+        { timestamp: "2026-12-01T15:40:00Z", from: COLLECTOR, to: FRIEND, amount: 1, hash: "oHolder" },
+      ],
+      market: [],
+      offers: [
+        event("offer_made", 1, { offer_id: "0", expiry: "2026-12-08T15:01:00Z" }),
+        event("offer_withdrawn", 5, { offer_id: "0" }),
+        event("offer_made", 10, { offer_id: "1", expiry: "2026-12-02T15:10:00Z" }),
+        event("offer_returned", 20, { offer_id: "1" }),
+        event("offer_declined", 25, { offer_id: "2", maker: FRIEND, amount: "1000000" }),
+        event("offer_accepted", 30, { offer_id: "3", seller: COLLECTION, royalty: "0" }, "oHeld"),
+        event("offer_accepted", 40, { offer_id: "4", maker: FRIEND, seller: COLLECTOR, royalty: "500000" }, "oHolder"),
+        event("royalty_set", 0, { royalty: "1000" }),
+      ],
+    });
+    expect(rows.map((row) => [historyLabel(row), row.who, row.other, row.priceMutez])).toEqual([
+      ["Offer accepted", FRIEND, COLLECTOR, 5_000_000],
+      ["Offer accepted", BUYER, ADMIN, 5_000_000],
+      ["Offer declined", FRIEND, null, 1_000_000],
+      ["Offer returned", BUYER, null, 5_000_000],
+      ["Offer made", BUYER, null, 5_000_000],
+      ["Offer withdrawn", BUYER, null, 5_000_000],
+      ["Offer made", BUYER, null, 5_000_000],
+    ]);
+  });
+});

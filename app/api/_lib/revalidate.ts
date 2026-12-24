@@ -1,4 +1,5 @@
 import { revalidatePath, revalidateTag } from "next/cache";
+import { NFT_HISTORY_TAG } from "@/lib/nft/history-cache";
 import { TRANSITION_IMAGES_TAG } from "@/lib/transition-images";
 
 const PUBLIC_ROUTE_GROUP = "/(site)";
@@ -35,4 +36,9 @@ export function revalidateSitePages() {
 export function revalidateHomePages() {
   revalidatePath("/");
   revalidatePublicPattern("/exhibition/[location]");
+}
+
+// The histories the NFT page loads after itself (GET /api/nft/histories): read again on the next visit.
+export function revalidateNftHistory() {
+  revalidateTag(NFT_HISTORY_TAG, { expire: 0 });
 }

@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { offersHolding } from "./nft-offers";
 import { tzktWalletTokens } from "./tzkt";
 
 // The copies of this collection a wallet holds, for the admin's Copies in this wallet: each with the artwork it is
@@ -14,6 +15,8 @@ export type WalletCopy = {
   /** The edition's size (null for an open edition), and whether it is a 1/1 carrying the commercial rights mark. */
   cap: number | null;
   commercial: boolean;
+  /** Offers on the artwork still holding their makers' tez: its copies can't be burned until they end (NFT3i). */
+  offers: number;
 };
 
 const record = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
@@ -28,6 +31,7 @@ export async function walletCopies(db: Db, wallet: string): Promise<WalletCopy[]
     .project({ title: 1, nft: 1 })
     .toArray();
   const byToken = new Map(docs.map((doc) => [record(record(doc.nft).onchain).tokenId as number, doc]));
+  const offers = await offersHolding(ids);
   return ids
     .map((tokenId) => {
       const doc = byToken.get(tokenId);
@@ -41,6 +45,7 @@ export async function walletCopies(db: Db, wallet: string): Promise<WalletCopy[]
         title: doc && typeof doc.title === "string" && doc.title.trim() ? doc.title : `Token #${tokenId}`,
         cap,
         commercial: chain.commercial === true,
+        offers: offers.get(tokenId) ?? 0,
       };
     })
     .sort((a, b) => b.tokenId - a.tokenId);

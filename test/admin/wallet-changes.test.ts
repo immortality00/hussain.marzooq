@@ -42,6 +42,7 @@ function contracts(over: Partial<ControlState> = {}, extra: Partial<ContractsSta
   return {
     collection: { ...control(TEZOS_CONTRACTS.collection, over), minters: [TEZOS_CONTRACTS.sale], minterVotes: [], nextTokenId: 3, ...extra },
     sale: { ...control(TEZOS_CONTRACTS.sale, over), paused: false },
+    offers: { ...control(TEZOS_CONTRACTS.offers, over), paused: false },
     payout: { ...control(TEZOS_CONTRACTS.payout, over), wallet: GUARDIAN, payoutVotes: none, payoutApproved: null, ...payout },
     readAt: new Date(NOW).toISOString(),
   };
@@ -80,7 +81,7 @@ describe("what a change looks like now", () => {
     expect(changeState(none, approved, 4, NOW)).toEqual({ kind: "idle" });
   });
 
-  test("the three contracts are read as one role, and flagged when they disagree", () => {
+  test("the four contracts are read as one role, and flagged when they disagree", () => {
     const admin = view(contracts(), "admin");
     expect(admin).toMatchObject({ holder: ADMIN, admin: ADMIN, guardian: GUARDIAN, split: null });
     const apart = contracts();
@@ -89,6 +90,7 @@ describe("what a change looks like now", () => {
       ["Collection", "idle"],
       ["Sale", "voting"],
       ["Payout", "idle"],
+      ["Offers", "idle"],
     ]);
     expect(view(contracts(), "payout")).toMatchObject({ holder: GUARDIAN, split: null });
   });
@@ -236,13 +238,16 @@ describe("in words", () => {
       done: "Vote cast for tz1cmeU…RgLWq as the admin wallet.",
     });
     expect(roleAsk(admin, { kind: "accept" }, "", NEW, NOW).question.detail).toBe(
-      "tz1cmeU…RgLWq takes over from tz1YQYn…dEsAP on all three contracts. Every other open vote ends."
+      "tz1cmeU…RgLWq takes over from tz1YQYn…dEsAP on all four contracts. Every other open vote ends."
     );
     expect(roleAsk(view(contracts(), "payout"), { kind: "accept" }, "", NEW, NOW).question.detail).toBe(
       "Every sale and royalty goes to tz1cmeU…RgLWq from then on."
     );
     expect(roleAsk(admin, { kind: "withdraw" }, "", ADMIN, NOW).question).toMatchObject({ action: "Cancel the change", cancelLabel: "Keep it" });
-    expect(minterAsk({ kind: "remove", isSale: true }, TEZOS_CONTRACTS.sale, NOW).question).toMatchObject({
+    expect(minterAsk({ kind: "remove" }, TEZOS_CONTRACTS.offers, NOW).question).toMatchObject({
+      detail: "You can't accept an offer for a copy the collection holds until it is a minter again.",
+    });
+    expect(minterAsk({ kind: "remove" }, TEZOS_CONTRACTS.sale, NOW).question).toMatchObject({
       detail: "Nothing can be collected until it is a minter again.",
       variant: "danger",
     });
@@ -252,14 +257,15 @@ describe("in words", () => {
 describe("the calls behind each step", () => {
   const shape = (calls: { contract: string; entrypoint: string; args: unknown }[]) => calls.map((call) => [call.contract, call.entrypoint, call.args]);
 
-  test("admin and guardian changes go to all three contracts; an objection and a taken-back vote are the same call", () => {
+  test("admin and guardian changes go to all four contracts; an objection and a taken-back vote are the same call", () => {
     expect(shape(roleCalls("guardian", { kind: "change" }, NEW, null))).toEqual([
       [TEZOS_CONTRACTS.collection, "propose_guardian", NEW],
       [TEZOS_CONTRACTS.sale, "propose_guardian", NEW],
       [TEZOS_CONTRACTS.payout, "propose_guardian", NEW],
+      [TEZOS_CONTRACTS.offers, "propose_guardian", NEW],
     ]);
     expect(shape(roleCalls("admin", { kind: "withdraw" }, "", null))).toEqual(shape(roleCalls("admin", { kind: "object" }, "", null)));
-    expect(roleCalls("admin", { kind: "accept" }, "", null).map((call) => call.entrypoint)).toEqual(["accept_admin", "accept_admin", "accept_admin"]);
+    expect(roleCalls("admin", { kind: "accept" }, "", null).map((call) => call.entrypoint)).toEqual(["accept_admin", "accept_admin", "accept_admin", "accept_admin"]);
   });
 
   test("the payout wallet lives on the payout contract; its new wallet accepts with its public key", () => {

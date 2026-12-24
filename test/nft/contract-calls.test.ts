@@ -16,7 +16,7 @@ import {
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 const URI = "ipfs://bafkreifsop56ykvqvjuwu6wl3lscobxdvrqs66e73od3fv5xj4sgplbuqi";
-const { collection, sale, payout } = TEZOS_CONTRACTS;
+const { collection, sale, payout, offers } = TEZOS_CONTRACTS;
 
 describe("contract calls", () => {
   test("a send moves the holder's copies of several artworks to one address in one call", () => {
@@ -93,11 +93,11 @@ describe("contract calls", () => {
     expect((historyCall(4, "x", null).args as { uri: unknown }).uri).toBeNull();
   });
 
-  test("an admin or guardian change is voted on all three contracts in one approval", () => {
+  test("an admin or guardian change is voted on all four contracts in one approval", () => {
     const calls = controlVoteCalls("admin", "propose", "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb");
-    expect(calls.map((call) => call.contract)).toEqual([collection, sale, payout]);
+    expect(calls.map((call) => call.contract)).toEqual([collection, sale, payout, offers]);
     expect(calls.every((call) => call.entrypoint === "propose_admin" && call.args === "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb")).toBe(true);
-    expect(controlVoteCalls("guardian", "accept", null).map((call) => call.entrypoint)).toEqual(["accept_guardian", "accept_guardian", "accept_guardian"]);
+    expect(controlVoteCalls("guardian", "accept", null).map((call) => call.entrypoint)).toEqual(["accept_guardian", "accept_guardian", "accept_guardian", "accept_guardian"]);
   });
 
   test("the payout wallet and minters live on one contract each", () => {

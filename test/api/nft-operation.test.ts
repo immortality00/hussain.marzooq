@@ -69,7 +69,7 @@ describe("POST /api/admin/nft/operation", () => {
     tzkt = "down";
     const down = await post({ hash: HASH });
     expect(down.status).toBe(502);
-    expect(down.body.error).toMatch(/^TzKT did not answer/);
+    expect(down.body.error).toBe("The chain index isn't answering. Try again in a moment.");
   });
 });
 

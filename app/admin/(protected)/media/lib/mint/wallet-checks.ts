@@ -5,7 +5,7 @@ import { mutezToTez } from "@/lib/nft/mint-fields";
 import { walletForAction } from "@/hooks/useTezosWallet";
 
 type Check = { ok: true; address: string } | { ok: false; error: string | null };
-export type AdminContract = "collection" | "sale";
+export type AdminContract = "collection" | "sale" | "offers";
 
 /** The connected wallet, if it is the admin of every contract the action calls (connecting first if needed). */
 export async function adminWallet(contract: AdminContract | AdminContract[]): Promise<Check> {
@@ -18,24 +18,48 @@ export async function adminWallet(contract: AdminContract | AdminContract[]): Pr
     : { ok: false, error: `Connect the collection's admin wallet (${shortWallet(other)}).` };
 }
 
-/**
- * A price under the collection's Minimum price: asked twice, then Face ID or the password.
- * Resolves false when any of the three is declined.
- */
-export async function confirmBelowMinimum(
+type Question = Parameters<AskConfirm>[0];
+
+/** Two questions, then Face ID or the password; false when any of the three is declined. */
+async function twiceThenIdentity(ask: AskConfirm, confirmIdentity: () => Promise<boolean>, first: Question, second: Question) {
+  if (!(await ask(first))) return false;
+  return (await ask(second)) ? confirmIdentity() : false;
+}
+
+/** A price under the collection's Minimum price: asked twice, then Face ID or the password. */
+export function confirmBelowMinimum(ask: AskConfirm, confirmIdentity: () => Promise<boolean>, priceMutez: number, minimumMutez: number) {
+  const price = mutezToTez(priceMutez);
+  return twiceThenIdentity(
+    ask,
+    confirmIdentity,
+    {
+      heading: `List it below your minimum price?`,
+      detail: `Your minimum price is ${mutezToTez(minimumMutez)} tez. This lists it at ${price} tez.`,
+      action: "Continue",
+      variant: "warning",
+    },
+    { heading: `List it at ${price} tez?`, detail: "Anyone can collect it at this price once it's listed.", action: `List at ${price} tez` }
+  );
+}
+
+/** Accepting offers of which some are under the collection's Minimum price (NFT3i): asked twice — what is under it, then
+ * the acceptance itself (`second`) — then Face ID or the password. */
+export function confirmOffersBelowMinimum(
   ask: AskConfirm,
   confirmIdentity: () => Promise<boolean>,
-  priceMutez: number,
-  minimumMutez: number
+  low: { count: number; lowestMutez: number; minimumMutez: number },
+  second: Question
 ) {
-  const price = mutezToTez(priceMutez);
-  const first = await ask({
-    heading: `List it below your minimum price?`,
-    detail: `Your minimum price is ${mutezToTez(minimumMutez)} tez. This lists it at ${price} tez.`,
-    action: "Continue",
-    variant: "warning",
-  });
-  if (!first) return false;
-  const second = await ask({ heading: `List it at ${price} tez?`, detail: "Anyone can collect it at this price once it's listed.", action: `List at ${price} tez` });
-  return second ? confirmIdentity() : false;
+  const lowest = mutezToTez(low.lowestMutez);
+  return twiceThenIdentity(
+    ask,
+    confirmIdentity,
+    {
+      heading: low.count === 1 ? "Accept an offer below your minimum price?" : `Accept ${low.count} offers below your minimum price?`,
+      detail: `Your minimum price is ${mutezToTez(low.minimumMutez)} tez. ${low.count === 1 ? `This offer is ${lowest} tez.` : `The lowest of these is ${lowest} tez.`}`,
+      action: "Continue",
+      variant: "warning",
+    },
+    second
+  );
 }

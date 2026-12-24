@@ -3,11 +3,13 @@ import { uploadFileToCloudinary } from "@/lib/client/cloudinary-direct-upload";
 import { buildMintMetadata, discardMintDraft, finishMintDraft, newMintDraft } from "@/lib/client/nft-admin-api";
 import { makeRenditions } from "@/lib/client/nft-renditions";
 import { uploadToPinata } from "@/lib/client/pinata-upload";
-import { sendCalls } from "@/lib/client/tezos-wallet";
+import { nextTokenId, sendCalls } from "@/lib/client/tezos-wallet";
 import { getCloudinaryMediaFolderForCategory } from "@/lib/cloudinary-folders";
-import { registerCall } from "@/lib/nft/contract-calls";
+import { registerCall, setRoyaltyCall } from "@/lib/nft/contract-calls";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import { isRegistrableUri } from "@/lib/nft/ipfs-cid";
+import { royaltyPercentOf } from "@/lib/nft/mint-fields";
+import { royaltyBps } from "@/lib/nft/offers";
 import type { MintEdition } from "@/lib/nft/mint-fields";
 import type { SavedMedia } from "../media-store";
 import { BEFORE_WALLET, MINT_STEP_NAME, type MintStep } from "./mint-steps";
@@ -98,7 +100,11 @@ export async function runMint(
     if (!isRegistrableUri(metadataUri)) throw new Stop("the metadata link isn't one the contract accepts", true);
 
     go("wallet");
-    const sent = await sendCalls([registerCall(metadataUri, registration)]).catch((error: unknown) => {
+    // The registration and the artwork's royalty for offers a holder accepts (NFT3i), in one approval.
+    const royalty = royaltyPercentOf(request.choices.royalty);
+    const calls = [registerCall(metadataUri, registration)];
+    if (royalty !== null) calls.push(setRoyaltyCall(await nextTokenId(), royaltyBps(royalty)));
+    const sent = await sendCalls(calls).catch((error: unknown) => {
       // A wallet that timed out may still have sent it: only a clear refusal counts as nothing sent.
       if (/time.?out/i.test(reason(error))) {
         throw new Stop(

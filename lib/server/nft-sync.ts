@@ -7,9 +7,11 @@ import { getDb } from "./db";
 import { objktActiveListings } from "./objkt";
 import { correctListings } from "./nft-resale";
 import { isBuildPhase } from "./public-read";
-import { readTokenStates } from "./nft-chain";
+import { readTokenState, readTokenStates } from "./nft-chain";
 import { tzktOperationIndexed, tzktStorage } from "./tzkt";
-import { revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { revalidateNftHistory, revalidatePublicTree } from "@/app/api/_lib/revalidate";
+import { chainOffersOn, keepOfferAlerts } from "./alerts/offers";
+import { refreshKeptHistories } from "./nft-history-refresh";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
 // and that listing's pause, all sales paused, copies sold, closed, retired, collectors and their burns) and pages work out what to show
@@ -56,6 +58,18 @@ export function chainChanged(before: Document | undefined, update: ChainUpdate):
   const old = [nft.status, nft.price ?? null, nft.editionsTotal ?? null, nft.editionsRemaining ?? null, nft.openUntil ?? null, oldChain];
   const next = [update["nft.status"], update["nft.price"], update["nft.editionsTotal"], update["nft.editionsRemaining"], update["nft.openUntil"], newChain];
   return JSON.stringify(old) !== JSON.stringify(next);
+}
+
+/**
+ * Reads one artwork's token from the chain and keeps the site's copy of it in step. A partial answer (no edition) is
+ * never a fact: nothing is written then.
+ */
+export async function keepTokenState(db: Db, doc: Document, tokenId: number) {
+  const chain = await readTokenState(tokenId);
+  if (!chain.edition) return { chain, changed: false };
+  const update = chainUpdate(chain, new Date());
+  await db.collection("media").updateOne({ _id: doc._id }, { $set: update });
+  return { chain, changed: chainChanged(doc.nft, update) };
 }
 
 /** TzKT indexes a block a few seconds after the node has it: wait until it shows this operation (at most ~20 s). */
@@ -131,11 +145,15 @@ export async function syncNftChainIfDue() {
   if (now - lastRun < RUN_EVERY_MS) return;
   lastRun = now;
   try {
-    const { changed } = await syncMintedTokens(await getDb());
+    const db = await getDb();
+    const { changed } = await syncMintedTokens(db);
     if (changed) {
       console.info(`[nft-sync] ${changed} minted artwork(s) updated from the chain`);
-      refreshNftPages();
+      refreshPages(() => revalidatePublicTree("/nft"));
     }
+    const readAt = new Date();
+    await keepOfferAlerts(db, await chainOffersOn(db), new Date(), { readAt });
+    if (await refreshKeptHistories(db)) refreshPages(revalidateNftHistory);
     reportedFailure = false;
   } catch (error) {
     if (!reportedFailure) console.error("[nft-sync] failed", error);
@@ -143,9 +161,9 @@ export async function syncNftChainIfDue() {
   }
 }
 
-function refreshNftPages() {
+function refreshPages(refresh: () => void) {
   try {
-    revalidatePublicTree("/nft");
+    refresh();
   } catch (error) {
     console.error("[nft-sync] pages not refreshed", error);
   }

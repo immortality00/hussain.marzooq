@@ -8,11 +8,14 @@ import {
   type ChainEdition,
   type TokenChainState,
 } from "@/lib/nft/token-state";
+import { newestFirst } from "@/lib/nft/offers";
 import {
   tzktBigMapValue,
   tzktBigMapValues,
   tzktCalls,
   tzktHeadLevel,
+  tzktOfferRoyalty,
+  tzktOffersFor,
   tzktStorage,
   tzktTokenCounts,
   type TzktTransaction,
@@ -25,12 +28,14 @@ export { FINAL_DEPTH };
 
 export async function readTokenState(tokenId: number): Promise<TokenChainState> {
   const key = String(tokenId);
-  const [edition, sale, commercial, saleStorage, counts] = await Promise.all([
+  const [edition, sale, commercial, saleStorage, counts, offers, offersRoyalty] = await Promise.all([
     tzktBigMapValue(TEZOS_CONTRACTS.collection, "editions", key),
     tzktBigMapValue(TEZOS_CONTRACTS.sale, "sales", key),
     tzktBigMapValue(TEZOS_CONTRACTS.sale, "commercial_prices", key),
     tzktStorage(TEZOS_CONTRACTS.sale),
     tzktTokenCounts(TEZOS_CONTRACTS.collection, [key]),
+    tzktOffersFor([tokenId]),
+    tzktOfferRoyalty(tokenId),
   ]);
   const parsed = parseChainEdition(edition);
   return {
@@ -41,11 +46,13 @@ export async function readTokenState(tokenId: number): Promise<TokenChainState> 
     salesPaused: saleStorage?.paused === true,
     readAt: new Date().toISOString(),
     ...collectorCounts(parsed, counts.get(key) ?? { holders: 0, burned: 0 }),
+    offers: newestFirst(offers.get(tokenId) ?? []),
+    offersRoyalty,
   };
 }
 
 /**
- * Several tokens' chain state at once, by token id, in five TzKT requests (one each 100 tokens): the background
+ * Several tokens' chain state at once, by token id, in seven TzKT requests (one each 100 tokens): the background
  * sync and the cart's checkout. `saleStorage`, when given, is the sale contract's storage already read. A token
  * TzKT answers without its edition is left out: a registered token always has one, so that is a partial answer,
  * never a fact.
@@ -57,12 +64,14 @@ export async function readTokenStates(
   const keys = [...new Set(tokenIds.map(String))];
   const out = new Map<number, TokenChainState>();
   if (!keys.length) return out;
-  const [editions, sales, commercial, storage, counts] = await Promise.all([
+  const [editions, sales, commercial, storage, counts, offers, royalties] = await Promise.all([
     tzktBigMapValues(TEZOS_CONTRACTS.collection, "editions", keys),
     tzktBigMapValues(TEZOS_CONTRACTS.sale, "sales", keys),
     tzktBigMapValues(TEZOS_CONTRACTS.sale, "commercial_prices", keys),
     saleStorage === undefined ? tzktStorage(TEZOS_CONTRACTS.sale) : saleStorage,
     tzktTokenCounts(TEZOS_CONTRACTS.collection, keys),
+    tzktOffersFor(keys.map(Number)),
+    tzktBigMapValues(TEZOS_CONTRACTS.offers, "royalties", keys),
   ]);
   const readAt = new Date().toISOString();
   for (const key of keys) {
@@ -76,6 +85,8 @@ export async function readTokenStates(
       salesPaused: storage?.paused === true,
       readAt,
       ...collectorCounts(edition, counts.get(key) ?? { holders: 0, burned: 0 }),
+      offers: newestFirst(offers.get(Number(key)) ?? []),
+      offersRoyalty: parseMutez(royalties.get(key)),
     });
   }
   return out;

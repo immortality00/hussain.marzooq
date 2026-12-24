@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildWatchAlerts, decodeHistoryText, MAX_SECURITY_ALERTS, tokenIdOf, type ContractEvent, type WatchAlertContext } from "@/lib/nft/watch-alerts";
+import { buildWatchAlerts, decodeHistoryText, MAX_SECURITY_ALERTS, offerAlertKey, tokenIdOf, type ContractEvent, type WatchAlertContext } from "@/lib/nft/watch-alerts";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 // The alerts for the contracts' events, from the payloads Shadownet's contracts really emit (read from TzKT on
@@ -273,5 +273,77 @@ describe("reading payloads", () => {
     expect(tokenIdOf(event(sale, "sale_set", { token_id: "0" }, 1))).toBe("0");
     expect(tokenIdOf(event(sale, "all_paused", true, 1))).toBeNull();
     expect(tokenIdOf(event(sale, "sale_removed", "x", 1))).toBeNull();
+  });
+});
+
+describe("offers (NFT3i)", () => {
+  const { offers } = TEZOS_CONTRACTS;
+  const offerContext = () => {
+    const ctx = context({ 70: "opOffer", 71: "opWithdraw", 72: "opHeld", 73: "opHeld", 74: "opHolder", 75: "opRoyalty", 76: "opPause" });
+    ctx.names.set(offers, "the offers contract");
+    return { ...ctx, mediaIds: new Map([["0", "66f1c0ffee0000000000aa01"]]) };
+  };
+
+  test("a new offer is its own alert, opening the Collections page's Offers; the rest join the summaries", () => {
+    const events = [
+      event(offers, "offer_made", { offer_id: "0", maker: COLLECTOR, token_id: "0", amount: "12000000", expiry: "2026-12-09T10:00:00Z" }, 70),
+      event(offers, "offer_withdrawn", { offer_id: "1", maker: COLLECTOR, token_id: "2", amount: "3000000" }, 71),
+      event(offers, "offer_accepted", { offer_id: "2", token_id: "0", maker: COLLECTOR, amount: "12000000", seller: collection, royalty: "0" }, 72),
+      // The collection announces the purchase too; the offer's acceptance says it.
+      event(collection, "bought", { seller: offers, buyer: offers, token_id: "0", quantity: "1", created: "0", recipient: COLLECTOR, commercial: false, paid: "12000000" }, 73),
+      event(offers, "offer_accepted", { offer_id: "3", token_id: "2", maker: COLLECTOR, amount: "10000000", seller: GUARDIAN, royalty: "1000000" }, 74),
+      event(offers, "royalty_set", { token_id: "2", royalty: "1000" }, 75),
+    ];
+    const alerts = buildWatchAlerts(events, offerContext());
+    expect(alerts.security).toEqual([]);
+    expect(alerts.offers).toHaveLength(1);
+    expect(alerts.offers[0]!.key).toBe(offerAlertKey(0));
+    expect(alerts.offers[0]!.message).toMatchObject({
+      title: "Offer — “Muse”",
+      lines: ["tz1cmeU…RgLWq offered 12 XTZ for “Muse”, until 9 Dec 2026, 14:00 Dubai time.", "On Shadownet, 2 Dec 2026, 14:00 Dubai time."],
+      url: "/admin/nft?chain=tezos&focus=offers",
+    });
+    const [changes, sales] = alerts.routine;
+    expect(changes!.message.lines.slice(0, 2)).toEqual([
+      "tz1cmeU…RgLWq withdrew its offer of 3 XTZ for “Between the Seen”.",
+      "“Between the Seen”'s royalty for offers is recorded: 10%.",
+    ]);
+    expect(sales!.message.title).toBe("2 sales");
+    expect(sales!.message.lines).toEqual([
+      "“Muse” sold to tz1cmeU…RgLWq for 12 XTZ, their accepted offer. The tez went to the payout wallet.",
+      "The guardian and payout wallet (tz1cFy3…KkJwb) sold a copy of “Between the Seen” to tz1cmeU…RgLWq for 10 XTZ, accepting an offer; 1 XTZ royalty.",
+      "13 XTZ in all.",
+      "On Shadownet, 2 Dec 2026, 14:00 Dubai time.",
+    ]);
+  });
+
+  test("an accepted offer is a sale and nothing else: never a purchase through another sale contract", () => {
+    const alerts = buildWatchAlerts(
+      [
+        event(collection, "bought", { seller: offers, buyer: offers, token_id: "0", quantity: "1", created: "0", recipient: COLLECTOR, commercial: false, paid: "3000000" }, 73),
+        event(offers, "offer_accepted", { offer_id: "2", token_id: "0", maker: COLLECTOR, amount: "3000000", seller: collection, royalty: "0" }, 72),
+      ],
+      offerContext()
+    );
+    expect(alerts.security).toEqual([]);
+    expect(alerts.offers).toEqual([]);
+    expect(alerts.routine.map((entry) => entry.message.title)).toEqual(["Offer accepted — “Muse”"]);
+  });
+
+  test("a mint that records its royalty for offers in the same approval is told once, as the mint", () => {
+    const ctx = offerContext();
+    ctx.origins.set(77, ctx.origins.get(75)!);
+    const alerts = buildWatchAlerts(
+      [event(collection, "registered", { token_id: "2", cap: "1" }, 77), event(offers, "royalty_set", { token_id: "2", royalty: "1000" }, 75)],
+      ctx
+    );
+    expect(alerts.routine).toHaveLength(1);
+    expect(alerts.routine[0]!.message.lines.join(" ")).not.toContain("royalty for offers");
+  });
+
+  test("Pause all sales is one alert naming offers too", () => {
+    const alerts = buildWatchAlerts([event(sale, "all_paused", true, 76), event(offers, "all_paused", true, 76)], offerContext());
+    expect(alerts.security).toHaveLength(1);
+    expect(alerts.security[0]!.message.lines.slice(0, 2)).toEqual(["Every sale is paused.", "Offers are paused too."]);
   });
 });

@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { revalidateNftHistory } from "@/app/api/_lib/revalidate";
 import { noStoreJson } from "@/app/api/_lib/common";
 import { readJsonObject } from "@/app/api/_lib/json-body";
 import { getClientAddress } from "@/app/api/_lib/public-form-security";
@@ -5,6 +7,7 @@ import { withRouteErrors } from "@/app/api/_lib/route-errors";
 import { fromAnotherSite } from "@/lib/auth/same-site";
 import { getDb } from "@/lib/server/db";
 import { artworkActivity } from "@/lib/server/nft-activity";
+import { keepHistory } from "@/lib/server/nft-kept";
 import { findListedArtwork } from "@/lib/server/nft-listing";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
 
@@ -31,12 +34,18 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
   const site = await consumeFixedWindowRateLimit({ bucket: "nft-activity-site", key: "all", limit: SITE_WIDE, windowMs: WINDOW_MS });
   if (site.limited) return refuse(429, "Too many requests. Try again in a few minutes.");
 
-  const artwork = await findListedArtwork(await getDb(), id);
+  const db = await getDb();
+  const artwork = await findListedArtwork(db, id);
   const metadataUri = artwork?.doc.nft?.onchain?.metadataUri;
   if (!artwork || typeof metadataUri !== "string") return refuse(404, "This artwork isn't on the chain.");
 
   try {
-    return noStoreJson({ ok: true, ...(await artworkActivity({ tokenId: artwork.tokenId, metadataUri })) });
+    const { complete, ...activity } = await artworkActivity({ tokenId: artwork.tokenId, metadataUri });
+    // Kept for the next window, which shows it as it opens.
+    after(async () => {
+      if (complete && (await keepHistory(db, artwork.tokenId, activity.history, new Date()))) revalidateNftHistory();
+    });
+    return noStoreJson({ ok: true, ...activity });
   } catch (error) {
     if (error instanceof Error && /TzKT/.test(error.message)) {
       console.error("[nft-activity] TzKT", error.message);

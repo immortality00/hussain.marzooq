@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import type { Db, Document } from "mongodb";
 import { noStoreJson } from "@/app/api/_lib/common";
 import { readJsonObject } from "@/app/api/_lib/json-body";
 import { getClientAddress } from "@/app/api/_lib/public-form-security";
@@ -7,6 +9,8 @@ import { fromAnotherSite } from "@/lib/auth/same-site";
 import { getDb } from "@/lib/server/db";
 import { mintingOpen } from "@/lib/server/nft-collection";
 import { isWalletAddress } from "@/lib/nft/tezos-contracts";
+import { storedChainState } from "@/lib/nft/token-state";
+import { keepOfferAlerts } from "@/lib/server/alerts/offers";
 import { OPERATION_HASH } from "@/lib/server/nft-draft-chain";
 import { forgetAfterOperation, walletHoldings } from "@/lib/server/nft-activity";
 import { checkTokenOperation, findListedArtwork, refreshListedArtwork } from "@/lib/server/nft-listing";
@@ -28,6 +32,13 @@ const PER_VISITOR = 60;
 const SITE_WIDE = 300;
 
 const refuse = (status: number, error: string) => noStoreJson({ ok: false, error }, { status });
+
+/** An offer just made on it has its alert at once, not only when the watch comes by. */
+function keepOffersOf(db: Db, doc: Document) {
+  const offers = storedChainState(doc.nft?.onchain?.tokenId, doc.nft?.chain?.facts, doc.nft?.chain?.readAt)?.offers ?? [];
+  const title = typeof doc.title === "string" && doc.title.trim() ? doc.title : "An artwork";
+  if (offers.length) after(() => keepOfferAlerts(db, [{ title, offers }], new Date()));
+}
 
 async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (fromAnotherSite(req)) return refuse(403, "Not allowed.");
@@ -72,6 +83,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
     }
     // The NFT page and every artwork's own page show the new numbers on their next visit.
     if (changed) revalidatePublicTree("/nft");
+    if (typeof hash === "string") keepOffersOf(db, doc);
     const [item] = await toPublicNftItems(db, [doc]);
     const bought = typeof wallet === "string" ? ((await walletHoldings(wallet)).bought[String(artwork.tokenId)] ?? 0) : undefined;
     return noStoreJson({ ok: true, state: typeof hash === "string" ? "confirmed" : "read", item, bought });

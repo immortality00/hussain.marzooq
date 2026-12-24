@@ -20,6 +20,9 @@ import { EditionEndsInline, EditionEndsRow, useEditionEnded } from "./EditionEnd
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { CardCartButtons } from "./collect/cart/CardCartButtons";
 import { useCollect } from "./collect/CollectProvider";
+import { CardOfferButton } from "./collect/offer/CardOfferButton";
+import { TopOfferRow } from "./collect/offer/TopOfferRow";
+import { useCanOffer } from "./collect/offer/useCanOffer";
 import { cardOffer, CardResaleBuy } from "./collect/resale/CardResaleBuy";
 import { expandOriginOf, rememberOrigin } from "@/lib/client/expand-origin";
 import { NFT_POPUP_IMAGE_SIZES, preloadPopupImage } from "@/lib/client/preload-popup-image";
@@ -51,7 +54,10 @@ export default function NftCard({
   const action: NftAction = ended && listed.kind === "collect" ? { kind: "inquire", href: inquiryHref } : listed;
   // Once its own sale is over, the flipped card buys the cheapest collector's listing instead.
   const collect = useCollect();
-  const offer = secondary && collect ? cardOffer(item, collect.collector.address) : null;
+  const listing = secondary && collect ? cardOffer(item, collect.collector.address) : null;
+  const canOffer = useCanOffer(item);
+  // Two actions a row: Inquire takes a whole one when an even number come before it.
+  const before = (action.kind === "collect" ? 2 : action.kind === "buy" || listing ? 1 : 0) + (canOffer ? 1 : 0);
 
   return (
     <article id={`nft-${item.id}`} data-cursor-expand className="hm-nft-card group h-[26rem]">
@@ -143,6 +149,7 @@ export default function NftCard({
               <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">Price</dt>
               <dd className="font-semibold"><NftPrice item={item} closed={ended} /></dd>
             </div>
+            <TopOfferRow item={item} />
             <div className="flex items-baseline justify-between gap-4 border-t border-white/10 pt-3.5">
               <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">Edition</dt>
               <dd className="text-right text-white/85">{editionSubline(item)}</dd>
@@ -163,14 +170,15 @@ export default function NftCard({
               </a>
             ) : action.kind === "collect" ? (
               <CardCartButtons item={item} free={action.free} />
-            ) : offer ? (
-              <CardResaleBuy item={item} listing={offer} />
+            ) : listing ? (
+              <CardResaleBuy item={item} listing={listing} />
             ) : null}
+            {canOffer ? <CardOfferButton item={item} /> : null}
             <Link
               href={inquiryHref}
               tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className={buttonClasses("ghost", `w-full justify-center${action.kind === "buy" || (action.kind !== "collect" && offer) ? "" : " col-span-2"}`, true)}
+              className={buttonClasses("ghost", `w-full justify-center${before % 2 === 0 ? " col-span-2" : ""}`, true)}
             >
               Inquire
             </Link>

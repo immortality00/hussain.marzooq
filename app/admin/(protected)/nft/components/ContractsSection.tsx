@@ -6,7 +6,7 @@ import { TZKT_CREDIT } from "@/lib/nft/tezos-contracts";
 import type { ContractsState } from "@/lib/server/nft-contracts-state";
 import { ChainAddress, ChainFact, ChainRow } from "./ChainRow";
 import { MintersRow } from "./MintersRow";
-import { SalesBlock, SalesState } from "./SalesBlock";
+import { allSalesPaused, SalesBlock, SalesState } from "./SalesBlock";
 import type { ChainAction } from "./useChainAction";
 
 type Props = {
@@ -17,7 +17,7 @@ type Props = {
   status: ReactNode;
 };
 
-/** The chain's three contracts and what can be changed on them; TzKT's credit in the title row, since every figure
+/** The chain's four contracts and what can be changed on them; TzKT's credit in the title row, since every figure
  * here is read through it. */
 export function ContractsSection({ contracts, me, now, action, status }: Props) {
   return (
@@ -45,9 +45,12 @@ export function ContractsSection({ contracts, me, now, action, status }: Props) 
             <ChainAddress value={contracts.collection.address} />
           </ChainRow>
           <MintersRow contracts={contracts} me={me} now={now} action={action} />
-          <ChainRow title="Sale" focusId="sale" aside={<SalesState paused={contracts.sale.paused} />}>
+          <ChainRow title="Sale" focusId="sale" aside={<SalesState paused={allSalesPaused(contracts)} />}>
             <ChainAddress value={contracts.sale.address} />
             <SalesBlock contracts={contracts} me={me} action={action} />
+          </ChainRow>
+          <ChainRow title="Offers" focusId="offers-contract">
+            <ChainAddress value={contracts.offers.address} />
           </ChainRow>
           <ChainRow title="Payout" focusId="payout-contract">
             <ChainAddress value={contracts.payout.address} />
