@@ -66,6 +66,9 @@ vi.mock("@/app/api/media/create/_lib/create-media", () => ({
   },
 }));
 
+const soon = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/server/watch/soon", () => ({ scheduleContractCheck: soon }));
+
 import { POST as confirm } from "@/app/api/admin/nft/drafts/[id]/confirm/route";
 import { POST as finish } from "@/app/api/admin/nft/drafts/[id]/finish/route";
 import { POST as discard } from "@/app/api/admin/nft/drafts/[id]/discard/route";
@@ -290,12 +293,14 @@ describe("a minted artwork's token", () => {
     chain.bigmaps.set("sales:7", { end: null, price: "3000000", start: "2026-11-01T00:00:00Z", paused: true, max_per_wallet: "1" });
     chain.indexed = [false, true];
     chain.indexedAsked = 0;
+    soon.mockClear();
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     const reply = call(refresh, MEDIA, { hash: HASH });
     await vi.runAllTimersAsync();
     vi.useRealTimers();
     expect((await reply).status).toBe(200);
     expect(chain.indexedAsked).toBe(2);
+    expect(soon.mock.calls).toEqual([[HASH]]);
     const doc = memory.collections.media![0] as { nft: Record<string, unknown> };
     expect(doc.nft).toMatchObject({ price: null, chain: { state: "paused", facts: { sale: { paused: true, priceMutez: 3_000_000 }, salesPaused: false } } });
   });
@@ -304,8 +309,10 @@ describe("a minted artwork's token", () => {
     seedMinted();
     chain.bigmaps.set("editions:7", { ...EDITION, sold: "0" });
     chain.indexedAsked = 0;
+    soon.mockClear();
     expect((await call(refresh, MEDIA, { hash: "not-a-hash" })).status).toBe(200);
     expect(chain.indexedAsked).toBe(0);
+    expect(soon).not.toHaveBeenCalled();
   });
 
   test("an offer answered from the Collections page reads its alert, and no other", async () => {

@@ -15,6 +15,7 @@ import { checkTokensOperation } from "@/lib/server/nft-listing";
 import { toPublicNftItems } from "@/lib/server/public-nfts";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
 import { tzktHeadLevel } from "@/lib/server/tzkt";
+import { scheduleContractCheck } from "@/lib/server/watch/soon";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,7 @@ async function handlePost(req: Request) {
         return noStoreJson({ ok: true, state: "pending", head: await tzktHeadLevel().catch(() => null) });
       }
       if (check.state !== "confirmed") return noStoreJson({ ok: true, state: check.state });
+      scheduleContractCheck(hash);
       for (const artwork of artworks) forgetAfterOperation(artwork.tokenId, check.wallets);
     }
     const { docs, changed } = await refreshListedArtworks(db, artworks, { force: typeof hash === "string" });

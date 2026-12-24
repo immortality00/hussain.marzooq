@@ -18,6 +18,7 @@ import { refreshResale } from "@/lib/server/nft-resale";
 import { tzktHeadLevel } from "@/lib/server/tzkt";
 import { toPublicNftItems } from "@/lib/server/public-nfts";
 import { consumeFixedWindowRateLimit } from "@/lib/server/request-guards";
+import { scheduleContractCheck } from "@/lib/server/watch/soon";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
         return noStoreJson({ ok: true, state: "pending", head: await tzktHeadLevel().catch(() => null) });
       }
       if (check.state !== "confirmed") return noStoreJson({ ok: true, state: check.state });
+      scheduleContractCheck(hash);
       forgetAfterOperation(artwork.tokenId, check.wallets);
       resale = check.resale;
     }

@@ -48,6 +48,9 @@ vi.mock("@/lib/server/tzkt", () => {
   };
 });
 
+const soon = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/server/watch/soon", () => ({ scheduleContractCheck: soon }));
+
 import { POST } from "@/app/api/nft/cart/route";
 import { forgetListingReads, READ_EVERY_MS } from "@/lib/server/nft-listing";
 import { forgetActivity } from "@/lib/server/nft-activity";
@@ -117,6 +120,7 @@ beforeEach(() => {
     ["sales:5", { ...SALE, price: "5000000", max_per_wallet: "1" }],
   ]);
   limits.clear();
+  soon.mockClear();
   revalidated.length = 0;
   resetMemoryDb({ media: [minted(FOUR, 4), minted(FIVE, 5), minted(HIDDEN, 6, { isPublic: false })] });
 });
@@ -230,6 +234,7 @@ describe("the purchase's confirmation", () => {
   test("anything in the group not applied: failed — the chain applies a group whole or not at all", async () => {
     chain.group = [buy("4", "backtracked"), buy("5", "failed")];
     expect(await (await post({ ids: ids(FOUR, FIVE), hash: HASH })).json()).toEqual({ ok: true, state: "failed" });
+    expect(soon).not.toHaveBeenCalled();
   });
 
   test("every purchase applied: all re-read at once, even right after another read", async () => {
@@ -241,5 +246,7 @@ describe("the purchase's confirmation", () => {
     expect(body.state).toBe("confirmed");
     expect(body.items.map((item: { nft: { editionsRemaining: number } }) => item.nft.editionsRemaining)).toEqual([7, 0]);
     expect(chain.reads).toBe(2);
+    // One contract check for the whole group, so the admin's alert follows at once.
+    expect(soon.mock.calls).toEqual([[HASH]]);
   });
 });

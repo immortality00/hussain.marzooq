@@ -39,6 +39,7 @@ export function contractsStateId(): string {
 }
 
 const LEASE_MS = 90_000;
+const CONTRACTS_STALE_MS = 15 * 60_000;
 
 /** Takes the run for 90 seconds (longer than a function may run), or returns false while another run holds it. */
 export async function claimLease(db: Db, now: Date): Promise<boolean> {
@@ -55,12 +56,28 @@ export async function releaseLease(db: Db): Promise<void> {
   await watchStates<LeaseDoc>(db).updateOne({ _id: "lease" }, { $set: { until: new Date(0) } });
 }
 
+/** Runs `task` while holding the lease, so no two runs alert the same event; false when another run holds it. */
+export async function withLease(db: Db, now: Date, task: () => Promise<unknown>): Promise<boolean> {
+  if (!(await claimLease(db, now))) return false;
+  try {
+    await task();
+  } finally {
+    await releaseLease(db);
+  }
+  return true;
+}
+
+/** Whether the scheduled watch runs against this database: it checked the contracts in the last 15 minutes. */
+export async function watchRunsHere(db: Db, now: Date): Promise<boolean> {
+  const contracts = await watchStates<ContractsWatchDoc>(db).findOne({ _id: contractsStateId() });
+  return Boolean(contracts?.checkedAt && now.getTime() - contracts.checkedAt.getTime() <= CONTRACTS_STALE_MS);
+}
+
 export type WatchStatus =
   | { state: "unchecked" }
   | { state: "ok" }
   | { state: "attention"; contractsStoppedAt: string | null; checksStoppedAt: string | null; problems: string[] };
 
-const CONTRACTS_STALE_MS = 15 * 60_000;
 const CHECKS_STALE_MS = 30 * 60_000;
 
 export const SOURCE_LABELS: Record<CheckSource, string> = {

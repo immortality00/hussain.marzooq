@@ -62,6 +62,9 @@ vi.mock("@/lib/server/objkt", () => ({
   objktActiveListings: async (ids: string[]) => new Map(ids.map((id) => [id, chain.listings])),
 }));
 
+const soon = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/server/watch/soon", () => ({ scheduleContractCheck: soon }));
+
 import { POST } from "@/app/api/nft/[id]/listing/route";
 import { forgetListingReads, READ_EVERY_MS } from "@/lib/server/nft-listing";
 import { forgetActivity } from "@/lib/server/nft-activity";
@@ -133,6 +136,7 @@ beforeEach(() => {
   forgetActivity();
   Object.assign(chain, { holders: 0, paused: false, group: [], down: false, reads: 0, bought: new Map(), asks: new Map(), listings: [], offers: [] });
   later.length = 0;
+  soon.mockClear();
   chain.bigmaps = new Map<string, unknown>([
     ["editions:4", EDITION],
     ["sales:4", SALE],
@@ -249,6 +253,22 @@ describe("the artwork as the chain holds it now", () => {
 });
 
 describe("a purchase's confirmation", () => {
+  test("only a confirmed operation starts the contract check that alerts the admin, even when the artwork can't be re-read", async () => {
+    await post(String(ARTWORK));
+    await post(String(ARTWORK), { hash: HASH });
+    for (const group of [[buy("backtracked"), internal("failed")], [buy("applied", "9")]]) {
+      chain.group = group;
+      await post(String(ARTWORK), { hash: HASH });
+    }
+    expect(soon).not.toHaveBeenCalled();
+    chain.group = [buy("applied"), internal("applied")];
+    await post(String(ARTWORK), { hash: HASH });
+    expect(soon.mock.calls).toEqual([[HASH]]);
+    chain.bigmaps.clear();
+    await post(String(ARTWORK), { hash: HASH });
+    expect(soon).toHaveBeenCalledTimes(2);
+  });
+
   test("not indexed yet: pending, and the token isn't re-read", async () => {
     // The latest block comes with it, for the buyer's progress view.
     expect(await (await post(String(ARTWORK), { hash: HASH })).json()).toEqual({ ok: true, state: "pending", head: 6_166_000 });
