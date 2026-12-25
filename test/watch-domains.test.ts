@@ -26,6 +26,7 @@ vi.mock("node:tls", () => ({
 }));
 
 import { checkDns, checkRegistry, checkWeb } from "@/lib/server/watch/domains";
+import type { SourceResult } from "@/lib/watch-findings";
 
 const NOW = new Date("2026-12-02T10:00:00Z");
 
@@ -170,6 +171,7 @@ describe("checkDns", () => {
           title: "DNS changed — hussain.art",
           text: "The mail servers of hussain.art (iCloud mail) changed.",
           detail: "Now: 10 mx.attacker.example.",
+          solved: "The mail servers of hussain.art (iCloud mail): correct again.",
         },
       ],
     });
@@ -186,6 +188,34 @@ describe("checkDns", () => {
     expect(result.ok && result.findings.map((finding) => finding.detail)).toEqual(["Now: nothing."]);
     override.dns = { cloudflare: { "hussain.art TXT": "fail" }, google: { "hussain.art TXT": "fail" } };
     await expect(checkDns()).rejects.toThrow("fetch failed");
+  });
+});
+
+describe("what is said once a problem ends", () => {
+  const solved = async (check: Promise<SourceResult>) => {
+    const result = await check;
+    return result.ok ? result.findings.map((finding) => finding.solved) : [];
+  };
+
+  test("the domains, the site's addresses and its certificate each say what is true again", async () => {
+    override.registry = {
+      "hussain.art": rdap(REGISTRY[0]!, { ns: ["ns1.attacker.example"], registrar: "1068", status: [], expires: "2026-12-20T17:23:54Z" }),
+    };
+    expect(await solved(checkRegistry(NOW))).toEqual([
+      "The name servers of hussain.art at the registry are correct again.",
+      "The registrar of hussain.art is get.art (PDR) again.",
+      "The transfer lock of hussain.art is on again.",
+      "The registration of hussain.art is renewed.",
+    ]);
+    override.http = { "hussain.art": "fail", "www.hussain.art": { status: 200 } };
+    certificate.validTo = "Dec 10 00:00:00 2026 GMT";
+    certificate.names = "DNS:hussain.art";
+    expect(await solved(checkWeb(NOW))).toEqual([
+      "The site at hussain.art answers again.",
+      "The address www.hussain.art forwards to hussain.art again.",
+      "The site's certificate is renewed.",
+      "The site's certificate covers every name again.",
+    ]);
   });
 });
 
@@ -212,7 +242,13 @@ describe("checkWeb", () => {
     certificate.error = "certificate has expired";
     const result = await checkWeb(NOW);
     expect(result.ok && result.findings).toEqual([
-      { key: "web:certificate", title: "Certificate problem", text: "The site's certificate can't be read or isn't trusted.", detail: "certificate has expired." },
+      {
+        key: "web:certificate",
+        title: "Certificate problem",
+        text: "The site's certificate can't be read or isn't trusted.",
+        detail: "certificate has expired.",
+        solved: "The site's certificate works again.",
+      },
     ]);
     expect(CERTIFICATE.host).toBe("hussain.art");
   });

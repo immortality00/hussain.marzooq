@@ -23,7 +23,8 @@ async function handleGet(req: Request) {
   const readAt = new Date();
   try {
     const artworks = await offeredArtworks(db, wallet);
-    after(() => keepOfferAlerts(db, artworks, new Date(), { readAt }));
+    const offered = artworks.map(({ tokenId, mediaId, title, offers }) => ({ tokenId, title: mediaId ? title : null, offers }));
+    after(() => keepOfferAlerts(db, offered, new Date(), { readAt }));
     return noStoreJson({ ok: true, artworks });
   } catch (error) {
     return upstreamError(error);

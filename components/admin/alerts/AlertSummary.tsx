@@ -7,18 +7,18 @@ import { alertMoment, alertTime, SEVERITY_TEXT } from "./alert-view";
 export const ALERT_ROW_GRID =
   "grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[1rem_minmax(0,1fr)_auto]";
 
-/** Where it stands, in a few words: looking into it, back to normal, seen again. */
+/** Where it stands, in a few words: looking into it, ended, seen again. */
 function standing(alert: AlertItem): string[] {
   return [
     SOURCE_WORDS[alert.source],
     alert.repeats ? `Seen ${alert.repeats + 1} times` : null,
     alert.state === "investigating" ? "Looking into it" : null,
-    alert.normalAt && alert.state !== "closed" ? "Back to normal" : null,
+    alert.normalAt && alert.state !== "closed" ? "Ended" : null,
   ].filter((part): part is string => part !== null);
 }
 
 /** An alert in one line or two, in its colour — red serious, yellow to look at, none for news. Until he opens it (and
- * again once it is seen again or goes back to normal) it is bold, with a dot; once read, plain. */
+ * again once it is seen again or ends) it is bold, with a dot; once read, plain. */
 export function AlertSummary({ alert }: { alert: AlertItem }) {
   const unread = isUnread(alert);
   const moment = alertMoment(alert);

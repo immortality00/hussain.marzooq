@@ -63,7 +63,7 @@ export function AlertDetails({ alert, answers, onClose }: { alert: AlertItem; an
               {line}
             </p>
           ))}
-          {alert.normalAt && !closed ? <p className="text-muted-foreground">Back to normal since {alertTime(alert.normalAt)}.</p> : null}
+          {alert.normalAt && !closed ? <p className="text-muted-foreground">Ended {alertTime(alert.normalAt)}.</p> : null}
         </div>
 
         {alert.links.length ? (

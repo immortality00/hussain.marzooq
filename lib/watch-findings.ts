@@ -1,12 +1,12 @@
-import { cut, type WatchMessage } from "@/lib/watch-message";
+import { cut, PUSH_BODY_MAX, type WatchMessage } from "@/lib/watch-message";
 
 // The domain and balance checks' memory (lib/server/watch/checks.ts). A finding alerts once it is found on two runs in
 // a row (one odd answer is not an alert), is reminded daily while it stands, and says so when it is gone. A check that
 // couldn't run keeps its last findings and alerts only after an hour of failing. Pure, so the rules are tested.
 
 /** A problem a check found. `text` names it in words that don't change while it lasts (the dashboard shows it); `detail`
- * is what the alert adds. */
-export type Finding = { key: string; title: string; text: string; detail?: string };
+ * is what the alert adds. `solved` says what is true again once it is gone; null when another message already tells it. */
+export type Finding = { key: string; title: string; text: string; detail?: string; solved: string | null };
 
 export type FindingRecord = Finding & { since: string; runs: number; alertedAt: string | null };
 
@@ -91,7 +91,7 @@ const withDetail = (finding: Finding) => (finding.detail ? `${finding.text} ${fi
 export function findingsMessage(sources: { label: string; update: SourceUpdate }[], url: string): WatchMessage | null {
   const raised = sources.flatMap((source) => source.update.raised);
   const reminded = sources.flatMap((source) => source.update.reminded);
-  const cleared = sources.flatMap((source) => source.update.cleared);
+  const cleared = sources.flatMap((source) => source.update.cleared).filter((finding) => finding.solved !== null);
   const unchecked = sources.filter((source) => source.update.unchecked);
   const recovered = sources.filter((source) => source.update.recovered);
 
@@ -99,7 +99,8 @@ export function findingsMessage(sources: { label: string; update: SourceUpdate }
     ...raised.map(withDetail),
     ...reminded.map((finding) => `Still open: ${withDetail(finding)}`),
     ...unchecked.map((source) => `${source.label} couldn't be checked for an hour: ${source.update.unchecked}`),
-    ...cleared.map((finding) => `Back to normal: ${finding.title}.`),
+    // A finding kept by an earlier version of the site has no such sentence.
+    ...cleared.map((finding) => finding.solved ?? `“${finding.title}” is solved.`),
     ...recovered.map((source) => `${source.label} can be checked again.`),
   ];
   if (!lines.length) return null;
@@ -114,8 +115,10 @@ export function findingsMessage(sources: { label: string; update: SourceUpdate }
         : `${reminded.length} problems still open`
       : unchecked.length
         ? "Checks stopped"
-        : cleared.length
-          ? "Back to normal"
-          : "Checks work again";
-  return { title, body: cut(lines[0]!), lines, url };
+        : cleared.length === 1
+          ? `Solved — ${cleared[0]!.title}`
+          : cleared.length
+            ? `${cleared.length} problems solved`
+            : "Checks work again";
+  return { title, body: cut(lines.join(" "), PUSH_BODY_MAX), lines, url };
 }

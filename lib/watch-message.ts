@@ -4,7 +4,7 @@
 export type WatchMessage = {
   /** The push's title, and the email's subject and heading. */
   title: string;
-  /** The push's text: one short line. */
+  /** The push's text. */
   body: string;
   /** The email's paragraphs. */
   lines: string[];
@@ -17,10 +17,13 @@ export type WatchMessage = {
 /** A message with the key that keeps it from being sent twice when a check is retried. */
 export type KeyedMessage = { key: string; message: WatchMessage };
 
-const PUSH_BODY_MAX = 160;
+/** An alert's line on the Alerts screen. */
+const LINE_MAX = 160;
+/** What the phone gets: every message whole (the longest is about 200 characters); only a summary of many is cut. */
+export const PUSH_BODY_MAX = 400;
 
 /** One line of plain text, cut at a word with an ellipsis. */
-export function cut(text: string, max: number = PUSH_BODY_MAX): string {
+export function cut(text: string, max: number = LINE_MAX): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
   const head = flat.slice(0, max - 1);

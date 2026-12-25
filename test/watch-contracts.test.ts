@@ -106,7 +106,7 @@ describe("checkContracts", () => {
   test("an offer whose alert the site already keeps is still sent, once, on that same alert", async () => {
     await checkContracts(db, T0);
     const offer = { id: 7, maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amountMutez: 3_000_000, expiry: "2027-01-01T00:00:00Z" };
-    await keepOfferAlerts(db, [{ title: "Muse", offers: [offer] }], minutes(1));
+    await keepOfferAlerts(db, [{ tokenId: 4, title: "Muse", offers: [offer] }], minutes(1));
     emit("offer_made", { offer_id: "7", maker: offer.maker, token_id: "4", amount: "3000000", expiry: offer.expiry }, 990, TEZOS_CONTRACTS.offers);
     await checkContracts(db, minutes(2));
     await checkContracts(db, minutes(4));

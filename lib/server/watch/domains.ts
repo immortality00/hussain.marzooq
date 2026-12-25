@@ -41,6 +41,7 @@ export async function checkRegistry(now: Date): Promise<SourceResult> {
         title: `Name servers changed — ${domain}`,
         text: `The name servers of ${domain} at the registry have changed.`,
         detail: `Now: ${facts.nameServers.join(", ") || "none"}. Whoever runs them controls the site and its email.`,
+        solved: `The name servers of ${domain} at the registry are correct again.`,
       });
     }
     if (facts.registrarId !== expected.registrarId) {
@@ -49,6 +50,7 @@ export async function checkRegistry(now: Date): Promise<SourceResult> {
         title: `Registrar changed — ${domain}`,
         text: `The registrar of ${domain} is no longer ${expected.registrar}.`,
         detail: `The registry names registrar ${facts.registrarId ?? "none"} (IANA number).`,
+        solved: `The registrar of ${domain} is ${expected.registrar} again.`,
       });
     }
     if (!facts.statuses.includes(TRANSFER_LOCK)) {
@@ -56,6 +58,7 @@ export async function checkRegistry(now: Date): Promise<SourceResult> {
         key: `registry:${domain}:lock`,
         title: `Transfer lock off — ${domain}`,
         text: `The transfer lock of ${domain} is off: it can be moved to another registrar.`,
+        solved: `The transfer lock of ${domain} is on again.`,
       });
     }
     const expires = facts.expires ? Date.parse(facts.expires) : NaN;
@@ -65,6 +68,7 @@ export async function checkRegistry(now: Date): Promise<SourceResult> {
         title: `Renew ${domain}`,
         text: Number.isFinite(expires) ? `The registration of ${domain} ends on ${utcDate(expires)}.` : `The registration of ${domain} has no end date the registry shows.`,
         detail: `Renew it at ${expected.registrar}.`,
+        solved: `The registration of ${domain} is renewed.`,
       });
     }
   });
@@ -108,6 +112,7 @@ async function checkRecord(record: DnsExpectation): Promise<Finding | null> {
     title: `DNS changed — ${record.name}`,
     text: `${capitalize(record.what)} changed.`,
     detail: `Now: ${found.length ? found.map((value) => cut(value, 80)).join(" · ") : "nothing"}.`,
+    solved: `${capitalize(record.what)}: correct again.`,
   };
 }
 
@@ -132,6 +137,7 @@ async function checkAddress(check: (typeof SITE_CHECKS)[number]): Promise<Findin
     title: check.location ? `Redirect broken — ${check.what}` : `${check.what} doesn't answer`,
     text: check.location ? `The address ${check.what} doesn't forward to hussain.art.` : `The site at ${check.what} doesn't answer as it should.`,
     detail: problem,
+    solved: check.location ? `The address ${check.what} forwards to hussain.art again.` : `The site at ${check.what} answers again.`,
   };
 }
 
@@ -159,7 +165,15 @@ async function checkCertificate(now: Date): Promise<Finding[]> {
   try {
     certificate = await peerCertificate();
   } catch (error) {
-    return [{ key: "web:certificate", title: "Certificate problem", text: "The site's certificate can't be read or isn't trusted.", detail: `${message(error)}.` }];
+    return [
+      {
+        key: "web:certificate",
+        title: "Certificate problem",
+        text: "The site's certificate can't be read or isn't trusted.",
+        detail: `${message(error)}.`,
+        solved: "The site's certificate works again.",
+      },
+    ];
   }
   const findings: Finding[] = [];
   if (!Number.isFinite(certificate.validTo) || certificate.validTo - now.getTime() < CERTIFICATE.renewWithinDays * DAY_MS) {
@@ -170,6 +184,7 @@ async function checkCertificate(now: Date): Promise<Finding[]> {
         ? `The site's certificate expires on ${utcDate(certificate.validTo)}.`
         : "The site's certificate has no end date.",
       detail: "Netlify renews it by itself about 30 days before; Domain management → HTTPS → Renew certificate does it at once.",
+      solved: "The site's certificate is renewed.",
     });
   }
   const missing = CERTIFICATE.names.filter((name) => !certificate.names.includes(name));
@@ -179,6 +194,7 @@ async function checkCertificate(now: Date): Promise<Finding[]> {
       title: "Certificate misses a name",
       text: `The site's certificate doesn't cover ${missing.join(", ")}.`,
       detail: "Domain management → HTTPS → Renew certificate.",
+      solved: "The site's certificate covers every name again.",
     });
   }
   return findings;

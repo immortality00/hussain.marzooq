@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { MINT_FILE_RULES } from "@/lib/nft/mint-fields";
+import { OriginalPreview } from "./OriginalPreview";
 
 const ACCEPT = MINT_FILE_RULES.artifact.mimeTypes.join(",");
 const MB = 1024 * 1024;
@@ -10,10 +11,6 @@ const MB = 1024 * 1024;
 /** The artwork's original, picked once and held in the browser until Save: IPFS and the site copy come from it. */
 export function NftFileField({ file, onFile }: { file: File | null; onFile: (file: File | null) => void }) {
   const [error, setError] = useState<string | null>(null);
-  const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
-  useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview);
-  }, [preview]);
 
   function pick(next: File | undefined) {
     if (!next) return;
@@ -36,18 +33,13 @@ export function NftFileField({ file, onFile }: { file: File | null; onFile: (fil
         <input type="file" accept={ACCEPT} className="sr-only" onChange={(event) => pick(event.target.files?.[0])} />
       </label>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {file && preview ? (
+      {file ? (
         <div className="rounded-2xl border p-3">
           <p className="text-xs text-muted-foreground wrap-anywhere">
             {file.name} · {(file.size / MB).toFixed(1)} MB
           </p>
           <div className="mt-3 overflow-hidden rounded-2xl border bg-muted">
-            {file.type.startsWith("video/") ? (
-              <video className="max-h-96 w-full object-contain" src={preview} controls muted playsInline />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- a local file the browser holds, not a site image
-              <img src={preview} alt="The original" className="max-h-96 w-full object-contain" />
-            )}
+            <OriginalPreview file={file} alt="The original" className="max-h-96 w-full object-contain" />
           </div>
         </div>
       ) : null}

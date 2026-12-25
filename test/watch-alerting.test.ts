@@ -3,7 +3,7 @@ import type { Db } from "mongodb";
 import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
 import { alertsAddress, keepChecksBack, keepChecksStopped, keepContractAlert, keepFindings } from "@/lib/server/watch/alerting";
 import { actOnAlert } from "@/lib/server/alerts/actions";
-import { updateSource, type SourceUpdate } from "@/lib/watch-findings";
+import { updateSource, type Finding, type SourceUpdate } from "@/lib/watch-findings";
 
 // What the watch finds, kept on the Alerts screen before it is sent: each finding its own alert, a contract operation
 // once, the contract checks stopping and working again — and the push and email open the alert itself.
@@ -21,11 +21,11 @@ type Doc = {
 };
 const docs = () => (memory.collections.admin_alerts ?? []) as unknown as Doc[];
 
-const lockOff = { key: "registry:hussain.art:lock", title: "Transfer lock off — hussain.art", text: "The transfer lock of hussain.art is off." };
-const expiring = { key: "registry:hussain.art:expiry", title: "Renew hussain.art", text: "It ends soon." };
+const lockOff = { key: "registry:hussain.art:lock", title: "Transfer lock off — hussain.art", text: "The transfer lock of hussain.art is off.", solved: "The transfer lock of hussain.art is on again." };
+const expiring = { key: "registry:hussain.art:expiry", title: "Renew hussain.art", text: "It ends soon.", solved: "It is renewed." };
 
 /** A source's update after the finding has been seen on two runs in a row (raised), from the real rules. */
-function raisedUpdate(findings = [lockOff, expiring]): SourceUpdate {
+function raisedUpdate(findings: Finding[] = [lockOff, expiring]): SourceUpdate {
   const first = updateSource(undefined, { ok: true, findings }, T0);
   return updateSource(first.state, { ok: true, findings }, minutes(10));
 }
@@ -62,7 +62,7 @@ describe("findings", () => {
     expect(docs()).toHaveLength(1);
   });
 
-  test("back to normal: every alert stays open, marked so, until he archives it", async () => {
+  test("ended: every alert stays open, marked so, until he archives it", async () => {
     const raised = raisedUpdate();
     await keepFindings(db, "registry", raised, minutes(10));
     const gone = updateSource(raised.state, { ok: true, findings: [] }, minutes(20));

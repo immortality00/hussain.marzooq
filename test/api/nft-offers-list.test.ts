@@ -142,7 +142,7 @@ describe("GET /api/admin/nft/offers", () => {
 });
 
 describe("each offer's alert", () => {
-  type Kept = { key: string; links: { href: string }[]; normalAt: Date | null; readAt: Date | null };
+  type Kept = { key: string; title: string; links: { href: string }[]; normalAt: Date | null; readAt: Date | null };
   const alerts = async () => (await memoryDb.collection("admin_alerts").find({}).toArray()) as unknown as Kept[];
   const run = async () => {
     for (const task of later.splice(0)) await task();
@@ -170,9 +170,20 @@ describe("each offer's alert", () => {
     expect(waiting).toMatchObject({ normalAt: null, readAt: null });
   });
 
+  test("an artwork the site doesn't have is named by its number, as the watch names it", async () => {
+    chain.offers = new Map([
+      [2, [offer(9, 1_000_000)]],
+      [4, [offer(1, 2_000_000)]],
+    ]);
+    chain.editions = new Map([[2, edition()], [4, edition()]]);
+    await read();
+    await run();
+    expect((await alerts()).map((doc) => doc.title).sort()).toEqual(["Offer — token #2", "Offer — “Muse”"]);
+  });
+
   test("a partial list never closes the others", async () => {
-    await keepOfferAlerts(memoryDb as never, [{ title: "Muse", offers: [offer(1, 2_000_000)] }], new Date());
-    await keepOfferAlerts(memoryDb as never, [{ title: "Dune", offers: [offer(2, 2_000_000)] }], new Date());
+    await keepOfferAlerts(memoryDb as never, [{ tokenId: 4, title: "Muse", offers: [offer(1, 2_000_000)] }], new Date());
+    await keepOfferAlerts(memoryDb as never, [{ tokenId: 5, title: "Dune", offers: [offer(2, 2_000_000)] }], new Date());
     expect((await alerts()).map((doc) => doc.normalAt ?? null)).toEqual([null, null]);
   });
 });

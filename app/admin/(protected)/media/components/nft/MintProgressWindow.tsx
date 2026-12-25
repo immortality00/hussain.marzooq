@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
 import { ChainProgress, type ChainBlocks } from "@/components/shared/chain-progress/ChainProgress";
 import { ModalPortal } from "@/components/shared/ModalPortal";
 import { FINAL_DEPTH } from "@/lib/nft/tezos-contracts";
 import { MINT_STEP_LINES, MINT_STEP_TEXT, mintTrack } from "../../lib/mint/mint-steps";
 import type { MintProgress } from "../../lib/mint/useMintSave";
+import { OriginalPreview } from "./OriginalPreview";
 
 /**
  * A mint while it runs (Hussain, NFT3c Gate 2: "it should stay on screen .. until the process finish and the
@@ -18,9 +18,6 @@ export function MintProgressWindow({ progress }: { progress: MintProgress | null
 }
 
 function MintWindow({ progress }: { progress: MintProgress }) {
-  const preview = useMemo(() => URL.createObjectURL(progress.file), [progress.file]);
-  useEffect(() => () => URL.revokeObjectURL(preview), [preview]);
-
   const { detail, step } = progress;
   const percent = detail?.kind === "upload" && step === "ipfs" ? `${detail.percent}% of the original uploaded` : null;
   const blocks: ChainBlocks | null =
@@ -40,12 +37,7 @@ function MintWindow({ progress }: { progress: MintProgress }) {
       <div className="w-full max-w-md hm-glass-float rounded-[2rem] p-5 sm:p-6">
         <div className="flex items-center gap-4">
           <div className="size-20 shrink-0 overflow-hidden rounded-2xl border bg-muted">
-            {progress.file.type.startsWith("video/") ? (
-              <video className="size-full object-cover" src={preview} muted playsInline autoPlay loop />
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- a local file the browser holds, not a site image
-              <img src={preview} alt="" className="size-full object-cover" />
-            )}
+            <OriginalPreview file={progress.file} alt="" className="size-full object-cover" loops />
           </div>
           <h2 className="min-w-0 text-lg font-semibold leading-snug wrap-anywhere">Minting “{progress.title}”</h2>
         </div>

@@ -48,7 +48,7 @@ const db = memoryDb as unknown as Db;
 const T0 = new Date("2026-12-02T10:00:00Z");
 const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
 const checks = () => memory.collections.watch_state?.find((doc) => doc._id === "checks") as { runAt: Date; sources: Record<string, { findings: { key: string; alertedAt: string | null }[] }> } | undefined;
-const lockOff: SourceResult = { ok: true, findings: [{ key: "registry:hussain.art:lock", title: "Transfer lock off — hussain.art", text: "The transfer lock of hussain.art is off." }] };
+const lockOff: SourceResult = { ok: true, findings: [{ key: "registry:hussain.art:lock", title: "Transfer lock off — hussain.art", text: "The transfer lock of hussain.art is off.", solved: "The transfer lock of hussain.art is on again." }] };
 
 beforeEach(() => {
   resetMemoryDb();
@@ -76,12 +76,14 @@ describe("checkBalances", () => {
         title: "Low balance — the admin wallet",
         text: "The admin wallet (tz1YQYn…dEsAP) holds under 1 tez.",
         detail: "It holds 0 tez, and every transaction it signs costs a network fee.",
+        solved: "The admin wallet (tz1YQYn…dEsAP) holds 1 tez or more again.",
       },
       {
         key: "balance:tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb",
         title: "Low balance — the guardian and payout wallet",
         text: "The guardian and payout wallet (tz1cFy3…KkJwb) holds under 1 tez.",
         detail: "It holds 0.42 tez, and every transaction it signs costs a network fee.",
+        solved: "The guardian and payout wallet (tz1cFy3…KkJwb) holds 1 tez or more again.",
       },
     ]);
   });
@@ -102,19 +104,22 @@ describe("royalties paid in objkt's wrapped tez", () => {
         title: "Royalties waiting",
         text: "The payout contract holds 1.25 oXTZ in royalties, to be sent on to the payout wallet.",
         detail: "oXTZ is objkt's wrapped tez, worth exactly its tez: its auctions and many of its offers pay in it.",
+        solved: null,
       },
     ]);
     await runPeriodicChecks(db, T0);
     await runPeriodicChecks(db, at(10));
-    const kept = memory.collections.admin_alerts as { severity: string; source: string; links: { href: string }[] }[];
+    const kept = memory.collections.admin_alerts as { severity: string; source: string; links: { href: string }[]; normalAt: Date | null; readAt: Date | null }[];
     expect(kept.map(({ severity, source, links }) => [severity, source, links[0]!.href])).toEqual([
       ["warning", "wallets", "/admin/nft?chain=tezos&focus=payout-contract"],
     ]);
 
+    // Once they are sent on, "Royalties sent on" (the payout contract's own event) says so: no second message, and the
+    // alert ends read.
     royalties.waiting = 0;
     await runPeriodicChecks(db, at(20));
-    expect(sent.map((message) => message.title)).toEqual(["Royalties waiting", "Back to normal"]);
-    expect(sent[1]!.lines[0]).toContain("Royalties waiting");
+    expect(sent.map((message) => message.title)).toEqual(["Royalties waiting"]);
+    expect(kept[0]).toMatchObject({ normalAt: at(20), readAt: at(20) });
   });
 });
 
@@ -152,7 +157,7 @@ describe("runPeriodicChecks", () => {
   });
 
   test("an alert that reached nobody is sent again next run", async () => {
-    results.dns = { ok: true, findings: [{ key: "dns:hussain.art:MX", title: "DNS changed — hussain.art", text: "The mail servers of hussain.art changed." }] };
+    results.dns = { ok: true, findings: [{ key: "dns:hussain.art:MX", title: "DNS changed — hussain.art", text: "The mail servers of hussain.art changed.", solved: "The mail servers of hussain.art: correct again." }] };
     await runPeriodicChecks(db, T0);
     delivery.next = [{ reached: false, failed: true }];
     await runPeriodicChecks(db, at(10));

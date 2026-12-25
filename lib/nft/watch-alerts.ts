@@ -1,5 +1,5 @@
 import { adminMediaCategoryHref, adminMediaStepHref, adminNftHref, type NftFocus } from "@/lib/admin-links";
-import { capitalize, cut, dubaiTime, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
+import { capitalize, cut, dubaiTime, PUSH_BODY_MAX, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
 import { FREE_MUTEZ } from "./mint-fields";
 import { priceText } from "./purchase";
 import { explorerUrl, NETWORK_LABEL, shortWallet, TEZOS_CONTRACTS } from "./tezos-contracts";
@@ -79,12 +79,14 @@ export function decodeHistoryText(hex: unknown): string {
 /** `place`: where a control event shows on the Collections page. */
 type Described = { title: string; sentence: string; kind: "control" | "offer" | "artwork" | "sale"; place?: NftFocus };
 
+/** An artwork in an alert: its title, or its number when the site has none for it. */
+export const artworkName = (title: string | null | undefined, tokenId: string | number) => (title ? `“${title}”` : `token #${tokenId}`);
+
 function describer(ctx: WatchAlertContext) {
   const who = namer(ctx);
   const artwork = (tokenId: unknown) => {
     const id = typeof tokenId === "string" ? tokenId : String(count(tokenId));
-    const title = ctx.titles.get(id);
-    return title ? `“${title}”` : `token #${id}`;
+    return artworkName(ctx.titles.get(id), id);
   };
   const contract = (address: string) => ctx.names.get(address) ?? shortWallet(address);
   const voter = (byAdmin: boolean) => (byAdmin ? "the admin wallet" : "the guardian");
@@ -275,9 +277,10 @@ function describer(ctx: WatchAlertContext) {
         const from = text(payload.start) ? `, from ${dubaiTime(text(payload.start))}` : "";
         const until = text(payload.end) ? ` until ${dubaiTime(text(payload.end))}` : "";
         const most = count(payload.max_per_wallet);
+        const price = count(payload.price);
         return {
           title: `Listed — ${name}`,
-          sentence: `${startSentence(name)} listed at ${priceText(count(payload.price))}${from}${until}${most ? `, up to ${most} per wallet` : ""}.`,
+          sentence: `${startSentence(name)} listed ${price <= FREE_MUTEZ ? "free" : `at ${priceText(price)}`}${from}${until}${most ? `, up to ${most} per wallet` : ""}.`,
           kind: "artwork",
         };
       }
@@ -428,7 +431,7 @@ export function moreOffersMessage(offers: WatchMessage[]): WatchMessage {
   const sentences = offers.map((offer) => offer.lines[0] ?? offer.body);
   return {
     title: `${offers.length} more offers`,
-    body: cut(sentences.join(" ")),
+    body: cut(sentences.join(" "), PUSH_BODY_MAX),
     lines: [...sentences, `On ${NETWORK_LABEL[TEZOS_CONTRACTS.network]}.`],
     url: adminNftHref("offers"),
   };
@@ -477,7 +480,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
         key: offerAlertKey(text(record(event.payload).offer_id)),
         message: {
           title: described.title,
-          body: cut(described.sentence),
+          body: cut(described.sentence, PUSH_BODY_MAX),
           lines: [described.sentence, `On ${network}, ${dubaiTime(event.timestamp)}.`],
           link: hash.startsWith("event-") ? undefined : { lead: "The operation on TzKT:", href: explorerUrl(hash) },
           url: adminNftHref("offers"),
@@ -497,7 +500,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
     const sentences = operation.described.map((entry) => entry.sentence);
     const message: WatchMessage = {
       title: operation.described[operation.described.length - 1]!.title,
-      body: cut(sentences.join(" ")),
+      body: cut(sentences.join(" "), PUSH_BODY_MAX),
       lines: [
         ...sentences,
         `${signer ? `Signed by ${namer(ctx)(signer)}, at` : "At"} ${dubaiTime(first.timestamp)} on ${network}.`,
@@ -514,7 +517,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
       key: `ops:${rest[0]![0]}`,
       message: {
         title: `${rest.length} more contract changes`,
-        body: cut(lines.join(" · ")),
+        body: cut(lines.join(" · "), PUSH_BODY_MAX),
         lines: [...lines, `On ${network}. Each one is on TzKT under the contracts' addresses.`],
         url: adminNftHref("wallets"),
       },
@@ -528,7 +531,7 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
       key: `artwork:${artwork[0]!.event.id}`,
       message: {
         title: artwork.length === 1 ? artwork[0]!.described.title : `${artwork.length} artwork changes`,
-        body: cut(sentences.join(" ")),
+        body: cut(sentences.join(" "), PUSH_BODY_MAX),
         lines: [...sentences, `On ${network}, ${dubaiTime(artwork[artwork.length - 1]!.event.timestamp)}.`],
         url: artworkPlace(artwork.map((entry) => entry.event), ctx),
       },
@@ -541,7 +544,10 @@ export function buildWatchAlerts(events: ContractEvent[], ctx: WatchAlertContext
       key: `sales:${sales[0]!.event.id}`,
       message: {
         title: sales.length === 1 ? sales[0]!.described.title : `${sales.length} sales`,
-        body: cut(sales.length === 1 ? sentences[0]! : `${sales.length} sales${total ? `, ${priceText(total)} in all` : ""}. ${sentences.join(" ")}`),
+        body: cut(
+          sales.length === 1 ? sentences[0]! : `${sales.length} sales${total ? `, ${priceText(total)} in all` : ""}. ${sentences.join(" ")}`,
+          PUSH_BODY_MAX
+        ),
         lines: [
           ...sentences,
           ...(sales.length > 1 && total ? [`${priceText(total)} in all.`] : []),

@@ -23,6 +23,7 @@ export async function checkBalances(): Promise<SourceResult> {
       title: `Low balance — ${wallet.label}`,
       text: `${capitalize(wallet.label)} (${shortWallet(wallet.address)}) holds under 1 tez.`,
       detail: `It holds ${mutezToTez(mutez)} tez, and every transaction it signs costs a network fee.`,
+      solved: `${capitalize(wallet.label)} (${shortWallet(wallet.address)}) holds 1 tez or more again.`,
     });
   }
   if (waiting >= ROYALTIES_ALERT_MUTEZ) {
@@ -31,6 +32,8 @@ export async function checkBalances(): Promise<SourceResult> {
       title: "Royalties waiting",
       text: `The payout contract holds ${wrappedText(waiting)} in royalties, to be sent on to the payout wallet.`,
       detail: "oXTZ is objkt's wrapped tez, worth exactly its tez: its auctions and many of its offers pay in it.",
+      // "Royalties sent on" tells it, from the payout contract's own event.
+      solved: null,
     });
   }
   return { ok: true, findings };

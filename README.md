@@ -56,8 +56,9 @@ npm run lint        # eslint --max-warnings 0 (0 errors AND 0 warnings)
 npx tsc --noEmit    # typecheck
 ```
 
-CI (`.github/workflows/ci.yml`, Node 22) runs exactly typecheck + lint + test on push and
-PR — no build step. Then run `npm run dev` and check the affected page in the browser.
+CI (`.github/workflows/ci.yml`, Node 22) runs typecheck, lint, the unit tests and a production
+build on push and PR, and the browser tests (Playwright) on a seeded database. Locally, run
+`npm run dev` and check the affected page in the browser.
 
 ## Deployment
 

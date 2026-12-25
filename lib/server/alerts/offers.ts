@@ -2,7 +2,7 @@ import type { Db, Document, Filter } from "mongodb";
 import { adminNftHref } from "@/lib/admin-links";
 import type { OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS, shortWallet } from "@/lib/nft/tezos-contracts";
-import { offerAlertKey, offerAlertText } from "@/lib/nft/watch-alerts";
+import { artworkName, offerAlertKey, offerAlertText } from "@/lib/nft/watch-alerts";
 import { tzktAllOffers } from "../tzkt";
 import { alertRecords, clearAlert, raiseAlert, type AlertInput } from "./records";
 
@@ -15,10 +15,11 @@ import { alertRecords, clearAlert, raiseAlert, type AlertInput } from "./records
 export const offerRecordKey = (offerId: string | number) => `contracts:${offerAlertKey(offerId)}`;
 const ANY_OFFER = `contracts:${offerAlertKey("")}`;
 
-export type OfferedOn = { title: string; offers: OpenOffer[] };
+/** `title` is null for an artwork the site doesn't have. */
+export type OfferedOn = { tokenId: number; title: string | null; offers: OpenOffer[] };
 
-function offerAlertInput(title: string, offer: OpenOffer): AlertInput {
-  const words = offerAlertText({ name: `“${title}”`, amountMutez: offer.amountMutez, maker: shortWallet(offer.maker), expiry: offer.expiry });
+function offerAlertInput({ title, tokenId }: OfferedOn, offer: OpenOffer): AlertInput {
+  const words = offerAlertText({ name: artworkName(title, tokenId), amountMutez: offer.amountMutez, maker: shortWallet(offer.maker), expiry: offer.expiry });
   return {
     key: offerRecordKey(offer.id),
     severity: "warning",
@@ -37,7 +38,7 @@ function offerAlertInput(title: string, offer: OpenOffer): AlertInput {
  */
 export async function keepOfferAlerts(db: Db, artworks: OfferedOn[], now: Date, complete?: { readAt: Date }): Promise<void> {
   try {
-    const open = new Map(artworks.flatMap(({ title, offers }) => offers.map((offer) => [offerRecordKey(offer.id), offerAlertInput(title, offer)] as const)));
+    const open = new Map(artworks.flatMap((artwork) => artwork.offers.map((offer) => [offerRecordKey(offer.id), offerAlertInput(artwork, offer)] as const)));
     const kept = new Set((await alertRecords(db).find({ key: { $in: [...open.keys()] } }).toArray()).map((doc) => doc.key));
     for (const [key, input] of open) if (!kept.has(key)) await raiseAlert(db, input, now, { once: true });
 
@@ -54,7 +55,7 @@ export async function keepOfferAlerts(db: Db, artworks: OfferedOn[], now: Date, 
 
 type TitledToken = { title?: unknown; nft: { onchain: { tokenId: number }; chain?: { facts?: { offers?: OpenOffer[] } } } };
 
-const titleOf = (doc: TitledToken | undefined, tokenId: number) => (typeof doc?.title === "string" && doc.title.trim() ? doc.title : `Token #${tokenId}`);
+const titleOf = (doc: TitledToken | undefined) => (typeof doc?.title === "string" && doc.title.trim() ? doc.title : null);
 
 const mintedWith = (db: Db, filter: Filter<Document>) =>
   db
@@ -66,7 +67,7 @@ const mintedWith = (db: Db, filter: Filter<Document>) =>
 /** The offers kept with the artworks minted here, for the admin's data check. */
 export async function storedOffersOn(db: Db): Promise<OfferedOn[]> {
   const docs = await mintedWith(db, { "nft.chain.facts.offers.0": { $exists: true } });
-  return docs.map((doc) => ({ title: titleOf(doc, doc.nft.onchain.tokenId), offers: doc.nft.chain?.facts?.offers ?? [] }));
+  return docs.map((doc) => ({ tokenId: doc.nft.onchain.tokenId, title: titleOf(doc), offers: doc.nft.chain?.facts?.offers ?? [] }));
 }
 
 /** Every open offer, read from the chain in one request, for the background sync. */
@@ -75,5 +76,5 @@ export async function chainOffersOn(db: Db): Promise<OfferedOn[]> {
   if (!all.size) return [];
   const docs = await mintedWith(db, { "nft.onchain.tokenId": { $in: [...all.keys()] } });
   const byToken = new Map(docs.map((doc) => [doc.nft.onchain.tokenId, doc]));
-  return [...all].map(([tokenId, offers]) => ({ title: titleOf(byToken.get(tokenId), tokenId), offers }));
+  return [...all].map(([tokenId, offers]) => ({ tokenId, title: titleOf(byToken.get(tokenId)), offers }));
 }

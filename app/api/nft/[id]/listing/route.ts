@@ -36,9 +36,10 @@ const refuse = (status: number, error: string) => noStoreJson({ ok: false, error
 
 /** An offer just made on it has its alert at once, not only when the watch comes by. */
 function keepOffersOf(db: Db, doc: Document) {
-  const offers = storedChainState(doc.nft?.onchain?.tokenId, doc.nft?.chain?.facts, doc.nft?.chain?.readAt)?.offers ?? [];
-  const title = typeof doc.title === "string" && doc.title.trim() ? doc.title : "An artwork";
-  if (offers.length) after(() => keepOfferAlerts(db, [{ title, offers }], new Date()));
+  const tokenId = doc.nft?.onchain?.tokenId;
+  const offers = storedChainState(tokenId, doc.nft?.chain?.facts, doc.nft?.chain?.readAt)?.offers ?? [];
+  const title = typeof doc.title === "string" && doc.title.trim() ? doc.title : null;
+  if (offers.length) after(() => keepOfferAlerts(db, [{ tokenId, title, offers }], new Date()));
 }
 
 async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }) {

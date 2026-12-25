@@ -206,7 +206,7 @@ export const SOURCE_WORDS: Record<AlertSource, string> = {
 export const STEP_WORDS: Record<AlertStepKind, string> = {
   found: "Raised",
   again: "Seen again",
-  normal: "Back to normal",
+  normal: "Ended",
   note: "Note",
   investigating: "Looking into it",
   opened: "Back to open",

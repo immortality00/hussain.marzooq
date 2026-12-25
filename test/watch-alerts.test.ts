@@ -192,12 +192,13 @@ describe("artwork changes: one summary a check", () => {
       event(collection, "closed", { token_id: "2", burned: "7" }, 49),
       event(collection, "closed", { token_id: "0", burned: "1" }, 50),
       event(collection, "closed", { token_id: "8", burned: "0" }, 51),
+      event(sale, "sale_set", { end: null, price: "1", start: "2026-11-16T11:00:00Z", token_id: "8", max_per_wallet: "1" }, 52),
     ];
     const alerts = buildWatchAlerts(events, context());
     expect(alerts.security).toEqual([]);
     const { key, message } = alerts.routine[0]!;
     expect(key).toBe(`artwork:${events[0]!.id}`);
-    expect(message.title).toBe("12 artwork changes");
+    expect(message.title).toBe("13 artwork changes");
     expect(message.lines).toEqual([
       "“Muse” registered as token #0: a 1/1, floor 1 XTZ, commercial rights from 2 XTZ.",
       "“Muse” listed at 1 XTZ, from 16 Nov 2026, 15:00 Dubai time, up to 1 per wallet.",
@@ -211,6 +212,7 @@ describe("artwork changes: one summary a check", () => {
       "The edition of “Between the Seen” closed: the 7 copies the collection held were destroyed, and nothing more can be bought.",
       "The edition of “Muse” closed: the copy the collection held was destroyed, and nothing more can be bought.",
       "The edition of token #8 closed: nothing more can be bought.",
+      "Token #8 listed free, from 16 Nov 2026, 15:00 Dubai time, up to 1 per wallet.",
       "On Shadownet, 2 Dec 2026, 14:00 Dubai time.",
     ]);
   });

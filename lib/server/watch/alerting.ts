@@ -24,7 +24,8 @@ export function alertsAddress(ids: string[], fallback: string): string {
   return unique.length === 1 ? adminAlertHref(unique[0]!) : unique.length ? adminAlertsHref() : fallback;
 }
 
-const textOf = ({ title, body, lines }: WatchMessage) => ({ title, body, lines });
+/** The alert's own line on the Alerts screen stays short; its lines carry the rest. */
+const textOf = ({ title, body, lines }: WatchMessage) => ({ title, body: cut(body), lines });
 
 function placeLink(url: string): AlertLink {
   if (url.startsWith("/admin/nft")) return { label: "Open on the Collections page", href: url };
@@ -74,7 +75,7 @@ function findingInput(source: CheckSource, finding: FindingRecord): AlertInput {
 }
 
 /**
- * A check's findings on the Alerts screen, each its own alert: raised, reminded, back to normal, or the check itself
+ * A check's findings on the Alerts screen, each its own alert: raised, reminded, ended, or the check itself
  * stopped and working again. Returns the update without the reminders of alerts he closed while they stood, and the
  * alerts its message is about.
  */
@@ -92,7 +93,12 @@ export async function keepFindings(db: Db, source: CheckSource, update: SourceUp
     note(record);
     reminded.push(finding);
   }
-  for (const finding of update.cleared) note(await kept(finding.title, () => clearAlert(db, `finding:${finding.key}`, now)));
+  for (const finding of update.cleared) {
+    // One that another message tells ends quietly: read, and no message of its own.
+    const told = finding.solved !== null;
+    const id = await kept(finding.title, () => clearAlert(db, `finding:${finding.key}`, now, { read: !told }));
+    if (told) note(id);
+  }
 
   const checks = `checks:${source}`;
   if (update.unchecked) {
