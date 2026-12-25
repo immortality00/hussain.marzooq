@@ -219,6 +219,13 @@ export async function tzktWalletTokens(account: string, contract: string): Promi
   return owned;
 }
 
+/** What an account holds of a contract's single token (objkt's wrapped tez), in its smallest unit. */
+export async function tzktTokenBalance(account: string, contract: string): Promise<number> {
+  const body = await get(`/v1/tokens/balances?account=${enc(account)}&token.contract=${enc(contract)}&select=balance&limit=1`);
+  const balance = Number(Array.isArray(body) ? (body[0] ?? 0) : 0);
+  return Number.isSafeInteger(balance) && balance > 0 ? balance : 0;
+}
+
 /**
  * Every address a wallet has sent tez or tokens to, newest first (its last 1,000 of each): the addresses a lookalike
  * would imitate.

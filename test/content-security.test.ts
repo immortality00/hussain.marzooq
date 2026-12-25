@@ -29,10 +29,11 @@ describe("Content-Security-Policy", () => {
     }
   );
 
-  test("the wallet may reach the Tezos node, Beacon's relays and WalletConnect", () => {
+  test("the wallet may reach the two Tezos nodes, Beacon's relays and WalletConnect", () => {
     const policy = contentSecurityPolicy({ isDev: false });
     expect(WALLET_HOSTS).toEqual([
       "https://rpc.shadownet.teztnets.com",
+      "https://rpc.tzkt.io",
       ...Array.from({ length: 8 }, (_, i) => `https://beacon-node-${i + 1}.octez.io`),
       "wss://relay.walletconnect.org",
       "wss://relay.walletconnect.com",

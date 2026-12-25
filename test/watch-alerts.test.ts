@@ -347,3 +347,24 @@ describe("offers (NFT3i)", () => {
     expect(alerts.security[0]!.message.lines.slice(0, 2)).toEqual(["Every sale is paused.", "Offers are paused too."]);
   });
 });
+
+describe("royalties sent on from the payout contract (NFT3e)", () => {
+  const forwarded = (payload: Record<string, unknown>) =>
+    buildWatchAlerts([event(TEZOS_CONTRACTS.payout, "tokens_forwarded", { wallet: GUARDIAN, ...payload }, 78)], context({ 78: "opForward" }));
+
+  test("objkt's wrapped tez: news that opens the payout contract's row, never an unknown event", () => {
+    const alerts = forwarded({ token: TEZOS_CONTRACTS.wrappedTez, token_id: null, amount: "1250000" });
+    expect(alerts.security).toEqual([]);
+    expect(alerts.routine).toHaveLength(1);
+    expect(alerts.routine[0]!.message).toMatchObject({ title: "Royalties sent on", url: "/admin/nft?chain=tezos&focus=payout-contract" });
+    expect(alerts.routine[0]!.message.lines[0]).toMatch(/^1\.25 oXTZ went on from the payout contract to the guardian and payout wallet/);
+  });
+
+  test("another token's id is never read as an artwork's", () => {
+    const other = event(TEZOS_CONTRACTS.payout, "tokens_forwarded", { token: "KT1XnTn74bUtxHfDtBmm2bGZAQfhPbvKWR8o", token_id: "0", amount: "5", wallet: GUARDIAN }, 78);
+    expect(tokenIdOf(other)).toBeNull();
+    expect(forwarded({ token: "KT1XnTn74bUtxHfDtBmm2bGZAQfhPbvKWR8o", token_id: "0", amount: "5" }).routine[0]!.message.lines[0]).toMatch(
+      /^Royalties in another token \(KT1XnTn…KWR8o\) went on from the payout contract/
+    );
+  });
+});

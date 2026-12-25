@@ -6,6 +6,7 @@ import {
   type StoredCollectionSettings,
 } from "@/lib/nft/collection-settings";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { isTestDatabase } from "./db";
 
 // The collection's settings, one document per chain and network (`nft_collections`).
 
@@ -40,7 +41,9 @@ export async function writeCollectionSettings(db: Db, settings: StoredCollection
 }
 
 /**
- * Minting is open on mainnet, or where NFT_TEST_MINTING=1 (the test setup: dev:test, the e2e server).
- * On hussain.art it stays closed while the contracts are on a test network.
+ * Minting and buying are open on mainnet, or on a test network where NFT_TEST_MINTING=1 (dev:test, the e2e server); on
+ * hussain.art they stay closed while its contracts are on a test network. Mainnet is real money and permanent, so a
+ * server on a test database never opens it, whatever it was started with.
  */
-export const mintingOpen = () => TEZOS_CONTRACTS.network === "mainnet" || process.env.NFT_TEST_MINTING === "1";
+export const mintingOpen = () =>
+  TEZOS_CONTRACTS.network === "mainnet" ? !isTestDatabase() : process.env.NFT_TEST_MINTING === "1";

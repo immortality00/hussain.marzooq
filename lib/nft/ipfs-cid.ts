@@ -33,9 +33,10 @@ export async function rawCidOf(content: Uint8Array | string): Promise<string> {
   return rawCidFromDigest(new Uint8Array(digest));
 }
 
-// The contract's own check: "ipfs://bafkrei", 51 characters of a–z and 2–7, then a last character
-// whose two unused bits are zero — 66 bytes in all, so one file has exactly one registrable link.
-const REGISTRABLE = /^ipfs:\/\/bafkrei[a-z2-7]{51}[aeimquy4]$/;
+// The contract's own check: "ipfs://bafkrei", then 52 characters of a–z and 2–7: the first a–h (it carries the last two
+// bits of the hash's length, both zero), the last with its two unused bits zero — 66 bytes in all, so one file has
+// exactly one registrable link.
+const REGISTRABLE = /^ipfs:\/\/bafkrei[a-h][a-z2-7]{50}[aeimquy4]$/;
 
 export const isRegistrableUri = (value: unknown): value is string =>
   typeof value === "string" && REGISTRABLE.test(value);

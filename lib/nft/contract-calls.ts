@@ -197,6 +197,13 @@ export function payoutVoteCall(action: VoteAction, value: string | null): Contra
   return { contract: payout, entrypoint: `${action}_payout`, args: action === "cancel" ? null : value };
 }
 
+/** Royalties paid in objkt's wrapped tez, sent on from the payout contract: only ever to the payout wallet. */
+export const forwardWrappedCall = (amountMutez: number): ContractCall => ({
+  contract: payout,
+  entrypoint: "forward_fa12",
+  args: { token: TEZOS_CONTRACTS.wrappedTez, amount: String(amountMutez) },
+});
+
 export type MinterAction = "propose" | "cancel" | "confirm" | "remove";
 
 export const minterCall = (action: MinterAction, minter: string): ContractCall => ({

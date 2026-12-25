@@ -4,20 +4,11 @@
 
 export type TezosNetwork = "shadownet" | "mainnet";
 
-export type TezosContracts = {
-  network: TezosNetwork;
-  tag: string;
-  payout: string;
-  collection: string;
-  /** The sale contract a purchase names: the collection's `buy` hands over the copies and asks it to record the sale. */
-  sale: string;
-  /** The offers contract (NFT3i): a collector's offer for a copy, listed or not, held there until it ends. A sale
-   * contract the collection accepts, like the sale. */
-  offers: string;
-  /** The collection's admin wallet: the creator written into every token's metadata. */
-  creator: string;
-  /** The node the admin browser's wallet code talks to (security header: connect-src). */
-  rpcUrl: string;
+/** The services the site reads one network through. */
+type NetworkServices = {
+  /** The nodes the browser's wallet code reads (lib/client/tezos-rpc.ts, security header: connect-src): the second
+   * takes over whenever the first fails. */
+  rpcUrls: readonly [string, string];
   /** TzKT's API: only the server reads the chain here. */
   tzktApi: string;
   /** TzKT's explorer, for links. */
@@ -28,27 +19,88 @@ export type TezosContracts = {
    * Tezos marketplace its indexer follows. */
   objktData: string;
   /** objkt's marketplace (v6.2, the same code on Shadownet and mainnet): a collector's listing of an artwork minted
-   * here is bought on the site through its `fulfill_ask` (NFT3h). Mainnet: KT1SwbTqhSKF6Pdokiu1K4Fpi17ahPPzmt1X. */
+   * here is bought on the site through its `fulfill_ask` (NFT3h). */
   objktMarketplace: string;
+  /** objkt's wrapped tez (oXTZ, an FA1.2 token worth exactly its tez): what its auctions and many of its offers pay
+   * in, the royalty included. The payout contract passes tez on by itself; this waits there until it is sent on. */
+  wrappedTez: string;
 };
 
-export const TEZOS_CONTRACTS: TezosContracts = {
-  network: "shadownet",
-  tag: "tezos-shadownet-v5",
-  // v2's payout contract; v4's collection and sale (2026-12-15, NFT2d: copies exist from registration); the offers
-  // contract deployed 2026-12-23 (NFT3i).
-  payout: "KT1MMHoyb2hmQet7FcSJ9UvMqDtXf8PEuyPT",
-  collection: "KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq",
-  sale: "KT1EKqvJjAznCVBwkpbFKuTHxqCKeWQb5vwU",
-  offers: "KT1THtX6ePLrr7HzmsMFNG1H7cHNxAzGfKeW",
-  creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
-  rpcUrl: "https://rpc.shadownet.teztnets.com",
-  tzktApi: "https://api.shadownet.tzkt.io",
-  explorer: "https://shadownet.tzkt.io",
-  objkt: "https://shadownet.objkt.com",
-  objktData: "https://data.shadownet.objkt.com/v3/graphql",
-  objktMarketplace: "KT1UErZCry4DLRwqwWon5tECgpKRaMfQ5yEP",
+/** The four contracts deployed on one network. */
+type Deployment = {
+  /** The tag in the contracts' repository this deployment was built from. */
+  tag: string;
+  payout: string;
+  collection: string;
+  /** The sale contract a purchase names: the collection's `buy` hands over the copies and asks it to record the sale. */
+  sale: string;
+  /** The offers contract (NFT3i): a collector's offer for a copy, listed or not, held there until it ends. A sale
+   * contract the collection accepts, like the sale. */
+  offers: string;
+  /** The collection's admin wallet: the creator written into every token's metadata. */
+  creator: string;
 };
+
+export type TezosContracts = { network: TezosNetwork } & NetworkServices & Deployment;
+
+// Nodes measured 2026-12-24 over a day (openchainbench.com): the Tezos Foundation's answered every request, TzKT's
+// 99.7%. The wallet reads one only before it opens, so a node that is down delays a purchase and never loses money.
+export const SERVICES: Record<TezosNetwork, NetworkServices> = {
+  mainnet: {
+    rpcUrls: ["https://rpc.tzbeta.net", "https://rpc.tzkt.io/mainnet"],
+    tzktApi: "https://api.tzkt.io",
+    explorer: "https://tzkt.io",
+    objkt: "https://objkt.com",
+    objktData: "https://data.objkt.com/v3/graphql",
+    objktMarketplace: "KT1SwbTqhSKF6Pdokiu1K4Fpi17ahPPzmt1X",
+    wrappedTez: "KT1TjnZYs5CGLbmV6yuW169P8Pnr9BiVwwjz",
+  },
+  shadownet: {
+    rpcUrls: ["https://rpc.shadownet.teztnets.com", "https://rpc.tzkt.io/shadownet"],
+    tzktApi: "https://api.shadownet.tzkt.io",
+    explorer: "https://shadownet.tzkt.io",
+    objkt: "https://shadownet.objkt.com",
+    objktData: "https://data.shadownet.objkt.com/v3/graphql",
+    objktMarketplace: "KT1UErZCry4DLRwqwWon5tECgpKRaMfQ5yEP",
+    wrappedTez: "KT1PyHgWFPc7ig1qTdREquR1tz16o9Vzh8Bc",
+  },
+};
+
+const DEPLOYED: Record<TezosNetwork, Deployment | null> = {
+  // Added with the mainnet deployment (NFT3e), when LIVE_NETWORK below becomes "mainnet".
+  mainnet: null,
+  shadownet: {
+    tag: "tezos-shadownet-v6",
+    // All four deployed 2026-12-25 (NFT3e): the final code, which mainnet gets unchanged.
+    payout: "KT1XoSkVVZVZFrrkCHNMDghGSeaRf6ar33Hn",
+    collection: "KT1EHQxNvX3x6AZFswgsdKrBUdcQZFgTSdFs",
+    sale: "KT1HjKRSG1RHakNzZctea8GCmB3m6LxHqKnX",
+    offers: "KT1KvahtJiMQ4rYiex9n8tcLfVurdMVKPR44",
+    creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
+  },
+};
+
+/** The network hussain.art itself runs on. */
+const LIVE_NETWORK = "shadownet" as TezosNetwork;
+
+/**
+ * The live network, unless a test setup asks for the test one (NEXT_PUBLIC_TEZOS_NETWORK=shadownet: dev:test, the
+ * e2e server, the unit tests). That variable can only ever pick the test network, and a misspelt one stops the server
+ * instead of quietly choosing the live network.
+ */
+export function chooseNetwork(asked: string | undefined, live: TezosNetwork = LIVE_NETWORK): TezosNetwork {
+  if (!asked) return live;
+  if (asked !== "shadownet") throw new Error(`NEXT_PUBLIC_TEZOS_NETWORK is "${asked}": it can only be shadownet, or left out for the live network.`);
+  return asked;
+}
+
+export function contractsOn(network: TezosNetwork): TezosContracts {
+  const deployment = DEPLOYED[network];
+  if (!deployment) throw new Error(`No contracts are deployed on ${network}.`);
+  return { network, ...SERVICES[network], ...deployment };
+}
+
+export const TEZOS_CONTRACTS = contractsOn(chooseNetwork(process.env.NEXT_PUBLIC_TEZOS_NETWORK));
 
 export const TOKEN_SYMBOL = "HART";
 

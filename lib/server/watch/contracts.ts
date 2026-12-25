@@ -1,6 +1,6 @@
 import type { Collection, Db } from "mongodb";
 import { adminAlertsHref } from "@/lib/admin-links";
-import { buildWatchAlerts, tokenIdOf, type ContractEvent } from "@/lib/nft/watch-alerts";
+import { buildWatchAlerts, MAX_OFFER_ALERTS, moreOffersMessage, tokenIdOf, type ContractEvent } from "@/lib/nft/watch-alerts";
 import { FINAL_DEPTH, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { tzktContractEvents, tzktHeadLevel, tzktNewestEventId, tzktTransactionOrigins } from "@/lib/server/tzkt";
 import { dubaiTime, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
@@ -110,22 +110,21 @@ async function recordFailure(db: Db, previous: ContractsWatchDoc | null, now: Da
 }
 
 /**
- * Keeps and sends what wasn't sent yet; true when a security alert reached nobody. Control changes are serious, a new
- * offer needs a look (yellow, NFT3i), everything else is news.
+ * Keeps and sends what wasn't sent yet; true when a security alert reached nobody. Control changes are serious,
+ * everything else is news.
  */
 async function sendAll(
   db: Db,
   entries: KeyedMessage[],
   kind: WatchAlertKind,
   delivered: Set<string>,
-  now: Date,
-  severity: "serious" | "warning" | "news" = kind === "security" ? "serious" : "news"
+  now: Date
 ): Promise<boolean> {
   let missed = false;
   for (const entry of entries) {
     const { key } = entry;
     if (delivered.has(key)) continue;
-    const message = await keepContractAlert(db, entry, severity, now);
+    const message = await keepContractAlert(db, entry, kind === "security" ? "serious" : "news", now);
     const delivery = await deliverWatchAlert(message, kind, now);
     if (undelivered(delivery)) {
       missed ||= kind === "security";
@@ -134,6 +133,24 @@ async function sendAll(
     delivered.add(key);
   }
   return missed;
+}
+
+/** Every new offer keeps its own alert, to answer it; a flood of them is told in at most MAX_OFFER_ALERTS messages. */
+async function sendOffers(db: Db, entries: KeyedMessage[], delivered: Set<string>, now: Date) {
+  const offers: KeyedMessage[] = [];
+  for (const entry of entries) {
+    if (!delivered.has(entry.key)) offers.push({ key: entry.key, message: await keepContractAlert(db, entry, "warning", now) });
+  }
+  const alone = offers.length > MAX_OFFER_ALERTS ? offers.slice(0, MAX_OFFER_ALERTS - 1) : offers;
+  const together = offers.slice(alone.length);
+  const messages = alone.map(({ key, message }) => ({ keys: [key], message }));
+  if (together.length) {
+    messages.push({ keys: together.map(({ key }) => key), message: moreOffersMessage(together.map(({ message }) => message)) });
+  }
+  for (const { keys, message } of messages) {
+    if (undelivered(await deliverWatchAlert(message, "routine", now))) continue;
+    for (const key of keys) delivered.add(key);
+  }
 }
 
 export async function checkContracts(db: Db, now: Date): Promise<void> {
@@ -174,7 +191,7 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
   const alerts = buildWatchAlerts(events, { origins, names, ...known });
   const delivered = new Set(previous.retry?.delivered ?? []);
   const missedSecurity = await sendAll(db, alerts.security, "security", delivered, now);
-  await sendAll(db, alerts.offers, "routine", delivered, now, "warning");
+  await sendOffers(db, alerts.offers, delivered, now);
   await sendAll(db, alerts.routine, "routine", delivered, now);
 
   const lastId = events[events.length - 1]!.id;

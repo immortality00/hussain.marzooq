@@ -7,6 +7,9 @@ export function getDbName() {
   return configured || DEFAULT_DB_NAME;
 }
 
+/** A database made for tests: its name says so (scripts/seed-e2e.mjs and db-restore.ts go by the same words). */
+export const isTestDatabase = () => /e2e|test/i.test(getDbName());
+
 export async function getDb() {
   const client = await mongoClient();
   return client.db(getDbName());

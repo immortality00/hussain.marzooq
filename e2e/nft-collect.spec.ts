@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { ObjectId } from "mongodb";
+import { contractsOn } from "../lib/nft/tezos-contracts";
 import { E2E } from "./fixtures";
 import { e2eDb } from "./security-db";
 
@@ -12,8 +13,8 @@ const NAME = "e2e-minted-edition";
 const TITLE = "E2E Minted Edition";
 // A token that isn't on the chain: the background re-read finds no edition and leaves these facts alone.
 const TOKEN_ID = 9999;
-// The collection the site reads (lib/nft/tezos-contracts.ts): Shadownet v4.
-const COLLECTION = "KT1G7ND8UzBnK1Wiz19p2EJjnxQZEWQaUTbq";
+// The collection the test site reads: always the test network's, whatever the live site runs on.
+const COLLECTION = contractsOn("shadownet").collection;
 const READ_AT = "2026-11-30T12:00:00.000Z";
 
 // v4: the 10 copies exist from registration; 2 have sold.

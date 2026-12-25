@@ -172,6 +172,7 @@ export function findingLinks(key: string): AlertLink[] {
       { label: "The wallet on TzKT", href: explorerUrl(name) },
     ];
   }
+  if (kind === "royalties") return [{ label: "Open the payout contract", href: adminNftHref("payout-contract") }];
   return [];
 }
 

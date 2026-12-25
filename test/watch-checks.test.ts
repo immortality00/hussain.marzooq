@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Db } from "mongodb";
 import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { SourceResult } from "@/lib/watch-findings";
 
 // The checks every 10 minutes: balances under 1 tez, one alert per area (the domains; the wallets), an alert only on a
 // finding's second run, and one that reached nobody sent again on the next run.
 
-const { results, sent, balances, delivery, outcome } = vi.hoisted(() => {
+const { results, sent, balances, royalties, delivery, outcome } = vi.hoisted(() => {
   const results = { registry: null, dns: null, web: null } as Record<"registry" | "dns" | "web", SourceResult | Error | null>;
   return {
     results,
     sent: [] as { title: string; lines: string[]; url: string }[],
     balances: new Map<string, number>(),
+    royalties: { waiting: 0 },
     delivery: { next: [] as { reached: boolean; failed: boolean }[] },
     outcome: (source: "registry" | "dns" | "web") => async () => {
       const result = results[source];
@@ -24,9 +26,11 @@ const { results, sent, balances, delivery, outcome } = vi.hoisted(() => {
 vi.mock("@/lib/server/watch/domains", () => ({ checkRegistry: outcome("registry"), checkDns: outcome("dns"), checkWeb: outcome("web") }));
 vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async (contract: string) =>
-    contract.startsWith("KT1MMH")
+    contract === TEZOS_CONTRACTS.payout
       ? { administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", guardian: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", payout: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb" }
-      : { administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", guardian: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", payout: "KT1MMHoyb2hmQet7FcSJ9UvMqDtXf8PEuyPT" },
+      : { administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", guardian: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", payout: TEZOS_CONTRACTS.payout },
+  tzktTokenBalance: async (account: string, token: string) =>
+    account === TEZOS_CONTRACTS.payout && token === TEZOS_CONTRACTS.wrappedTez ? royalties.waiting : 0,
   tzktBalances: async (addresses: string[]) => new Map(addresses.flatMap((address) => (balances.has(address) ? [[address, balances.get(address)!]] : []))),
 }));
 vi.mock("@/lib/server/watch/deliver", () => ({
@@ -51,6 +55,7 @@ beforeEach(() => {
   results.registry = results.dns = results.web = null;
   sent.length = 0;
   delivery.next = [];
+  royalties.waiting = 0;
   balances.clear();
   balances.set("tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", 844_584_168);
   balances.set("tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", 2_000_000);
@@ -79,6 +84,37 @@ describe("checkBalances", () => {
         detail: "It holds 0.42 tez, and every transaction it signs costs a network fee.",
       },
     ]);
+  });
+});
+
+describe("royalties paid in objkt's wrapped tez", () => {
+  test("a speck anyone could have sent is no alert", async () => {
+    royalties.waiting = 9_999;
+    expect(await checkBalances()).toEqual({ ok: true, findings: [] });
+  });
+
+  test("are a finding while the payout contract holds them, and its alert opens that contract's row", async () => {
+    royalties.waiting = 1_250_000;
+    const result = await checkBalances();
+    expect(result.ok && result.findings).toEqual([
+      {
+        key: `royalties:${TEZOS_CONTRACTS.payout}`,
+        title: "Royalties waiting",
+        text: "The payout contract holds 1.25 oXTZ in royalties, to be sent on to the payout wallet.",
+        detail: "oXTZ is objkt's wrapped tez, worth exactly its tez: its auctions and many of its offers pay in it.",
+      },
+    ]);
+    await runPeriodicChecks(db, T0);
+    await runPeriodicChecks(db, at(10));
+    const kept = memory.collections.admin_alerts as { severity: string; source: string; links: { href: string }[] }[];
+    expect(kept.map(({ severity, source, links }) => [severity, source, links[0]!.href])).toEqual([
+      ["warning", "wallets", "/admin/nft?chain=tezos&focus=payout-contract"],
+    ]);
+
+    royalties.waiting = 0;
+    await runPeriodicChecks(db, at(20));
+    expect(sent.map((message) => message.title)).toEqual(["Royalties waiting", "Back to normal"]);
+    expect(sent[1]!.lines[0]).toContain("Royalties waiting");
   });
 });
 

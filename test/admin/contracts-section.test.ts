@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ContractsSection } from "@/app/admin/(protected)/nft/components/ContractsSection";
-import type { ChainAction } from "@/app/admin/(protected)/nft/components/useChainAction";
+import type { ChainAction, ChainRun } from "@/app/admin/(protected)/nft/components/useChainAction";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { ContractsState, ControlState } from "@/lib/server/nft-contracts-state";
 
@@ -28,13 +28,15 @@ const base: ContractsState = {
   collection: { ...control(TEZOS_CONTRACTS.collection), minters: [TEZOS_CONTRACTS.sale], minterVotes: [], nextTokenId: 7 },
   sale: { ...control(TEZOS_CONTRACTS.sale), paused: false },
   offers: { ...control(TEZOS_CONTRACTS.offers), paused: false },
-  payout: { ...control(TEZOS_CONTRACTS.payout), wallet: GUARDIAN, payoutVotes: none, payoutApproved: null },
+  payout: { ...control(TEZOS_CONTRACTS.payout), wallet: GUARDIAN, payoutVotes: none, payoutApproved: null, wrappedMutez: 0 },
   readAt: new Date(NOW).toISOString(),
 };
 
-function show(contracts: ContractsState) {
-  const action: ChainAction = { busy: false, run: vi.fn(async () => true) };
-  render(createElement(ContractsSection, { contracts, me: null, now: NOW, action, status: null }));
+function show(contracts: ContractsState, me: string | null = null) {
+  const run = vi.fn<(step: ChainRun) => Promise<boolean>>(async () => true);
+  const action: ChainAction = { busy: false, run };
+  render(createElement(ContractsSection, { contracts, me, now: NOW, action, status: null }));
+  return run;
 }
 
 afterEach(cleanup);
@@ -58,4 +60,24 @@ test("a minter voted for and every sale paused show red, in their own rows", () 
   });
   expect(screen.getByText("All sales paused").className).toContain("text-destructive");
   expect(screen.getByRole("link", { name: "KT1Minter" }).nextElementSibling?.className).toContain("destructive");
+});
+
+test("royalties paid in objkt's wrapped tez: seen by everyone, sent on by the admin wallet or the guardian, only to the payout wallet", async () => {
+  const holding = { ...base, payout: { ...base.payout, wrappedMutez: 1_250_000 } };
+  show(holding);
+  expect(screen.getByText("1.25 oXTZ waiting").className).toContain("amber");
+  expect(screen.queryByRole("button", { name: /payout wallet/ })).toBeNull();
+  cleanup();
+
+  for (const me of [ADMIN, GUARDIAN]) {
+    const run = show(holding, me);
+    fireEvent.click(screen.getByRole("button", { name: "Send 1.25 oXTZ to the payout wallet" }));
+    expect(await run.mock.calls[0]![0].calls()).toEqual([
+      { contract: TEZOS_CONTRACTS.payout, entrypoint: "forward_fa12", args: { token: TEZOS_CONTRACTS.wrappedTez, amount: "1250000" } },
+    ]);
+    cleanup();
+  }
+
+  show(base, ADMIN);
+  expect(screen.queryByText(/oXTZ/)).toBeNull();
 });

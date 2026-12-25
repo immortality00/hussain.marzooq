@@ -3,7 +3,7 @@ import { RESALE_OFFERS, type ResaleListing, type ResaleSummary } from "@/lib/nft
 import { ipfsGatewayUrl } from "@/lib/nft/ipfs-cid";
 import { licenceNameOf } from "@/lib/nft/licences";
 import { FREE_MUTEZ } from "@/lib/nft/mint-fields";
-import { explorerTokenUrl, explorerUrl, NETWORK_LABEL, objktTokenUrl, type TezosNetwork } from "@/lib/nft/tezos-contracts";
+import { explorerTokenUrl, explorerUrl, NETWORK_LABEL, objktTokenUrl, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import {
   chainFactsOf,
   priceShown,
@@ -16,7 +16,9 @@ import {
 import { mintingOpen } from "@/lib/server/nft-collection";
 
 // What a collector sees of an artwork minted from this site: its token on the chain, read from what the site
-// stored when the chain confirmed it. Only for artworks registered here; null for any other NFT.
+// stored when the chain confirmed it. Only for artworks of the site's own collection; null for any other NFT, one
+// from an earlier or a test collection included: its token number means another artwork here, so it must never show
+// this collection's price or a Buy button.
 
 export type PublicNftToken = {
   network: string;
@@ -95,16 +97,15 @@ export function publicNftToken(doc: Document, live?: { chain: TokenChainState; n
   const chain = record(nft.chain);
   const mint = record(doc.mint);
   const tokenId = onchain.tokenId;
-  if (typeof tokenId !== "number" || !Number.isInteger(tokenId) || typeof onchain.contract !== "string") return null;
+  if (typeof tokenId !== "number" || !Number.isInteger(tokenId) || onchain.contract !== TEZOS_CONTRACTS.collection) return null;
 
-  const network = onchain.network === "mainnet" ? "mainnet" : "shadownet";
   const licenceUrl = ipfsGatewayUrl(mint.licenceUri);
   const state = live ? tokenStatus(live.chain, live.now) : STATES.includes(chain.state as TokenStatus) ? (chain.state as TokenStatus) : null;
   const sale = live?.chain.sale ?? null;
   return {
-    network: `Tezos · ${NETWORK_LABEL[network as TezosNetwork]}`,
-    contract: onchain.contract,
-    contractUrl: explorerUrl(onchain.contract),
+    network: `Tezos · ${NETWORK_LABEL[TEZOS_CONTRACTS.network]}`,
+    contract: TEZOS_CONTRACTS.collection,
+    contractUrl: explorerUrl(TEZOS_CONTRACTS.collection),
     tokenId,
     tokenUrl: explorerTokenUrl(tokenId),
     objktUrl: objktTokenUrl(tokenId),

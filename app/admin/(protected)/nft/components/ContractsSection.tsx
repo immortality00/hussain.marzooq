@@ -6,6 +6,7 @@ import { TZKT_CREDIT } from "@/lib/nft/tezos-contracts";
 import type { ContractsState } from "@/lib/server/nft-contracts-state";
 import { ChainAddress, ChainFact, ChainRow } from "./ChainRow";
 import { MintersRow } from "./MintersRow";
+import { RoyaltiesFact, RoyaltiesWaiting } from "./RoyaltiesWaiting";
 import { allSalesPaused, SalesBlock, SalesState } from "./SalesBlock";
 import type { ChainAction } from "./useChainAction";
 
@@ -52,8 +53,9 @@ export function ContractsSection({ contracts, me, now, action, status }: Props) 
           <ChainRow title="Offers" focusId="offers-contract">
             <ChainAddress value={contracts.offers.address} />
           </ChainRow>
-          <ChainRow title="Payout" focusId="payout-contract">
+          <ChainRow title="Payout" focusId="payout-contract" aside={<RoyaltiesFact payout={contracts.payout} />}>
             <ChainAddress value={contracts.payout.address} />
+            <RoyaltiesWaiting payout={contracts.payout} me={me} action={action} />
           </ChainRow>
         </div>
       ) : (

@@ -1,5 +1,5 @@
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { tzktBalances, tzktBigMapEntries, tzktStorage } from "./tzkt";
+import { tzktBalances, tzktBigMapEntries, tzktStorage, tzktTokenBalance } from "./tzkt";
 
 // The four contracts as the Collections page shows them: who controls each one and the votes in flight.
 
@@ -23,7 +23,8 @@ export type ContractsState = {
   sale: ControlState & { paused: boolean };
   /** The offers contract (NFT3i): paused with the sale by Pause all sales. */
   offers: ControlState & { paused: boolean };
-  payout: ControlState & { wallet: string; payoutVotes: Votes; payoutApproved: Approval | null };
+  /** `wrappedMutez`: the royalties it was paid in objkt's wrapped tez (oXTZ) and still holds. */
+  payout: ControlState & { wallet: string; payoutVotes: Votes; payoutApproved: Approval | null; wrappedMutez: number };
   readAt: string;
 };
 
@@ -63,14 +64,15 @@ function control(address: string, storage: Record<string, unknown>): ControlStat
 }
 
 export async function readContractsState(): Promise<ContractsState> {
-  const { collection, sale, payout, offers } = TEZOS_CONTRACTS;
-  const [collectionStorage, saleStorage, payoutStorage, offersStorage, minters, minterVotes] = await Promise.all([
+  const { collection, sale, payout, offers, wrappedTez } = TEZOS_CONTRACTS;
+  const [collectionStorage, saleStorage, payoutStorage, offersStorage, minters, minterVotes, wrappedMutez] = await Promise.all([
     tzktStorage(collection),
     tzktStorage(sale),
     tzktStorage(payout),
     tzktStorage(offers),
     tzktBigMapEntries(collection, "minters"),
     tzktBigMapEntries(collection, "minter_votes"),
+    tzktTokenBalance(payout, wrappedTez),
   ]);
   if (!collectionStorage || !saleStorage || !payoutStorage || !offersStorage) throw new Error("TzKT doesn't know one of the contracts.");
 
@@ -88,6 +90,7 @@ export async function readContractsState(): Promise<ContractsState> {
       wallet: text(payoutStorage.payout),
       payoutVotes: votes(payoutStorage.payout_votes),
       payoutApproved: approval(payoutStorage.payout_approved),
+      wrappedMutez,
     },
     readAt: new Date().toISOString(),
   };

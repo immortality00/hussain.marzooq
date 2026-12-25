@@ -1,8 +1,8 @@
 import type { OpKind as OpKinds, TezosToolkit, TransferParams, WalletContract } from "@taquito/taquito";
 import type { BeaconWallet, DAppClientOptions } from "@taquito/beacon-wallet";
 import type { ContractCall } from "@/lib/nft/contract-calls";
-import { isBalanceShort, isContractRefusal } from "@/lib/nft/contract-errors";
-import { TEZOS_CONTRACTS, WALLETCONNECT_RELAY } from "@/lib/nft/tezos-contracts";
+import { isBalanceShort, isContractRefusal, SiteRefusal } from "@/lib/nft/contract-errors";
+import { NETWORK_LABEL, TEZOS_CONTRACTS, WALLETCONNECT_RELAY } from "@/lib/nft/tezos-contracts";
 
 // The Tezos wallet — the admin's on NFT screens, a collector's once they press Buy — through Taquito's
 // Beacon wallet (pinned exactly: 25.2.0 since NFT3i, @ecadlabs/beacon-* 4.9.0-ecad inside). Loaded only when one of
@@ -40,33 +40,58 @@ export function hasStoredWallet() {
   }
 }
 
+/**
+ * Kukai has no Android app, but Beacon's window offers "Use App" for it on every phone, and there it leads nowhere.
+ * Without the app's entry, choosing Kukai on Android opens it in the browser. The window reads this very list (Beacon's
+ * setiOSList changes another copy), so the entry is taken out of it.
+ */
+export function hideMissingApps(phoneApps: { key: string }[], userAgent: string) {
+  if (!/android/i.test(userAgent)) return;
+  const at = phoneApps.findIndex((app) => app.key === "kukai_ios");
+  if (at >= 0) phoneApps.splice(at, 1);
+}
+
+const OTHER_NETWORK = TEZOS_CONTRACTS.network === "mainnet" ? "shadownet" : "mainnet";
+
+/**
+ * A browser remembers a connection together with its network, and Beacon sends every request to that network, not to the
+ * site's: one made while the site ran on the test network would send a mainnet purchase there. So an account of the
+ * other network counts as not connected, and connecting lets it go and asks again.
+ */
+export function accountHere<T extends { network?: { type?: string } }>(account: T | null | undefined): T | null {
+  return account && account.network?.type !== OTHER_NETWORK ? account : null;
+}
+
 function load(): Promise<Session> {
   session ??= (async () => {
-    const [{ TezosToolkit, OpKind }, { BeaconWallet, BeaconEvent }] = await Promise.all([
+    const [{ TezosToolkit, OpKind }, { BeaconWallet, BeaconEvent }, { getiOSList }, { nodeWithBackup }] = await Promise.all([
       import("@taquito/taquito"),
       import("@taquito/beacon-wallet"),
+      import("@ecadlabs/beacon-ui"),
+      import("./tezos-rpc"),
     ]);
+    hideMissingApps(getiOSList(), window.navigator.userAgent);
     // Phones pair Kukai Mobile and the Kukai QR code through WalletConnect, which needs the site's own
-    // Reown project id (Reown's terms; a shared fallback id is rate-limited). Without one, those two can't pair.
-    // Its relay is the one the security header allows (WALLET_HOSTS).
+    // Reown project id. Without one Beacon uses a demo id that is only allowed for tests, so a live build
+    // stops (lib/nft/live-build.ts). Its relay is the one the security header allows (WALLET_HOSTS).
     const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID;
     const wallet = new BeaconWallet({
       name: "Hussain.Art",
       appUrl: window.location.origin,
-      network: { type: TEZOS_CONTRACTS.network as NonNullable<Options["network"]>["type"], rpcUrl: TEZOS_CONTRACTS.rpcUrl },
+      network: { type: TEZOS_CONTRACTS.network as NonNullable<Options["network"]>["type"], rpcUrl: TEZOS_CONTRACTS.rpcUrls[0] },
       enableMetrics: false,
       featuredWallets: ["kukai", "temple", "umami"],
       colorMode: (document.documentElement.classList.contains("dark") ? "dark" : "light") as NonNullable<Options["colorMode"]>,
       ...(projectId ? { walletConnectOptions: { projectId, relayUrl: WALLETCONNECT_RELAY } } : {}),
     });
-    const tezos = new TezosToolkit(TEZOS_CONTRACTS.rpcUrl);
+    const tezos = new TezosToolkit(nodeWithBackup(TEZOS_CONTRACTS.rpcUrls));
     tezos.setWalletProvider(wallet);
     // Beacon expects every app to follow the active account through this event, before any permission is
     // asked. Setting the provider again clears the account Taquito keeps in its wallet, prepare and
     // estimate providers, so a switch in the wallet never sends or simulates as the previous account.
     await wallet.client.subscribeToEvent(BeaconEvent.ACTIVE_ACCOUNT_SET, (account) => {
       tezos.setWalletProvider(wallet);
-      accountListener?.(account?.address ?? null);
+      accountListener?.(accountHere(account)?.address ?? null);
     });
     return { tezos, wallet, opKind: OpKind, contracts: new Map() };
   })().catch((error: unknown) => {
@@ -78,13 +103,20 @@ function load(): Promise<Session> {
 
 export async function activeWalletAddress(): Promise<string | null> {
   const { wallet } = await load();
-  return (await wallet.client.getActiveAccount())?.address ?? null;
+  return accountHere(await wallet.client.getActiveAccount())?.address ?? null;
 }
 
 export async function connectWallet(): Promise<string> {
-  const { wallet } = await load();
+  let { wallet } = await load();
+  const remembered = await wallet.client.getActiveAccount();
+  if (remembered && !accountHere(remembered)) {
+    await disconnectWallet();
+    ({ wallet } = await load());
+  }
   await wallet.requestPermissions();
-  return wallet.getPKH();
+  const address = await activeWalletAddress();
+  if (!address) throw new SiteRefusal(`That wallet is on another network. Set it to ${NETWORK_LABEL[TEZOS_CONTRACTS.network]}, then connect again.`);
+  return address;
 }
 
 export async function disconnectWallet() {
@@ -164,6 +196,7 @@ function contractAt(contracts: Session["contracts"], tezos: TezosToolkit, addres
 export async function sendCalls(calls: ContractCall[] | ((sender: string) => ContractCall[])): Promise<SentOperation> {
   if (Array.isArray(calls) && calls.length === 0) throw new Error("Nothing to send.");
   const current = await load();
+  if (!(await activeWalletAddress())) throw new SiteRefusal("Connect your wallet again.");
   const { tezos, contracts } = current;
   // Taquito keeps the first account it saw: read it again, the wallet may have switched accounts.
   const sender = await tezos.wallet.pkh({ forceRefetch: true });

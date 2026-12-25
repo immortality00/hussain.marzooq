@@ -44,6 +44,8 @@ describe("the contract's link rule", () => {
     ["a path after it", `${SHADOWNET_URIS[0]}/x`],
     ["capitals", SHADOWNET_URIS[0]!.toUpperCase()],
     ["a non-canonical last character", `${SHADOWNET_URIS[0]!.slice(0, -1)}b`],
+    ["a length that isn't 32 bytes (the character after bafkrei past h)", `${SHADOWNET_URIS[0]!.slice(0, 14)}i${SHADOWNET_URIS[0]!.slice(15)}`],
+    ["a digit there", `${SHADOWNET_URIS[0]!.slice(0, 14)}2${SHADOWNET_URIS[0]!.slice(15)}`],
     ["https", SHADOWNET_URIS[0]!.replace("ipfs://", "https://")],
     ["a CIDv0", "ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG"],
     ["not text", 42],

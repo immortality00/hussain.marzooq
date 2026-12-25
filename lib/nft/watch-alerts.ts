@@ -3,6 +3,7 @@ import { capitalize, cut, dubaiTime, type KeyedMessage, type WatchMessage } from
 import { FREE_MUTEZ } from "./mint-fields";
 import { priceText } from "./purchase";
 import { explorerUrl, NETWORK_LABEL, shortWallet, TEZOS_CONTRACTS } from "./tezos-contracts";
+import { wrappedText } from "./wallet-balance";
 
 // The alerts for the four contracts' events (hussain-nft-contracts: control.py, minters.py, payout.py,
 // collection.py, sale.py, offers.py). Who controls the contracts — votes, objections, new wallets, minters, pausing
@@ -47,6 +48,8 @@ const APPROVAL_OPEN_MS = 7 * 24 * HOUR_MS;
 
 /** At most this many alerts for control operations in one check; the rest share the last one. */
 export const MAX_SECURITY_ALERTS = 5;
+/** New offers in one check the same way: making one costs a stranger almost nothing, and its tez comes back. */
+export const MAX_OFFER_ALERTS = 5;
 const HISTORY_TEXT_MAX = 120;
 
 const record = (value: unknown) =>
@@ -311,6 +314,15 @@ function describer(ctx: WatchAlertContext) {
           kind: "artwork",
         };
       }
+      case "tokens_forwarded": {
+        const token = text(payload.token);
+        const what = token === TEZOS_CONTRACTS.wrappedTez ? wrappedText(count(payload.amount)) : `Royalties in another token (${shortWallet(token)})`;
+        return {
+          title: "Royalties sent on",
+          sentence: `${what} went on from the payout contract to ${who(text(payload.wallet))}.`,
+          kind: "artwork",
+        };
+      }
       case "sold": {
         const name = artwork(payload.token_id);
         const quantity = Math.max(1, count(payload.quantity));
@@ -363,6 +375,7 @@ function contractPlace(address: string): NftFocus {
 
 /** One artwork's token panel, its contract's row when the site doesn't have it, or the NFT list for several. */
 function artworkPlace(events: ContractEvent[], ctx: WatchAlertContext): string {
+  if (events.every((event) => event.tag === "tokens_forwarded")) return adminNftHref("payout-contract");
   const tokens = new Set(events.map(tokenIdOf).filter((id): id is string => id !== null));
   if (tokens.size !== 1) return adminMediaCategoryHref("nft");
   const mediaId = ctx.mediaIds?.get([...tokens][0]!);
@@ -384,6 +397,7 @@ const BARE_TOKEN_TAGS = new Set(["retired", "sale_removed", "commercial_price_re
 
 /** The artwork an event is about, as its token id ("3"), or null for an event about no artwork. */
 export function tokenIdOf(event: ContractEvent): string | null {
+  if (event.tag === "tokens_forwarded") return null; // its token_id is another contract's
   const value = BARE_TOKEN_TAGS.has(event.tag) ? event.payload : record(event.payload).token_id;
   return typeof value === "string" && /^\d+$/.test(value) ? value : null;
 }
@@ -406,6 +420,17 @@ export function offerAlertText(offer: { name: string; amountMutez: number; maker
   return {
     title: `Offer — ${offer.name}`,
     sentence: `${startSentence(offer.maker)} offered ${priceText(offer.amountMutez)} for ${offer.name}, until ${dubaiTime(offer.expiry)}.`,
+  };
+}
+
+/** Several new offers in one message, when a check finds more than MAX_OFFER_ALERTS; each keeps its own alert. */
+export function moreOffersMessage(offers: WatchMessage[]): WatchMessage {
+  const sentences = offers.map((offer) => offer.lines[0] ?? offer.body);
+  return {
+    title: `${offers.length} more offers`,
+    body: cut(sentences.join(" ")),
+    lines: [...sentences, `On ${NETWORK_LABEL[TEZOS_CONTRACTS.network]}.`],
+    url: adminNftHref("offers"),
   };
 }
 

@@ -22,7 +22,7 @@ describe("where a copy may be sent", () => {
     expect(recipientRefusal(`0x${"a".repeat(40)}`, ADMIN)).toMatch(/isn't a Tezos address/);
     expect(recipientRefusal(ADMIN, ADMIN)).toBe("That's the wallet sending it.");
     expect(recipientRefusal(BURN_ADDRESS, ADMIN)).toBe("That's the burn address. Use Burn instead.");
-    for (const contract of [TEZOS_CONTRACTS.collection, TEZOS_CONTRACTS.sale, TEZOS_CONTRACTS.payout]) {
+    for (const contract of [TEZOS_CONTRACTS.collection, TEZOS_CONTRACTS.sale, TEZOS_CONTRACTS.payout, TEZOS_CONTRACTS.offers]) {
       expect(recipientRefusal(contract, ADMIN)).toMatch(/collection's own contracts/);
     }
   });

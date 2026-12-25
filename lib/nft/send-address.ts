@@ -2,12 +2,12 @@ import { TEZOS_CONTRACTS, isContractAddress, isWalletAddress } from "./tezos-con
 
 // Where a copy may be sent, checked before the wallet opens: a copy sent to the wrong address is lost for good.
 // The contract refuses only an address carrying an entrypoint, the collection and the payout contract; anything
-// else it accepts, a typo or the sale contract included. Shared by the admin's card and the NFT window.
+// else it accepts, a typo, the sale and the offers contract included. Shared by the admin's card and the NFT window.
 
 /** The address Tezos marketplaces send a token to when they "burn" it: nobody holds its key. */
 export const BURN_ADDRESS = "tz1burnburnburnburnburnburnburjAYjjX";
 
-const OWN_CONTRACTS = new Set([TEZOS_CONTRACTS.collection, TEZOS_CONTRACTS.sale, TEZOS_CONTRACTS.payout]);
+const OWN_CONTRACTS = new Set([TEZOS_CONTRACTS.collection, TEZOS_CONTRACTS.sale, TEZOS_CONTRACTS.payout, TEZOS_CONTRACTS.offers]);
 
 /** Why the site won't send to this address, from its text alone (the checksum and the chain are checked after). */
 export function recipientRefusal(value: string, sender: string | null): string | null {

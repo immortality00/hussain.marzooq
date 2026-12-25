@@ -6,8 +6,13 @@ import { BEACON_RELAY_NODES, TEZOS_CONTRACTS, WALLETCONNECT_CONNECT_HOSTS, WALLE
 // Dependency-free apart from the contract constants, so next.config.ts can import it. Why each host is here:
 // next.config.ts.
 
-/** The wallet (minting in the admin, buying on the NFT page) talks to the Tezos node, Beacon's relays and WalletConnect. */
-export const WALLET_HOSTS = [new URL(TEZOS_CONTRACTS.rpcUrl).origin, ...BEACON_RELAY_NODES, ...WALLETCONNECT_CONNECT_HOSTS];
+/** The wallet (minting in the admin, buying on the NFT page) talks to a Tezos node (or its backup), Beacon's relays and
+ * WalletConnect. */
+export const WALLET_HOSTS = [
+  ...TEZOS_CONTRACTS.rpcUrls.map((url) => new URL(url).origin),
+  ...BEACON_RELAY_NODES,
+  ...WALLETCONNECT_CONNECT_HOSTS,
+];
 
 export function contentSecurityPolicy({ isDev }: { isDev: boolean }) {
   const connect = [

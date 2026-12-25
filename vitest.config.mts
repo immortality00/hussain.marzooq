@@ -20,6 +20,8 @@ export default defineConfig({
       MONGODB_URI: "mongodb://127.0.0.1:27017",
       MONGODB_DB_NAME: "hm_visuals_test",
       RESEND_API_KEY: "test_resend_key",
+      // The tests' addresses are Shadownet's, whichever network hussain.art runs on.
+      NEXT_PUBLIC_TEZOS_NETWORK: "shadownet",
     },
   },
 });

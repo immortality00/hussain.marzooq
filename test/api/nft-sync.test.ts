@@ -152,6 +152,16 @@ describe("syncMintedTokens", () => {
     expect(nftOf(UNLISTED)).toMatchObject({ chain: { state: "not-listed" } });
   });
 
+  test("a token of an earlier or a test collection never borrows this one's price, copies or Buy button", async () => {
+    await syncMintedTokens(db);
+    expect(await shown("Listed")).toMatchObject({ nft: { status: "available", price: 5 } });
+    // The same token number and stored chain facts, registered on another contract.
+    const stored = nftOf(LISTED);
+    stored.onchain = { ...(stored.onchain as object), contract: "KT19Dsj3JFbFcAujxgmLSiTuT2TxH7WHqyJx" };
+    Object.assign(stored, { status: "sold", price: null });
+    expect(await shown("Listed")).toMatchObject({ token: null, nft: { status: "sold", price: null } });
+  });
+
   test("a read without a registered token's edition is a partial answer: that item is left as it was", async () => {
     chain.bigmaps.delete("editions:3");
     expect(await syncMintedTokens(db)).toEqual({ checked: 2, changed: 1 });

@@ -1,8 +1,14 @@
 import type { NextConfig } from "next";
 import { IMAGE_DEVICE_SIZES, IMAGE_SIZES } from "./lib/image-sizes";
 import { contentSecurityPolicy } from "./lib/content-security";
+import { liveBuildProblem } from "./lib/nft/live-build";
 
 const isDev = process.env.NODE_ENV !== "production";
+
+// hussain.art is the one place that takes real money: a build of it set up wrongly stops here, and the site that is
+// already live stays as it is.
+const problem = liveBuildProblem(process.env);
+if (problem) throw new Error(problem);
 
 /**
  * Content-Security-Policy.
@@ -28,8 +34,8 @@ const isDev = process.env.NODE_ENV !== "production";
  *   sendBeacon fallback). Public pages only, loaded by SiteAnalytics when
  *   NEXT_PUBLIC_GOATCOUNTER_CODE is set. The /admin/analytics dashboard reads
  *   GoatCounter's API server-side, so it is not a CSP surface.
- * - The Tezos wallet (minting in the admin, buying on the NFT page): the Tezos node
- *   (TEZOS_CONTRACTS.rpcUrl), Beacon's relay servers (beacon-node-1…8.octez.io) and,
+ * - The Tezos wallet (minting in the admin, buying on the NFT page): a Tezos node and its
+ *   backup (TEZOS_CONTRACTS.rpcUrls), Beacon's relay servers (beacon-node-1…8.octez.io) and,
  *   for phone wallets, WalletConnect's relay, verify service and event service
  *   (connect-src), plus its verify frame (frame-src). They are places a page may
  *   connect to, never sources of script. Every page carries them: a browser keeps

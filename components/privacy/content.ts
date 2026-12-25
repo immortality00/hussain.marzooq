@@ -42,7 +42,7 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
     body: [
       "An NFT minted on this site is bought in your own wallet. The site never sees your keys, and keeps no record of who bought.",
       "A purchase is a transaction on the Tezos blockchain, public and permanent: your wallet address, the artwork, the amount and the time can be seen by anyone, and no one — this site included — can remove them.",
-      "To make it, your browser talks to a Tezos node, and to your wallet through Beacon's relay servers, or WalletConnect for a phone wallet. They see your IP address; what passes between your wallet and this site is encrypted. Your wallet has its own privacy policy. The site reads the blockchain through TzKT from its own server, and the artworks' files are kept on IPFS through Pinata.",
+      "To make it, your browser talks to a Tezos node (the Tezos Foundation's, or TzKT's when that one doesn't answer), and to your wallet through Beacon's relay servers, or WalletConnect for a phone wallet. They see your IP address; what passes between your wallet and this site is encrypted. Your wallet has its own privacy policy. The site reads the blockchain through TzKT from its own server, and the artworks' files are kept on IPFS through Pinata.",
       "When you connect a wallet, its public address and which of these artworks it held are kept in your browser, so the page can show what you own at once; Disconnect removes both. To find them, the site asks the blockchain about that address from its own server and keeps nothing. An artwork's history and its resale listings come from TzKT and from objkt's public index of Tezos marketplaces, read by the site's server.",
       "Before you send a copy to someone, the site checks their address against the blockchain from its own server, to catch a mistyped address or a lookalike of one you have sent to. Both addresses are public on the chain; nothing is kept.",
       "Your cart (which artworks, how many copies, with or without commercial rights) is kept in this browser only. At checkout the site reads those artworks' current sale from the blockchain from its own server; nothing about the cart is kept.",
@@ -106,8 +106,8 @@ export const PROCESSORS: Processor[] = [
     data: "Your IP address, when an embed loads.",
   },
   {
-    name: "Tezos node",
-    purpose: "Checks an NFT purchase and passes it to the Tezos network.",
+    name: "Tezos nodes (Tezos Foundation, TzKT)",
+    purpose: "Read the artist's contracts and check a purchase before your wallet opens. Your wallet then sends it through its own node.",
     data: "Your IP address, your wallet address and the purchase.",
   },
   {
@@ -128,7 +128,7 @@ export const PROCESSORS: Processor[] = [
   {
     name: "TzKT",
     purpose: "Reads the Tezos blockchain for this site's server.",
-    data: "A connected wallet's public address, when the site checks which artworks it owns. Nothing else about you: only the site's server asks it.",
+    data: "A connected wallet's public address, when the site checks which artworks it owns. Nothing else about you: only the site's server asks this index. Its node is listed above.",
   },
   {
     name: "objkt",

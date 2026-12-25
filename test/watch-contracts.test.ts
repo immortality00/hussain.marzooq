@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Db } from "mongodb";
 import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { MAX_OFFER_ALERTS } from "@/lib/nft/watch-alerts";
 import type { TzktEvent } from "@/lib/server/tzkt";
 
 // The contract check of the watch against a stand-in TzKT: where a new watch starts, that only final events count,
@@ -111,6 +112,20 @@ describe("checkContracts", () => {
     await checkContracts(db, minutes(4));
     expect(sent).toHaveLength(1);
     expect(memory.collections.admin_alerts!.map((doc) => doc.key)).toEqual([offerRecordKey(7)]);
+  });
+
+  test(`a flood of offers: ${MAX_OFFER_ALERTS} messages at most in one check, and every offer still has its own alert`, async () => {
+    await checkContracts(db, T0);
+    for (let id = 0; id < MAX_OFFER_ALERTS + 3; id += 1) {
+      emit("offer_made", { offer_id: String(id), maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", token_id: "4", amount: "1000000", expiry: "2027-01-01T00:00:00Z" }, 990, TEZOS_CONTRACTS.offers);
+    }
+    await checkContracts(db, minutes(2));
+    expect(sent.map((alert) => alert.title)).toEqual([...Array.from({ length: MAX_OFFER_ALERTS - 1 }, () => "Offer — token #4"), "4 more offers"]);
+    expect(sent.every((alert) => alert.kind === "routine")).toBe(true);
+    expect(memory.collections.admin_alerts!.map((doc) => doc.key)).toEqual(Array.from({ length: MAX_OFFER_ALERTS + 3 }, (_, id) => offerRecordKey(id)));
+
+    await checkContracts(db, minutes(4));
+    expect(sent).toHaveLength(MAX_OFFER_ALERTS);
   });
 
   test("sales are routine; control events are security", async () => {

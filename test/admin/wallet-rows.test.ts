@@ -28,7 +28,7 @@ const contracts: ContractsState = {
   collection: { ...control(TEZOS_CONTRACTS.collection), minters: [TEZOS_CONTRACTS.sale], minterVotes: [], nextTokenId: 3 },
   sale: { ...control(TEZOS_CONTRACTS.sale), paused: false },
   offers: { ...control(TEZOS_CONTRACTS.offers), paused: false },
-  payout: { ...control(TEZOS_CONTRACTS.payout), wallet: GUARDIAN_AND_PAYOUT, payoutVotes: none, payoutApproved: null },
+  payout: { ...control(TEZOS_CONTRACTS.payout), wallet: GUARDIAN_AND_PAYOUT, payoutVotes: none, payoutApproved: null, wrappedMutez: 0 },
   readAt: new Date(NOW).toISOString(),
 };
 const guardian = roleViews(contracts, NOW).find((view) => view.role === "guardian")!;

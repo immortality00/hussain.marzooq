@@ -43,7 +43,7 @@ function contracts(over: Partial<ControlState> = {}, extra: Partial<ContractsSta
     collection: { ...control(TEZOS_CONTRACTS.collection, over), minters: [TEZOS_CONTRACTS.sale], minterVotes: [], nextTokenId: 3, ...extra },
     sale: { ...control(TEZOS_CONTRACTS.sale, over), paused: false },
     offers: { ...control(TEZOS_CONTRACTS.offers, over), paused: false },
-    payout: { ...control(TEZOS_CONTRACTS.payout, over), wallet: GUARDIAN, payoutVotes: none, payoutApproved: null, ...payout },
+    payout: { ...control(TEZOS_CONTRACTS.payout, over), wallet: GUARDIAN, payoutVotes: none, payoutApproved: null, wrappedMutez: 0, ...payout },
     readAt: new Date(NOW).toISOString(),
   };
 }
