@@ -9,6 +9,7 @@ import type { TokenChainState } from "@/lib/nft/token-state";
 import type { ContractsState } from "@/lib/server/nft-contracts-state";
 import type { HistoryRow } from "@/lib/nft/history";
 import type { ArtworkOffers, OfferedArtwork } from "@/lib/server/nft-offers";
+import type { RoyaltiesWaiting } from "@/lib/server/nft-royalties";
 import type { WalletCopy } from "@/lib/server/nft-wallet-copies";
 import type { SavedMedia } from "@/app/admin/(protected)/media/lib/media-store";
 
@@ -58,8 +59,8 @@ export async function discardMintDraft(id: string, notSent: boolean) {
 }
 
 /** A read of the chain through the site; one that came back late can be asked again (readPatiently). */
-async function readFrom(path: string, failed: string): Promise<Reply> {
-  const res = await fetch(`${NFT_API}/${path}`, { cache: "no-store" });
+async function readFrom(path: string, failed: string, signal?: AbortSignal): Promise<Reply> {
+  const res = await fetch(`${NFT_API}/${path}`, { cache: "no-store", signal });
   const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
   if (res.ok) return body;
   throw new ReadFailure(typeof body.error === "string" ? body.error : `${failed} (${res.status}).`, LATE_STATUSES.has(res.status), body);
@@ -96,6 +97,15 @@ export async function readTokenHistory(mediaId: string): Promise<HistoryRow[]> {
 export async function readTokenOffers(mediaId: string): Promise<ArtworkOffers> {
   const body = await readOffers(`tokens/${encodeURIComponent(mediaId)}/offers`);
   return { offers: Array.isArray(body.offers) ? (body.offers as OpenOffer[]) : [], royalty: typeof body.royalty === "number" ? body.royalty : null };
+}
+
+/** The royalties waiting in the payout contract in objkt's wrapped tez, and the wallets that may send them on. */
+export async function readRoyaltiesWaiting(withinMs: number): Promise<RoyaltiesWaiting> {
+  const body = await readFrom("royalties", "The royalties could not be read", AbortSignal.timeout(withinMs));
+  return {
+    waitingMutez: Number.isSafeInteger(body.waitingMutez) ? (body.waitingMutez as number) : 0,
+    signers: Array.isArray(body.signers) ? body.signers.filter((address): address is string => typeof address === "string") : [],
+  };
 }
 
 export async function readContracts(): Promise<ContractsState> {

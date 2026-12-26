@@ -109,19 +109,19 @@ describe("with hussain.art verified", () => {
 
   test("a watch alert goes to hussain@ in the alert layout, its button opening the admin page it names", async () => {
     const message = {
-      title: "Payout vote",
-      body: "The admin wallet voted…",
-      lines: ["The admin wallet voted for tz1cmeU…RgLWq as the payout wallet.", "Signed by the admin wallet, at 2 Dec 2026, 14:00 on Shadownet."],
-      link: { lead: "The operation on TzKT:", href: "https://shadownet.tzkt.io/opHash" },
+      title: "Vote for a new payout wallet",
+      body: "Your admin wallet voted…",
+      lines: ["Your admin wallet voted to send all your sales and royalties to tz1cmeU…RgLWq.", "Signed by your admin wallet (tz1YQYn…dEsAP) on 2 Dec 2026."],
+      links: [{ lead: "The operation on TzKT:", href: "https://shadownet.tzkt.io/opHash" }],
       url: "/admin/nft",
     };
     expect(await sendWatchNotification(message, true)).toBe(true);
     const email = sent() as { from: string; to: string; subject: string; html: string; text: string };
-    expect(email).toMatchObject({ from: "Hussain.Art <hussain@hussain.art>", to: "hussain@hussain.art", subject: "Payout vote" });
+    expect(email).toMatchObject({ from: "Hussain.Art <hussain@hussain.art>", to: "hussain@hussain.art", subject: "Vote for a new payout wallet" });
     expect(email).not.toHaveProperty("replyTo");
     expect(email.html).toContain("https://hussain.art/admin/nft");
     expect(email.html).toContain("https://shadownet.tzkt.io/opHash");
-    expect(email.text).toContain("The admin wallet voted for tz1cmeU…RgLWq as the payout wallet.");
+    expect(email.text).toContain("Your admin wallet voted to send all your sales and royalties to tz1cmeU…RgLWq.");
   });
 
   test("a watch alert past the day's email budget isn't emailed", async () => {

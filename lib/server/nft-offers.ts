@@ -7,6 +7,7 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { priceShown, storedChainState, tokenStatus, type TokenChainState, type TokenStatus } from "@/lib/nft/token-state";
 import { readTokenStates } from "./nft-chain";
 import { readKeptHistories } from "./nft-kept";
+import { artworkTitles, libraryTitle, unnamedArtwork } from "./nft-names";
 import { tzktAllOffers, tzktOfferRoyalty, tzktOffersFor, tzktWalletTokens } from "./tzkt";
 
 // The offers on an artwork minted here (NFT3i), read from the offers contract through TzKT: what the NFT window
@@ -68,14 +69,20 @@ const pictureOf = (doc: Document | undefined): string | null => {
 };
 
 /** One artwork's offers with what the admin's pop-up shows, from its chain state (just read, or as kept). */
-function offeredArtwork(doc: Document | undefined, state: TokenChainState, now: Date, extra: { owned: number; history: HistoryRow[] }): OfferedArtwork | null {
+function offeredArtwork(
+  doc: Document | undefined,
+  title: string,
+  state: TokenChainState,
+  now: Date,
+  extra: { owned: number; history: HistoryRow[] }
+): OfferedArtwork | null {
   const { edition, sale, tokenId } = state;
   if (!edition) return null;
   const status = tokenStatus(state, now);
   return {
     tokenId,
     mediaId: doc ? String(doc._id) : null,
-    title: typeof doc?.title === "string" && doc.title.trim() ? doc.title : `Token #${tokenId}`,
+    title,
     image: pictureOf(doc),
     priceMutez: sale && priceShown(status) ? sale.priceMutez : null,
     status,
@@ -108,11 +115,12 @@ export async function offeredArtworks(db: Db, wallet: string | null): Promise<Of
     readKeptHistories(db, ids),
   ]);
   const byToken = new Map(docs.map((doc) => [doc.nft?.onchain?.tokenId as number, doc]));
+  const titles = await artworkTitles(db, ids, byToken);
   const now = new Date();
   const artworks = ids.map((tokenId) => {
     const state = states.get(tokenId);
     const extra = { owned: owned.get(String(tokenId)) ?? 0, history: kept.get(tokenId)?.history ?? [] };
-    const artwork = state ? offeredArtwork(byToken.get(tokenId), state, now, extra) : null;
+    const artwork = state ? offeredArtwork(byToken.get(tokenId), titles.get(tokenId)!, state, now, extra) : null;
     // A partial answer would hide Accept: say so instead.
     if (!artwork) throw new Error("TzKT answered without an artwork's edition.");
     return artwork;
@@ -136,7 +144,8 @@ export async function keptOfferedArtworks(db: Db): Promise<OfferedArtwork[]> {
   const now = new Date();
   return lastOfferedFirst(
     states.flatMap(({ doc, state }) => {
-      const artwork = offeredArtwork(doc, state, now, { owned: 0, history: histories.get(state.tokenId)?.history ?? [] });
+      const title = libraryTitle(doc) ?? unnamedArtwork(state.tokenId);
+      const artwork = offeredArtwork(doc, title, state, now, { owned: 0, history: histories.get(state.tokenId)?.history ?? [] });
       return artwork ? [artwork] : [];
     })
   );

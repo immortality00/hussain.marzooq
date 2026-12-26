@@ -18,7 +18,7 @@ export type FinishResult = { ok: true; mediaId: string; created: boolean } | { o
 export async function finishDraft(db: Db, draft: NftDraftDoc): Promise<FinishResult> {
   if (draft.state === "saved" && draft.mediaId) return { ok: true, mediaId: draft.mediaId, created: false };
   if (draft.state !== "registered" || !draft.media || !draft.mint) {
-    return { ok: false, status: 409, error: "This artwork isn't registered on-chain yet." };
+    return { ok: false, status: 409, error: "This artwork isn't minted yet." };
   }
   const created = await createMediaItem(db, draft.media, {
     nft: siteMintedNft(draft),
@@ -45,17 +45,17 @@ export async function finishDraft(db: Db, draft: NftDraftDoc): Promise<FinishRes
  */
 export async function discardDraft(db: Db, draft: NftDraftDoc, notSent: boolean) {
   if (draft.state === "registered" || draft.state === "saved") {
-    return { ok: false as const, status: 409, error: "This artwork is registered on-chain: finish saving it instead." };
+    return { ok: false as const, status: 409, error: "This artwork is minted: finish saving it instead." };
   }
   if (draft.mint) {
     const check = await findRegistration(draft.mint.metadataUri);
     if (check.state === "final" || check.state === "waiting") {
-      return { ok: false as const, status: 409, error: "Its registration is on the chain. Finish saving it instead." };
+      return { ok: false as const, status: 409, error: "Its mint is on the chain. Finish saving it instead." };
     }
     const expired = Date.now() - draft.updatedAt.getTime() > OPERATION_EXPIRY_MS;
     const safe = check.state === "failed" || expired || (notSent && draft.state === "built");
     if (!safe) {
-      return { ok: false as const, status: 409, error: "Its registration may still land: it can be discarded 90 minutes after it was sent." };
+      return { ok: false as const, status: 409, error: "Its mint may still go through: it can be discarded 90 minutes after it was sent." };
     }
   }
   await removeDraftFiles(db, draft);

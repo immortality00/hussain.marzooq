@@ -77,11 +77,11 @@ export function collectionSettingsForSave(input: unknown): Result<StoredCollecti
  * 10%". */
 export function settingsSummary(value: StoredCollectionSettings): string {
   return [
-    `Minimum price ${mutezToTez(value.minimumPriceMutez)} tez`,
-    `absolute minimum ${mutezToTez(value.absoluteMinimumMutez)} tez`,
-    `commercial rights minimum ${mutezToTez(value.commercialMinimumMutez)} tez`,
+    `Minimum price ${mutezToTez(value.minimumPriceMutez)} XTZ`,
+    `absolute minimum ${mutezToTez(value.absoluteMinimumMutez)} XTZ`,
+    `commercial rights minimum ${mutezToTez(value.commercialMinimumMutez)} XTZ`,
     `royalty ${value.royaltyPercent}%`,
-  ].join(" · ");
+  ].join(", ");
 }
 
 /** Whether a save sets what is already stored: nothing changed, so nothing to keep as news. */

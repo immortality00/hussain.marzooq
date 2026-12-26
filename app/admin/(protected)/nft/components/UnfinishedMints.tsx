@@ -13,7 +13,7 @@ import type { UnfinishedMint } from "@/lib/server/nft-drafts";
 const STATE_LABEL: Record<string, string> = {
   built: "Not sent to the chain yet",
   submitted: "Sent, waiting for the chain",
-  registered: "Registered, not saved",
+  registered: "Minted, not saved",
 };
 
 /** Mints that stopped between the metadata and the save: finish one once the chain has it, or discard one that never reached it. */

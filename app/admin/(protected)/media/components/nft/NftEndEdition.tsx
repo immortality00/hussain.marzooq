@@ -58,7 +58,7 @@ export function NftEndEdition({ mediaId, title, tokenId, chain, edition, panel, 
   async function retire() {
     const ok = await ask({
       heading: `Retire “${title}”?`,
-      detail: `Its copies are destroyed, it can never be sold, and its metadata can't be registered again.${leftoverSentence(chain)}`,
+      detail: `Its copies are destroyed, it can never be sold, and its metadata can't be minted again.${leftoverSentence(chain)}`,
       action: "Retire",
     });
     if (ok) await end(retireCall, "Retired.");

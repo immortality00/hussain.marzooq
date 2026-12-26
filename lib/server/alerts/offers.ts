@@ -3,6 +3,7 @@ import { adminNftHref } from "@/lib/admin-links";
 import type { OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS, shortWallet } from "@/lib/nft/tezos-contracts";
 import { artworkName, offerAlertKey, offerAlertText } from "@/lib/nft/watch-alerts";
+import { libraryTitle, namesOutsideLibrary } from "../nft-names";
 import { tzktAllOffers } from "../tzkt";
 import { alertRecords, clearAlert, raiseAlert, type AlertInput } from "./records";
 
@@ -25,8 +26,8 @@ function offerAlertInput({ title, tokenId }: OfferedOn, offer: OpenOffer): Alert
     severity: "warning",
     source: "contracts",
     title: words.title,
-    body: words.sentence,
-    lines: [words.sentence],
+    body: words.text,
+    lines: [words.text],
     links: [{ label: "Open on the Collections page", href: adminNftHref("offers") }],
   };
 }
@@ -55,7 +56,11 @@ export async function keepOfferAlerts(db: Db, artworks: OfferedOn[], now: Date, 
 
 type TitledToken = { title?: unknown; nft: { onchain: { tokenId: number }; chain?: { facts?: { offers?: OpenOffer[] } } } };
 
-const titleOf = (doc: TitledToken | undefined) => (typeof doc?.title === "string" && doc.title.trim() ? doc.title : null);
+/** The artworks with a name each: the library's, else what else knows it (lib/server/nft-names.ts). */
+async function named(db: Db, artworks: OfferedOn[]): Promise<OfferedOn[]> {
+  const names = await namesOutsideLibrary(db, artworks.filter(({ title }) => !title).map(({ tokenId }) => tokenId));
+  return artworks.map((artwork) => ({ ...artwork, title: artwork.title ?? names.get(artwork.tokenId) ?? null }));
+}
 
 const mintedWith = (db: Db, filter: Filter<Document>) =>
   db
@@ -67,7 +72,7 @@ const mintedWith = (db: Db, filter: Filter<Document>) =>
 /** The offers kept with the artworks minted here, for the admin's data check. */
 export async function storedOffersOn(db: Db): Promise<OfferedOn[]> {
   const docs = await mintedWith(db, { "nft.chain.facts.offers.0": { $exists: true } });
-  return docs.map((doc) => ({ tokenId: doc.nft.onchain.tokenId, title: titleOf(doc), offers: doc.nft.chain?.facts?.offers ?? [] }));
+  return named(db, docs.map((doc) => ({ tokenId: doc.nft.onchain.tokenId, title: libraryTitle(doc), offers: doc.nft.chain?.facts?.offers ?? [] })));
 }
 
 /** Every open offer, read from the chain in one request, for the background sync. */
@@ -76,5 +81,5 @@ export async function chainOffersOn(db: Db): Promise<OfferedOn[]> {
   if (!all.size) return [];
   const docs = await mintedWith(db, { "nft.onchain.tokenId": { $in: [...all.keys()] } });
   const byToken = new Map(docs.map((doc) => [doc.nft.onchain.tokenId, doc]));
-  return [...all].map(([tokenId, offers]) => ({ tokenId, title: titleOf(byToken.get(tokenId)), offers }));
+  return named(db, [...all].map(([tokenId, offers]) => ({ tokenId, title: libraryTitle(byToken.get(tokenId)), offers })));
 }

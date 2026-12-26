@@ -25,7 +25,7 @@ export function guardMintedPatch(existing: Document, input: MediaPatchInput): Re
 
 export async function guardMintedDelete(existing: Document): Promise<Response | null> {
   if (!isMintedItem(existing)) return null;
-  if (existing.nft?.chain?.retired !== true) return refuse(409, "A registered artwork can't be deleted. Retire it first, or hide it.");
+  if (existing.nft?.chain?.retired !== true) return refuse(409, "A minted artwork can't be deleted. Retire it first, or hide it.");
   const tokenId: number = existing.nft.onchain.tokenId;
   let holding: number;
   try {

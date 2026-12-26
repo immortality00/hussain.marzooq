@@ -1,6 +1,7 @@
 import type { OfferEvent } from "@/lib/nft/history";
 import { offerTokenOf, parseOffer, type OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import type { ContractFacts, TokenFacts } from "@/lib/nft/watch-alerts";
 
 // Every read of the chain, through TzKT's public API (free, no key). Server only: the browser never
 // asks TzKT. Errors say "TzKT" so routes can answer 502 with the reason.
@@ -224,6 +225,38 @@ export async function tzktTokenBalance(account: string, contract: string): Promi
   const body = await get(`/v1/tokens/balances?account=${enc(account)}&token.contract=${enc(contract)}&select=balance&limit=1`);
   const balance = Number(Array.isArray(body) ? (body[0] ?? 0) : 0);
   return Number.isSafeInteger(balance) && balance > 0 ? balance : 0;
+}
+
+/** What a contract's tokens are called, by token id: from the metadata TzKT read (minutes after a mint at most). */
+export async function tzktTokenFacts(contract: string, tokenIds: string[]): Promise<Map<string, TokenFacts>> {
+  const out = new Map<string, TokenFacts>();
+  if (!tokenIds.length) return out;
+  const body = await get(`/v1/tokens?contract=${enc(contract)}&tokenId.in=${tokenIds.map(enc).join(",")}&select=tokenId,metadata&limit=1000`);
+  for (const entry of Array.isArray(body) ? (body as Record<string, unknown>[]) : []) {
+    if (typeof entry.tokenId !== "string" || !entry.metadata || typeof entry.metadata !== "object") continue;
+    const { name, symbol, decimals } = entry.metadata as Record<string, unknown>;
+    const places = Number(decimals ?? 0);
+    out.set(entry.tokenId, {
+      name: typeof name === "string" && name ? name : null,
+      symbol: typeof symbol === "string" && symbol ? symbol : null,
+      decimals: Number.isInteger(places) && places >= 0 && places <= 36 ? places : 0,
+    });
+  }
+  return out;
+}
+
+/** What is known of any contract: TzKT's own label for it, else the name in its metadata; who made it, and when. */
+export async function tzktContractFacts(address: string): Promise<ContractFacts | null> {
+  const body = await get(`/v1/accounts/${enc(address)}`);
+  if (!body || typeof body !== "object") return null;
+  const { alias, metadata, creator, firstActivityTime } = body as Record<string, unknown>;
+  const named = metadata && typeof metadata === "object" ? (metadata as { name?: unknown }).name : null;
+  const maker = creator && typeof creator === "object" ? (creator as { address?: unknown }).address : null;
+  return {
+    name: typeof alias === "string" && alias ? alias : typeof named === "string" && named ? named : null,
+    maker: typeof maker === "string" ? maker : null,
+    since: typeof firstActivityTime === "string" ? firstActivityTime : null,
+  };
 }
 
 /**

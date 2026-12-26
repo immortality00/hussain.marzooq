@@ -505,6 +505,12 @@ const routes: Route[] = [
     load: () => import("@/app/api/admin/nft/wallet-copies/route"),
   },
   {
+    name: "GET /api/admin/nft/royalties",
+    method: "GET",
+    path: "/api/admin/nft/royalties",
+    load: () => import("@/app/api/admin/nft/royalties/route"),
+  },
+  {
     name: "GET /api/admin/nft/offers",
     method: "GET",
     path: "/api/admin/nft/offers?wallet=tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",

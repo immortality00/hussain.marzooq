@@ -19,7 +19,7 @@ async function handleGet(_req: Request, ctx: { params: Promise<{ id: string }> }
   const db = await getDb();
   const minted = await findMintedItem(db, id);
   const metadataUri = minted?.doc.nft?.onchain?.metadataUri;
-  if (!minted || typeof metadataUri !== "string") return refuse(404, "This artwork isn't registered from this site.");
+  if (!minted || typeof metadataUri !== "string") return refuse(404, "This artwork wasn't minted on this site.");
   try {
     const { history, complete } = await artworkActivity({ tokenId: minted.tokenId, metadataUri });
     after(async () => {

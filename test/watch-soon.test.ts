@@ -42,6 +42,8 @@ vi.mock("@/lib/server/tzkt", () => {
       return { events: chain.events.filter((event) => event.id > afterId), head: chain.head };
     },
     tzktTransactionOrigins: async (ids: number[]) => new Map(ids.map((id) => [id, { hash: `op${id}`, signer: null }])),
+    tzktTokenFacts: async () => new Map([["4", { name: "Muse", symbol: null, decimals: 0 }]]),
+    tzktContractFacts: async () => null,
     tzktStorage: async () => ({}),
   };
 });
@@ -113,7 +115,7 @@ describe("checkContractsSoon", () => {
     expect(sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(4_000);
     await check;
-    expect(sent).toEqual(["Offer accepted — token #4"]);
+    expect(sent).toEqual(["“Muse” sold for 3 XTZ"]);
     expect(cursor()).toBe(101);
 
     await runWatch(new Date());
@@ -152,7 +154,7 @@ describe("checkContractsSoon", () => {
     const checks = [checkContractsSoon(HASH), checkContractsSoon(`oo${"B".repeat(49)}`)];
     await vi.advanceTimersByTimeAsync(30_000);
     await Promise.all(checks);
-    expect(sent).toEqual(["2 sales"]); // one summary of both
+    expect(sent).toEqual(["2 sales, 6 XTZ for you"]); // one summary of both
     expect(cursor()).toBe(102);
   });
 

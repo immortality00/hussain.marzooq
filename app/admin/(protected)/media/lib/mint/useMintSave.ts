@@ -43,6 +43,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
   const { mint } = editor;
   const [progress, setProgress] = useState<MintProgress | null>(null);
   const toStep = (step: MintStep) => setProgress((current) => current && { ...current, step, detail: null });
+  const toDetail = (detail: MintDetail) => setProgress((current) => current && { ...current, detail });
 
   async function finishRegistered(draftId: string) {
     setBanner(info(MINT_STEP_TEXT.saving));
@@ -73,20 +74,26 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
     return true;
   }
 
-  async function listMinted(saved: SavedMedia, tokenId: number, plan: MintPlan) {
+  async function listMinted(saved: SavedMedia, tokenId: number, plan: MintPlan, along: string | null) {
     const calls: ContractCall[] = [];
     if (plan.listing) calls.push(setSaleCall(tokenId, plan.listing));
     if (plan.commercialPriceMutez !== null) calls.push(commercialPriceCall(tokenId, plan.commercialPriceMutez));
-    const minted = `Minted as token #${tokenId} on ${mint.networkLabel}.`;
-    if (!calls.length) return setBanner({ type: "ok", text: minted, drawn: true });
+    const minted = `“${saved.item.title}” is minted on ${mint.networkLabel}.`;
+    const all = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ");
+    if (!calls.length) return setBanner({ type: "ok", text: all(minted, along), drawn: true });
 
     toStep("listing");
-    const listed = await runTokenAction(saved.item.id, calls, () => toStep("listingChain"));
+    const listed = await runTokenAction(saved.item.id, calls, {
+      onAsking: (extra) => {
+        if (extra) toDetail({ kind: "along", text: extra.asking });
+      },
+      onSent: () => toStep("listingChain"),
+    });
     setProgress(null);
-    if (!listed.ok) return setBanner({ type: "err", text: `${minted} ${listed.unseen ? "The listing" : "Not listed"}: ${listed.error}` });
+    if (!listed.ok) return setBanner({ type: "err", text: all(minted, along, `${listed.unseen ? "The listing" : "Not listed"}: ${listed.error}`) });
     keepSaved(listed.refreshed, false);
-    const price = plan.listing ? (plan.listing.priceMutez === FREE_MUTEZ && mint.free ? " Listed for free." : ` Listed at ${mutezToTez(plan.listing.priceMutez)} tez.`) : "";
-    setBanner({ type: "ok", text: `${minted}${price}`, drawn: true });
+    const price = plan.listing && (plan.listing.priceMutez === FREE_MUTEZ && mint.free ? "Listed for free." : `Listed at ${mutezToTez(plan.listing.priceMutez)} tez.`);
+    setBanner({ type: "ok", text: all(minted, price, along, listed.along), drawn: true });
   }
 
   async function mintSave() {
@@ -138,7 +145,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
     const outcome = await runMint(
       { file: plan.file, media, edition: plan.edition, choices: { royalty: mint.royalty, showPeople: mint.showPeople, free: mint.free, commercial: mint.commercial } },
       toStep,
-      (detail) => setProgress((current) => current && { ...current, detail })
+      toDetail
     );
     if (!outcome.ok) {
       setProgress(null);
@@ -146,7 +153,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
       return setBanner({ type: "err", text: outcome.error });
     }
     keepSaved(outcome.saved, true);
-    await listMinted(outcome.saved, outcome.tokenId, plan);
+    await listMinted(outcome.saved, outcome.tokenId, plan, outcome.along);
     setProgress(null);
     onMinted();
   }

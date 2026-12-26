@@ -65,7 +65,7 @@ export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; m
       <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-xs text-muted-foreground">
         <Link href={objktTokenUrl(onchain.tokenId)}>objkt</Link>
         <Link href={explorerUrl(onchain.contract)}>Contract</Link>
-        <Link href={explorerUrl(onchain.operationHash)}>Registration</Link>
+        <Link href={explorerUrl(onchain.operationHash)}>Mint</Link>
         <Link href={gateway(onchain.metadataUri)}>Metadata</Link>
       </div>
     </dl>

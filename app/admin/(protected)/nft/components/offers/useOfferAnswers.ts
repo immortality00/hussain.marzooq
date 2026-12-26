@@ -93,6 +93,7 @@ export function useOfferAnswers({ action, ask, confirmIdentity, showError, me, a
       calls: () => acceptCalls(accepts, me ?? signer),
       signer,
       done: accepts.length === 1 ? `Offer accepted: a copy went to ${shortWallet(accepts[0]!.offer.maker)}.` : `${accepts.length} offers accepted.`,
+      forArtwork: true,
       afterConfirmed: follow(chosen),
       onStart,
     });
@@ -111,6 +112,7 @@ export function useOfferAnswers({ action, ask, confirmIdentity, showError, me, a
       calls: () => [declineOffersCall(chosen.map(({ offer }) => offer.id))],
       signer: admin,
       done: chosen.length === 1 ? `Offer ${past}. The tez went back to its maker.` : `${chosen.length} offers ${past}. The tez went back to their makers.`,
+      forArtwork: true,
       afterConfirmed: follow(chosen),
       onStart,
     });

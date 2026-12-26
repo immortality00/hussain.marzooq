@@ -2,9 +2,9 @@ import type { Db } from "mongodb";
 import { adminAlertHref, adminAlertsHref } from "@/lib/admin-links";
 import { findingLinks, findingSeverity, type AlertLink } from "@/lib/alerts";
 import { clearAlert, raiseAlert, remindAlert, type AlertInput } from "@/lib/server/alerts/records";
-import type { FindingRecord, SourceUpdate } from "@/lib/watch-findings";
-import { cut, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
-import { SOURCE_LABELS, type CheckSource } from "./state";
+import { uncheckedWords, type FindingRecord, type SourceUpdate } from "@/lib/watch-findings";
+import { wholeSentences, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
+import { SOURCE_SUBJECTS, type CheckSource } from "./state";
 
 // What the watch finds, kept on the Alerts screen before it is sent, so the push and the email open the alert itself.
 // A record that fails to save never stops an alert going out: it goes with the page it is about instead.
@@ -25,7 +25,7 @@ export function alertsAddress(ids: string[], fallback: string): string {
 }
 
 /** The alert's own line on the Alerts screen stays short; its lines carry the rest. */
-const textOf = ({ title, body, lines }: WatchMessage) => ({ title, body: cut(body), lines });
+const textOf = ({ title, body, lines }: WatchMessage) => ({ title, body: wholeSentences(body), lines });
 
 function placeLink(url: string): AlertLink {
   if (url.startsWith("/admin/nft")) return { label: "Open on the Collections page", href: url };
@@ -42,25 +42,23 @@ export async function keepContractAlert(
   now: Date
 ): Promise<WatchMessage> {
   const { message } = entry;
-  const links = [placeLink(message.url), ...(message.link ? [{ label: "The operation on TzKT", href: message.link.href }] : [])];
+  const links = [placeLink(message.url), ...(message.links ?? []).map(({ lead, href }) => ({ label: lead.replace(/:$/, ""), href }))];
   const input: AlertInput = { key: `contracts:${entry.key}`, severity, source: "contracts", ...textOf(message), links };
   const record = await kept(`“${message.title}”`, () => raiseAlert(db, input, now, { once: true }));
   return record ? { ...message, url: adminAlertHref(record.id) } : message;
 }
 
-/** "Contract checks stopped" stays open (yellow) until TzKT answers again, which closes it. */
+/** "Can't read your contracts now" stays open (yellow) until TzKT answers again, which ends it. */
 export async function keepChecksStopped(db: Db, message: WatchMessage, now: Date): Promise<WatchMessage> {
   const input: AlertInput = { key: "watch:contracts", severity: "warning", source: "watch", ...textOf(message), links: [] };
-  const record = await kept("“Contract checks stopped”", () => raiseAlert(db, input, now));
+  const record = await kept(`“${message.title}”`, () => raiseAlert(db, input, now));
   return record ? { ...message, url: adminAlertHref(record.id) } : message;
 }
 
 export async function keepChecksBack(db: Db, message: WatchMessage, now: Date): Promise<WatchMessage> {
-  const id = await kept("“Contract checks work again”", () => clearAlert(db, "watch:contracts", now));
+  const id = await kept(`“${message.title}”`, () => clearAlert(db, "watch:contracts", now));
   return id ? { ...message, url: adminAlertHref(id) } : message;
 }
-
-const withDetail = (finding: FindingRecord) => (finding.detail ? `${finding.text} ${finding.detail}` : finding.text);
 
 function findingInput(source: CheckSource, finding: FindingRecord): AlertInput {
   return {
@@ -68,7 +66,7 @@ function findingInput(source: CheckSource, finding: FindingRecord): AlertInput {
     severity: findingSeverity(finding.key),
     source: source === "balances" ? "wallets" : "domains",
     title: finding.title,
-    body: cut(withDetail(finding)),
+    body: wholeSentences(finding.text),
     lines: [finding.text, ...(finding.detail ? [finding.detail] : [])],
     links: findingLinks(finding.key),
   };
@@ -102,15 +100,8 @@ export async function keepFindings(db: Db, source: CheckSource, update: SourceUp
 
   const checks = `checks:${source}`;
   if (update.unchecked) {
-    const input: AlertInput = {
-      key: checks,
-      severity: "warning",
-      source: "watch",
-      title: `${SOURCE_LABELS[source]} can't be checked`,
-      body: cut(update.unchecked),
-      lines: [`${SOURCE_LABELS[source]} couldn't be checked for an hour: ${update.unchecked}`],
-      links: [],
-    };
+    const { title, text } = uncheckedWords(SOURCE_SUBJECTS[source], update.unchecked);
+    const input: AlertInput = { key: checks, severity: "warning", source: "watch", title, body: wholeSentences(text), lines: [text], links: [] };
     note(await kept(input.title, () => raiseAlert(db, input, now)));
   }
   if (update.recovered) note(await kept(checks, () => clearAlert(db, checks, now)));

@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { artworkTitles } from "./nft-names";
 import { offersHolding } from "./nft-offers";
 import { tzktWalletTokens } from "./tzkt";
 
@@ -31,7 +32,7 @@ export async function walletCopies(db: Db, wallet: string): Promise<WalletCopy[]
     .project({ title: 1, nft: 1 })
     .toArray();
   const byToken = new Map(docs.map((doc) => [record(record(doc.nft).onchain).tokenId as number, doc]));
-  const offers = await offersHolding(ids);
+  const [offers, titles] = await Promise.all([offersHolding(ids), artworkTitles(db, ids, byToken)]);
   return ids
     .map((tokenId) => {
       const doc = byToken.get(tokenId);
@@ -42,7 +43,7 @@ export async function walletCopies(db: Db, wallet: string): Promise<WalletCopy[]
         tokenId,
         count: held.get(String(tokenId)) ?? 0,
         mediaId: doc ? String(doc._id) : null,
-        title: doc && typeof doc.title === "string" && doc.title.trim() ? doc.title : `Token #${tokenId}`,
+        title: titles.get(tokenId)!,
         cap,
         commercial: chain.commercial === true,
         offers: offers.get(tokenId) ?? 0,

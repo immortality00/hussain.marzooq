@@ -76,20 +76,21 @@ export async function watchRunsHere(db: Db, now: Date): Promise<boolean> {
 export type WatchStatus =
   | { state: "unchecked" }
   | { state: "ok" }
-  | { state: "attention"; contractsStoppedAt: string | null; checksStoppedAt: string | null; problems: string[] };
+  | { state: "attention"; contractsStoppedAt: string | null; checksStoppedAt: string | null };
 
 const CHECKS_STALE_MS = 30 * 60_000;
 
-export const SOURCE_LABELS: Record<CheckSource, string> = {
-  registry: "The domains' registry records",
-  dns: "The domains' DNS records",
-  web: "The site's addresses and certificate",
-  balances: "The wallets' balances",
+/** What each check looks at, as a message says it: "Can't check your wallets' balances". */
+export const SOURCE_SUBJECTS: Record<CheckSource, string> = {
+  registry: "who holds your domains",
+  dns: "your domains' records",
+  web: "your site's addresses",
+  balances: "your wallets' balances",
 };
 
 /**
  * How the watch is doing: a check that hasn't run for a while (no contract check for 15 minutes, no domain and wallet
- * check for 30), and the findings it alerted. The admin's data check turns a stopped check into an alert
+ * check for 30). The admin's data check turns a stopped check into an alert
  * (lib/server/alerts/attention.ts) — the watch can't say so itself when it isn't running.
  */
 export function watchStatusOf(
@@ -103,14 +104,7 @@ export function watchStatusOf(
     contracts?.checkedAt && now.getTime() - contracts.checkedAt.getTime() > CONTRACTS_STALE_MS ? contracts.checkedAt.toISOString() : null;
   const checksStoppedAt = checks && now.getTime() - checks.runAt.getTime() > CHECKS_STALE_MS ? checks.runAt.toISOString() : null;
 
-  const problems: string[] = [];
-  for (const [source, state] of Object.entries(checks?.sources ?? {}) as [CheckSource, SourceState][]) {
-    for (const finding of state.findings) if (finding.alertedAt) problems.push(finding.text);
-    if (state.uncheckedAlertedAt) problems.push(`${SOURCE_LABELS[source]} can't be checked.`);
-  }
-
-  if (!contractsStoppedAt && !checksStoppedAt && problems.length === 0) return { state: "ok" };
-  return { state: "attention", contractsStoppedAt, checksStoppedAt, problems };
+  return contractsStoppedAt || checksStoppedAt ? { state: "attention", contractsStoppedAt, checksStoppedAt } : { state: "ok" };
 }
 
 export async function readWatchStatus(db: Db, now: Date): Promise<WatchStatus> {

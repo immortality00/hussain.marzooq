@@ -155,20 +155,35 @@ export async function walletPublicKey(): Promise<string> {
  * minutes put it hundreds of slow block reads behind, past Taquito's 3-minute limit (Gate 2, 2026-12-16: a Close
  * applied while the panel said it wasn't).
  */
-export type SentOperation = { hash: string };
+export type SentOperation = { hash: string; extra?: ExtraCall | null };
+
+/**
+ * A call that goes along when it can — sent with the others when the wallet may sign it and the contracts agree to all
+ * of them together, left out otherwise: it never keeps the others from going. `asking` / `done`: what to say of it
+ * while the wallet is asked, and once the chain has applied it.
+ */
+export type ExtraCall = { call: ContractCall; signers: string[]; asking: string; done: string };
+
+export type SendOptions = {
+  extra?: Promise<ExtraCall | null>;
+  /** Called right before the wallet opens, with the extra call going along, or null. */
+  onAsking?: (extra: ExtraCall | null) => void;
+};
 
 /**
  * Asks the contracts first, through the node's simulation, as the connected account: a refusal comes back
  * with the contract's own code (SAME_WALLET, BELOW_FLOOR, EDITION_FULL…) and stops here, before the wallet
  * opens — Kukai answers a refused operation with Beacon's bare UNKNOWN_ERROR, which names nothing. So does a
  * wallet that can't pay (the tez sent, the fee, the storage). Anything else that stops the simulation (a node
- * out of reach) is left to the wallet's own check, so this never blocks a call that could pass.
+ * out of reach) is left to the wallet's own check, so this never blocks a call that could pass: it answers false.
  */
-async function askContractsFirst({ tezos, opKind }: Session, transfers: TransferParams[]) {
+async function askContractsFirst({ tezos, opKind }: Session, transfers: TransferParams[]): Promise<boolean> {
   try {
     await tezos.estimate.batch(transfers.map((transfer) => ({ kind: opKind.TRANSACTION, ...transfer })));
+    return true;
   } catch (error) {
     if (isContractRefusal(error) || isBalanceShort(error)) throw error;
+    return false;
   }
 }
 
@@ -193,7 +208,10 @@ function contractAt(contracts: Session["contracts"], tezos: TezosToolkit, addres
  * Given a function, the calls are built for the account that will sign them, read at this moment (a
  * purchase names its buyer as the recipient: a switch in the wallet can't send the copy elsewhere).
  */
-export async function sendCalls(calls: ContractCall[] | ((sender: string) => ContractCall[])): Promise<SentOperation> {
+export async function sendCalls(
+  calls: ContractCall[] | ((sender: string) => ContractCall[]),
+  { extra: offered, onAsking }: SendOptions = {}
+): Promise<SentOperation> {
   if (Array.isArray(calls) && calls.length === 0) throw new Error("Nothing to send.");
   const current = await load();
   if (!(await activeWalletAddress())) throw new SiteRefusal("Connect your wallet again.");
@@ -203,16 +221,33 @@ export async function sendCalls(calls: ContractCall[] | ((sender: string) => Con
   await tezos.wallet.pk({ forceRefetch: true });
   const list = typeof calls === "function" ? calls(sender) : calls;
   if (list.length === 0) throw new Error("Nothing to send.");
-  const methods = [];
-  for (const call of list) {
+  const methodOf = async (call: ContractCall) => {
     const contract = await contractAt(contracts, tezos, call.contract);
     const method = contract.methodsObject[call.entrypoint];
     if (!method) throw new Error(`The contract has no ${call.entrypoint}.`);
-    methods.push({ method: method(call.args), options: sendOptions(call) });
-  }
-  await askContractsFirst(current, methods.map(({ method, options }) => method.toTransferParams(options)));
+    return { method: method(call.args), options: sendOptions(call) };
+  };
+  type Method = Awaited<ReturnType<typeof methodOf>>;
+  const agree = (all: Method[]) => askContractsFirst(current, all.map(({ method, options }) => method.toTransferParams(options)));
+
+  const methods: Method[] = [];
+  for (const call of list) methods.push(await methodOf(call));
+
+  const wanted = (await offered) ?? null;
+  const last = wanted?.signers.includes(sender) ? await methodOf(wanted.call).catch(() => null) : null;
+  let extra: ExtraCall | null = null;
+  if (last) {
+    // Refused with it in: the calls themselves are then asked about alone, for their own answer.
+    const agreed = await agree([...methods, last]).catch(() => null);
+    if (agreed) {
+      methods.push(last);
+      extra = wanted;
+    } else if (agreed === null) await agree(methods);
+  } else await agree(methods);
+
+  onAsking?.(extra);
   const batch = tezos.wallet.batch();
   for (const { method, options } of methods) batch.withContractCall(method, options);
   const op = await batch.send();
-  return { hash: op.opHash };
+  return { hash: op.opHash, extra };
 }

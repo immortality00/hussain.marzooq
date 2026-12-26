@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const device = requestDevice(req);
   await recordChange(
     await getDb(),
-    { title: "Signed out everywhere", body: `Every other device was signed out, from ${device}.`, links: [SECURITY_PLACE], by: device },
+    { title: "Signed out everywhere", body: `Every device but ${device} was signed out.`, links: [SECURITY_PLACE], by: device },
     new Date()
   );
 

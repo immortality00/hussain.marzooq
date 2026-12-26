@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { inquiryAlert, removalAlert, reviewAlert, signInRefusedAlert } from "@/lib/server/alert-emails";
+import { inquiryAlert, removalAlert, reviewAlert, signInRefusedAlert, watchAlert } from "@/lib/server/alert-emails";
 
 const BASE = "https://hussain.art";
 
@@ -29,7 +29,7 @@ describe("admin alert emails", () => {
     expect(email.html).toContain("white-space:pre-line\">A wedding film.\nMarch, Dubai.</p>");
     expect(email.html).toContain('href="https://hussain.art/admin/inquiries?open=66a1b2c3d4e5f60718293a4b"');
     expect(email.text).toContain("A wedding film.\nMarch, Dubai.");
-    expect(email.text).toContain("View in admin: https://hussain.art/admin/inquiries?open=66a1b2c3d4e5f60718293a4b");
+    expect(email.text).toContain("Open the inquiry: https://hussain.art/admin/inquiries?open=66a1b2c3d4e5f60718293a4b");
   });
 
   test("what a visitor typed is escaped, never markup", () => {
@@ -46,12 +46,32 @@ describe("admin alert emails", () => {
     const review = reviewAlert({ id: "66a1b2c3d4e5f60718293a4c", name: "Lina", email: "l@x.co", review: "Yes.", rating: 4, about: "Wedding" }, BASE);
     expect(review.html).toContain("★★★★☆");
     expect(review.html).toContain('href="https://hussain.art/admin/testimonials?review=66a1b2c3d4e5f60718293a4c"');
-    expect(review.subject).toBe(
-      "New testimonial from Lina — pending approval"
-    );
+    expect(review.subject).toBe("New review from Lina");
+    expect(review.text).toContain("It shows on your site once you approve it.");
     const removal = removalAlert({ personName: "", slug: "omar a", email: "o@x.co", reason: "Hide." }, BASE);
     expect(removal.subject).toBe("Removal request for omar a");
     expect(removal.html).toContain('href="https://hussain.art/people/omar%20a"');
-    expect(signInRefusedAlert({ device: "Mac · Safari", reason: "wrong-number", url: "/admin/alerts" }, BASE).text).toContain("The wrong number was picked.");
+    const blocked = signInRefusedAlert({ device: "Mac · Safari", reason: "wrong-number", url: "/admin/alerts" }, BASE);
+    expect(blocked.subject).toBe("Sign-in blocked: Mac · Safari");
+    expect(blocked.text).toContain("Mac · Safari had your password, but the wrong number was picked. Not you? Change your password now.");
+  });
+
+  test("a watch alert prints every address it names, each under its own words", () => {
+    const email = watchAlert(
+      {
+        title: "An outside contract can sell your art",
+        body: "x",
+        lines: ["One.", "Two."],
+        links: [
+          { lead: "The operation on TzKT:", href: "https://shadownet.tzkt.io/oo1" },
+          { lead: "The contract on TzKT:", href: "https://shadownet.tzkt.io/KT1" },
+        ],
+        url: "/admin/alerts?alert=a1",
+      },
+      BASE
+    );
+    expect(email.text).toContain("The operation on TzKT: https://shadownet.tzkt.io/oo1\n\nThe contract on TzKT: https://shadownet.tzkt.io/KT1");
+    expect(email.html).toContain('href="https://shadownet.tzkt.io/KT1"');
+    expect(email.text).toContain("Open in admin: https://hussain.art/admin/alerts?alert=a1");
   });
 });

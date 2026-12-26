@@ -29,7 +29,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
 
   const db = await getDb();
   const minted = await findMintedItem(db, id);
-  if (!minted) return refuse(404, "This artwork isn't registered from this site.");
+  if (!minted) return refuse(404, "This artwork wasn't minted on this site.");
 
   const body = await readJsonObject(req, 1024);
   const hash = typeof body?.hash === "string" && OPERATION_HASH.test(body.hash) ? body.hash : null;

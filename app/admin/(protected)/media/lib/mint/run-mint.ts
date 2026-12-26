@@ -3,6 +3,7 @@ import { uploadFileToCloudinary } from "@/lib/client/cloudinary-direct-upload";
 import { buildMintMetadata, discardMintDraft, finishMintDraft, newMintDraft } from "@/lib/client/nft-admin-api";
 import { makeRenditions } from "@/lib/client/nft-renditions";
 import { uploadToPinata } from "@/lib/client/pinata-upload";
+import { royaltiesAlong } from "@/lib/client/royalties-along";
 import { nextTokenId, sendCalls } from "@/lib/client/tezos-wallet";
 import { getCloudinaryMediaFolderForCategory } from "@/lib/cloudinary-folders";
 import { registerCall, setRoyaltyCall } from "@/lib/nft/contract-calls";
@@ -23,11 +24,15 @@ export type MintRequest = {
   choices: { royalty: string; showPeople: boolean; free: boolean; commercial: boolean };
 };
 
-/** A real figure for the step under way: how much of the original has gone up, or where the registration is on the chain. */
-export type MintDetail = { kind: "upload"; percent: number } | { kind: "blocks"; level: number | null; head: number | null };
+/** What more there is to say of the step under way: how much of the original has gone up, where the registration is on
+ * the chain, or what goes along with it (royalties sent on to the payout wallet). */
+export type MintDetail =
+  | { kind: "upload"; percent: number }
+  | { kind: "blocks"; level: number | null; head: number | null }
+  | { kind: "along"; text: string };
 
 export type MintOutcome =
-  | { ok: true; saved: SavedMedia; tokenId: number }
+  | { ok: true; saved: SavedMedia; tokenId: number; along: string | null }
   | { ok: false; error: string; registeredDraftId: string | null };
 
 // `whole`: the message is complete and nothing is undone (the registration may be, or is, on the chain).
@@ -104,11 +109,16 @@ export async function runMint(
     const royalty = royaltyPercentOf(request.choices.royalty);
     const calls = [registerCall(metadataUri, registration)];
     if (royalty !== null) calls.push(setRoyaltyCall(await nextTokenId(), royaltyBps(royalty)));
-    const sent = await sendCalls(calls).catch((error: unknown) => {
+    const sent = await sendCalls(calls, {
+      extra: royaltiesAlong(),
+      onAsking: (extra) => {
+        if (extra) onDetail?.({ kind: "along", text: extra.asking });
+      },
+    }).catch((error: unknown) => {
       // A wallet that timed out may still have sent it: only a clear refusal counts as nothing sent.
       if (/time.?out/i.test(reason(error))) {
         throw new Stop(
-          "Not finished — the wallet didn't answer in time. If it sent the registration, it will show under Unfinished mints on the Collections page.",
+          "Not finished — the wallet didn't answer in time. If it sent the mint, it will show under Unfinished mints on the Collections page.",
           false,
           true
         );
@@ -122,7 +132,7 @@ export async function runMint(
       onDetail?.({ kind: "blocks", level: pending.level ?? null, head: pending.head ?? null })
     );
     if (check.state === "timeout") {
-      throw new Stop("Not final yet — the registration was sent. It will show under Unfinished mints on the Collections page.", false, true);
+      throw new Stop("Not final yet — the mint was sent. It will show under Unfinished mints on the Collections page.", false, true);
     }
     if (check.state !== "registered" && check.state !== "saved") throw new Stop(("error" in check && check.error) || "refused", false);
 
@@ -130,7 +140,7 @@ export async function runMint(
     const saved = await finishMintDraft(draftId).catch((error: unknown) => {
       throw new Stop(`Minted, but not saved — ${reason(error).replace(/\.$/, "")}. Save again to finish.`, false, true);
     });
-    return { ok: true, saved, tokenId: Number(check.tokenId) };
+    return { ok: true, saved, tokenId: Number(check.tokenId), along: sent.extra?.done ?? null };
   } catch (error) {
     const stop = error instanceof Stop ? error : new Stop(reason(error), true);
     if (stop.whole) return { ok: false, error: stop.message, registeredDraftId: step === "saving" ? draftId : null };

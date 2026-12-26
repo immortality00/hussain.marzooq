@@ -62,7 +62,7 @@ describe("snippet", () => {
 describe("adminAlertPush", () => {
   test("inquiry opens that inquiry and leads with the service", () => {
     expect(adminAlertPush(inquiry)).toEqual({
-      title: "New inquiry — Sara",
+      title: "New inquiry from Sara",
       body: "Wedding Film · Hi, we'd like a wedding film in March.",
       url: "/admin/inquiries?open=66a1b2c3d4e5f60718293a4b",
     });
@@ -78,14 +78,14 @@ describe("adminAlertPush", () => {
       rating: 4,
       about: null,
     });
-    expect(payload.title).toBe("New review — Lina");
+    expect(payload.title).toBe("New review from Lina");
     expect(payload.body).toBe("★★★★☆ · Beautiful work.");
     expect(payload.url).toBe("/admin/testimonials?review=66a1b2c3d4e5f60718293a4c");
   });
 
   test("removal request links to removal requests", () => {
     expect(adminAlertPush(removal)).toEqual({
-      title: "Removal request — Omar",
+      title: "Removal request for Omar",
       body: "Please take my photos down.",
       url: "/admin/removal-requests",
     });

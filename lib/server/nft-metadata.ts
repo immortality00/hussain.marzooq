@@ -115,7 +115,7 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
   const metadataUri = ipfsUri(pinned.cid);
   if (pinned.cid !== (await rawCidOf(text)) || !isRegistrableUri(metadataUri)) {
     await deletePinataFile(pinned.id).catch(() => undefined);
-    return refuse(502, "Pinata stored the metadata under an address the contract won't accept. Nothing was registered.");
+    return refuse(502, "Pinata stored the metadata under an address the contract won't accept. Nothing was minted.");
   }
 
   const mint: MintRecord = {

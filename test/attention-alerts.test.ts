@@ -53,12 +53,12 @@ describe("each waiting thing is one alert, placed on its row", () => {
     await keepAlert(db, mintAlertInput({ id: "d1", title: "Muse" }), T0);
     const { open } = await loadAdminAlerts(db);
     const byKey = Object.fromEntries(open.map((alert) => [alert.title, alert]));
-    expect(byKey["New inquiry — Sara"]!.place).toMatchObject({ page: "/admin/inquiries", row: "i1", opens: true });
-    expect(byKey["New review — Ali"]!.body).toBe("★★★★★ · Wonderful.");
-    expect(byKey["New review — Ali"]!.place).toMatchObject({ page: "/admin/testimonials", row: "r1", opens: true });
-    expect(byKey["Removal request — Lin"]!.place).toMatchObject({ page: "/admin/removal-requests", row: "p1", opens: false });
-    expect(byKey["Blog draft waiting — “Gel light”"]).toMatchObject({ severity: "news", place: { page: "/admin/blog", row: "b1" } });
-    expect(byKey["Mint not finished — “Muse”"]!.place).toMatchObject({ page: "/admin/nft", row: "unfinished", opens: false });
+    expect(byKey["New inquiry from Sara"]!.place).toMatchObject({ page: "/admin/inquiries", row: "i1", opens: true });
+    expect(byKey["New review from Ali"]!.body).toBe("★★★★★ · Wonderful.");
+    expect(byKey["New review from Ali"]!.place).toMatchObject({ page: "/admin/testimonials", row: "r1", opens: true });
+    expect(byKey["Removal request for Lin"]!.place).toMatchObject({ page: "/admin/removal-requests", row: "p1", opens: false });
+    expect(byKey["Blog draft ready: “Gel light”"]).toMatchObject({ severity: "news", place: { page: "/admin/blog", row: "b1" } });
+    expect(byKey["The mint of “Muse” didn't finish"]!.place).toMatchObject({ page: "/admin/nft", row: "unfinished", opens: false });
   });
 
   test("kept once, ever: a retry or a second save adds nothing, and archiving it is final", async () => {
@@ -108,11 +108,11 @@ describe("waiting things with no alert get one", () => {
     expect(await ensureAttentionAlerts(db, T0)).toBe(5);
     const titles = (await loadAdminAlerts(db)).open.map((alert) => alert.title).sort();
     expect(titles).toEqual([
-      "Blog draft waiting — “Waiting”",
-      "Mint not finished — “Stuck”",
-      "New inquiry — New",
-      "New review — Waiting",
-      "Removal request — Lin",
+      "Blog draft ready: “Waiting”",
+      "New inquiry from New",
+      "New review from Waiting",
+      "Removal request for Lin",
+      "The mint of “Stuck” didn't finish",
     ]);
     expect(await ensureAttentionAlerts(db, minutes(1))).toBe(0);
   });
@@ -137,7 +137,7 @@ describe("the homepage missing an image", () => {
     memory.unique.admin_alerts = ["openKey"];
     await syncPageImageAlert(db, T0);
     expect(docs()).toHaveLength(1);
-    expect(docs()[0]).toMatchObject({ key: "page-image:home", state: "open", place: { page: "/admin/pages", row: "home" } });
+    expect(docs()[0]).toMatchObject({ key: "page-image:home", state: "open", title: "Home is missing 1 image", place: { page: "/admin/pages", row: "home" } });
 
     await syncPageImageAlert(db, minutes(1));
     expect(docs()).toHaveLength(1);
@@ -194,8 +194,8 @@ describe("a watch that stopped running", () => {
     await syncWatchStoppedAlerts(db, minutes(15));
     expect(keys()).toEqual(["watch:contracts"]);
     const [alert] = watchDocs();
-    expect(alert).toMatchObject({ title: "Contract checks stopped", source: "watch", severity: "warning", normalAt: null });
-    expect(alert!.lines[0]).toMatch(/^The contracts haven't been checked since .+ Dubai time: votes and sales aren't being watched\.$/);
+    expect(alert).toMatchObject({ title: "Your contracts aren't being checked", source: "watch", severity: "warning", normalAt: null });
+    expect(alert!.lines[0]).toMatch(/^Not since .+ Dubai time\. Until it works again, sales and votes don't reach you\.$/);
     expect(alert!.steps.map((step) => step.kind)).toEqual(["found"]);
   });
 
@@ -203,10 +203,10 @@ describe("a watch that stopped running", () => {
     watchRan(minutes(-5), minutes(-45));
     await syncWatchStoppedAlerts(db, T0);
     expect(keys()).toEqual(["watch:checks"]);
-    expect(watchDocs()[0]).toMatchObject({ title: "Domain and wallet checks stopped", source: "watch" });
+    expect(watchDocs()[0]).toMatchObject({ title: "Your domains and wallets aren't being checked", source: "watch" });
   });
 
-  test("running again puts it back to normal; it stays open until he archives it", async () => {
+  test("running again ends it; it stays open until he archives it", async () => {
     watchRan(minutes(-30), minutes(-10));
     await syncWatchStoppedAlerts(db, T0);
     watchRan(minutes(1), minutes(1));
@@ -215,7 +215,7 @@ describe("a watch that stopped running", () => {
   });
 
   test("the watch's own alert that TzKT stopped answering is the same alert, left as the watch wrote it", async () => {
-    await keepChecksStopped(db, { title: "Contract checks stopped", body: "TzKT.", lines: ["TzKT hasn't answered."], url: "/admin/alerts" }, T0);
+    await keepChecksStopped(db, { title: "Can't read your contracts now", body: "TzKT.", lines: ["TzKT hasn't answered."], url: "/admin/alerts" }, T0);
     watchRan(minutes(-60), minutes(-10));
     await syncWatchStoppedAlerts(db, minutes(10));
     expect(keys()).toEqual(["watch:contracts"]);

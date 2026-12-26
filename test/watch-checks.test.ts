@@ -4,7 +4,7 @@ import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { SourceResult } from "@/lib/watch-findings";
 
-// The checks every 10 minutes: balances under 1 tez, one alert per area (the domains; the wallets), an alert only on a
+// The checks every 10 minutes: balances under 1 XTZ, one alert per area (the domains; the wallets), an alert only on a
 // finding's second run, and one that reached nobody sent again on the next run.
 
 const { results, sent, balances, royalties, delivery, outcome } = vi.hoisted(() => {
@@ -48,7 +48,7 @@ const db = memoryDb as unknown as Db;
 const T0 = new Date("2026-12-02T10:00:00Z");
 const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
 const checks = () => memory.collections.watch_state?.find((doc) => doc._id === "checks") as { runAt: Date; sources: Record<string, { findings: { key: string; alertedAt: string | null }[] }> } | undefined;
-const lockOff: SourceResult = { ok: true, findings: [{ key: "registry:hussain.art:lock", title: "Transfer lock off — hussain.art", text: "The transfer lock of hussain.art is off.", solved: "The transfer lock of hussain.art is on again." }] };
+const lockOff: SourceResult = { ok: true, findings: [{ key: "registry:hussain.art:lock", title: "hussain.art isn't locked", text: "Its transfer lock is off.", solved: { title: "hussain.art is locked again", text: "It can't be moved." } }] };
 
 beforeEach(() => {
   resetMemoryDb();
@@ -65,7 +65,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("checkBalances", () => {
-  test("names each wallet by what it is; under 1 tez is a finding, a wallet the chain never saw holds nothing", async () => {
+  test("names each wallet by what it is; under 1 XTZ is a finding, a wallet the chain never saw holds nothing", async () => {
     expect(await checkBalances()).toEqual({ ok: true, findings: [] });
     balances.set("tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", 420_000);
     balances.delete("tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP");
@@ -73,17 +73,17 @@ describe("checkBalances", () => {
     expect(result.ok && result.findings).toEqual([
       {
         key: "balance:tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
-        title: "Low balance — the admin wallet",
-        text: "The admin wallet (tz1YQYn…dEsAP) holds under 1 tez.",
-        detail: "It holds 0 tez, and every transaction it signs costs a network fee.",
-        solved: "The admin wallet (tz1YQYn…dEsAP) holds 1 tez or more again.",
+        title: "Your admin wallet is running low",
+        text: "It holds 0 XTZ. Everything it signs has a small fee: a mint, a listing, an answer to an offer. Send it a few XTZ.",
+        detail: "Its address: tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
+        solved: { title: "Your admin wallet has enough again", text: "It holds 1 XTZ or more." },
       },
       {
         key: "balance:tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb",
-        title: "Low balance — the guardian and payout wallet",
-        text: "The guardian and payout wallet (tz1cFy3…KkJwb) holds under 1 tez.",
-        detail: "It holds 0.42 tez, and every transaction it signs costs a network fee.",
-        solved: "The guardian and payout wallet (tz1cFy3…KkJwb) holds 1 tez or more again.",
+        title: "Your guardian and payout wallet is running low",
+        text: "It holds 0.42 XTZ. Without a few XTZ it can't pay the small fee to pause your sales in an emergency. Send it a few XTZ.",
+        detail: "Its address: tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb",
+        solved: { title: "Your guardian and payout wallet has enough again", text: "It holds 1 XTZ or more." },
       },
     ]);
   });
@@ -101,9 +101,8 @@ describe("royalties paid in objkt's wrapped tez", () => {
     expect(result.ok && result.findings).toEqual([
       {
         key: `royalties:${TEZOS_CONTRACTS.payout}`,
-        title: "Royalties waiting",
-        text: "The payout contract holds 1.25 oXTZ in royalties, to be sent on to the payout wallet.",
-        detail: "oXTZ is objkt's wrapped tez, worth exactly its tez: its auctions and many of its offers pay in it.",
+        title: "1.25 oXTZ in royalties is waiting",
+        text: "It came from a sale on objkt, paid in oXTZ (1 oXTZ is worth 1 XTZ). It goes to your payout wallet with the next thing you sign for an artwork, or now if you press Send in Collections → Contracts → Payout.",
         solved: null,
       },
     ]);
@@ -114,11 +113,11 @@ describe("royalties paid in objkt's wrapped tez", () => {
       ["warning", "wallets", "/admin/nft?chain=tezos&focus=payout-contract"],
     ]);
 
-    // Once they are sent on, "Royalties sent on" (the payout contract's own event) says so: no second message, and the
-    // alert ends read.
+    // Once they are sent on, the payout contract's own event says they arrived: no second message, and the alert ends
+    // read.
     royalties.waiting = 0;
     await runPeriodicChecks(db, at(20));
-    expect(sent.map((message) => message.title)).toEqual(["Royalties waiting"]);
+    expect(sent.map((message) => message.title)).toEqual(["1.25 oXTZ in royalties is waiting"]);
     expect(kept[0]).toMatchObject({ normalAt: at(20), readAt: at(20) });
   });
 });
@@ -147,8 +146,8 @@ describe("runPeriodicChecks", () => {
     ]);
     // Each area's push and email open the alert it is about.
     expect(sent.map((message) => [message.title, message.url])).toEqual([
-      ["Transfer lock off — hussain.art", `/admin/alerts?alert=${String(kept[0]!._id)}`],
-      ["Low balance — the guardian and payout wallet", `/admin/alerts?alert=${String(kept[1]!._id)}`],
+      ["hussain.art isn't locked", `/admin/alerts?alert=${String(kept[0]!._id)}`],
+      ["Your guardian and payout wallet is running low", `/admin/alerts?alert=${String(kept[1]!._id)}`],
     ]);
     expect(checks()!.sources.registry!.findings[0]!.alertedAt).toBe(at(10).toISOString());
 
@@ -157,13 +156,13 @@ describe("runPeriodicChecks", () => {
   });
 
   test("an alert that reached nobody is sent again next run", async () => {
-    results.dns = { ok: true, findings: [{ key: "dns:hussain.art:MX", title: "DNS changed — hussain.art", text: "The mail servers of hussain.art changed.", solved: "The mail servers of hussain.art: correct again." }] };
+    results.dns = { ok: true, findings: [{ key: "dns:hussain.art:MX", title: "hussain.art's mail servers changed", text: "Mail may not reach you.", solved: { title: "hussain.art's mail servers are right again", text: "Nothing to do." } }] };
     await runPeriodicChecks(db, T0);
     delivery.next = [{ reached: false, failed: true }];
     await runPeriodicChecks(db, at(10));
     expect(checks()!.sources.dns!.findings[0]!.alertedAt).toBeNull();
     await runPeriodicChecks(db, at(20));
-    expect(sent.map((message) => message.title)).toEqual(["DNS changed — hussain.art", "DNS changed — hussain.art"]);
+    expect(sent.map((message) => message.title)).toEqual(["hussain.art's mail servers changed", "hussain.art's mail servers changed"]);
     expect(checks()!.sources.dns!.findings[0]!.alertedAt).toBe(at(20).toISOString());
   });
 
@@ -172,6 +171,8 @@ describe("runPeriodicChecks", () => {
     await runPeriodicChecks(db, T0);
     expect(checks()!.sources.web).toMatchObject({ uncheckedSince: T0.toISOString(), findings: [] });
     for (let minutes = 10; minutes <= 60; minutes += 10) await runPeriodicChecks(db, at(minutes));
-    expect(sent.map((message) => message.lines)).toEqual([["The site's addresses and certificate couldn't be checked for an hour: no network"]]);
+    expect(sent.map(({ title, lines }) => [title, lines])).toEqual([
+      ["Can't check your site's addresses", ["It hasn't worked for an hour: no network. The site keeps trying and tells you when it works again."]],
+    ]);
   });
 });

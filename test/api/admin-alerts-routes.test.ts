@@ -283,7 +283,11 @@ describe("turning notifications off", () => {
     expect(off.status).toBe(200);
     expect(memory.collections.push_subscriptions).toHaveLength(0);
     expect(docs()).toEqual([
-      expect.objectContaining({ title: "Notifications turned off", severity: "news", lines: ["“iPhone · Safari” no longer gets notifications. Turned off on Mac · Safari."] }),
+      expect.objectContaining({
+        title: "Notifications are off on iPhone · Safari",
+        severity: "news",
+        lines: ["You turned them off on Mac · Safari. Not you? Change your password now."],
+      }),
     ]);
   });
 
@@ -292,7 +296,7 @@ describe("turning notifications off", () => {
     resetMemoryDb({ push_subscriptions: [ipad] });
     const res = await pushOff(request("DELETE", { id: String(ipad._id), identity: { password: "right" } }));
     expect(res.status).toBe(200);
-    expect(docs()[0]).toMatchObject({ title: "Device removed from notifications" });
+    expect(docs()[0]).toMatchObject({ lines: [expect.stringMatching(/^You removed it on /)] });
     expect((await pushOff(request("DELETE", { identity: { password: "right" } }))).status).toBe(400);
   });
 });

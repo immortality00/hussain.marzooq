@@ -7,7 +7,7 @@ test.describe("admin inbox", () => {
     await signIn(page);
     // The seeded new inquiry is an unread alert on its row; the menu's Inquiries item counts it.
     const menuBadge = (item: RegExp) => page.locator("aside").getByRole("link", { name: item }).getByText(/ unread$/);
-    const rowBadge = page.getByText(`Unread alert: New inquiry — ${E2E.inquiryName}`);
+    const rowBadge = page.getByText(`Unread alert: New inquiry from ${E2E.inquiryName}`);
     await expect(menuBadge(/^Inquiries/)).toHaveText("1 unread");
     // The dashboard's Needs attention counts it by the same rule.
     const attention = (label: string) => page.getByRole("link", { name: new RegExp(`^${label}`) });

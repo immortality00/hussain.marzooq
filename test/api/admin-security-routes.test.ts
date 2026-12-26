@@ -157,7 +157,7 @@ describe("adding and removing passkeys", () => {
     expect(memory.collections.admin_passkeys?.[1]).toMatchObject({ credentialId: "mac", name: "Mac · Safari", synced: true });
     const trust = (res as unknown as { cookies: { get(n: string): { value: string } } }).cookies.get(TRUSTED_DEVICE_COOKIE);
     expect(isTrustedDevice(trust.value, SECRET, 1)).toBe(true);
-    expect(changes()).toEqual([expect.objectContaining({ title: "Passkey added", severity: "news" })]);
+    expect(changes()).toEqual([expect.objectContaining({ title: "Passkey added: Mac · Safari", severity: "news" })]);
 
     expect((await savePasskey(post({ response: { id: "mac" } }))).status).toBe(400);
 
@@ -179,8 +179,8 @@ describe("adding and removing passkeys", () => {
     const res = await removePasskey(remove(BY_PASSWORD), ctx(String(only)));
     expect(res.status).toBe(200);
     expect((await res.json()).security.passkeys.map((p: { name: string }) => p.name)).toEqual(["mac"]);
-    expect(changes()).toEqual([expect.objectContaining({ title: "Passkey removed" })]);
-    expect((changes()[0] as unknown as { lines: string[] }).lines[0]).toBe("“iphone” was removed on Mac · Safari.");
+    expect(changes()).toEqual([expect.objectContaining({ title: "Passkey removed: iphone" })]);
+    expect((changes()[0] as unknown as { lines: string[] }).lines[0]).toBe("It can't sign in to your admin any more. You removed it on Mac · Safari.");
     expect((await removePasskey(remove(BY_PASSWORD), ctx(String(only)))).status).toBe(404);
   });
 });
@@ -192,7 +192,7 @@ describe("approving a sign-in from this device", () => {
     expect(res.status).toBe(200);
     expect(memory.collections.admin_auth_requests?.[0]).toMatchObject({ approval: { status: "rejected" } });
     const [alert] = changes() as unknown as { _id: ObjectId; title: string; severity: string; source: string }[];
-    expect(alert).toMatchObject({ title: "Sign-in refused — Windows · Chrome", severity: "serious", source: "sign-in" });
+    expect(alert).toMatchObject({ title: "Sign-in blocked: Windows · Chrome", severity: "serious", source: "sign-in" });
     expect(queueAdminAlert).toHaveBeenCalledWith({
       kind: "sign-in-refused",
       device: "Windows · Chrome",
@@ -227,7 +227,7 @@ describe("approving a sign-in from this device", () => {
     expect(good.status).toBe(200);
     expect(memory.collections.admin_auth_requests?.[0]).toMatchObject({ approval: { status: "approved" } });
     expect(queueAdminAlert).not.toHaveBeenCalled();
-    expect(changes()).toEqual([expect.objectContaining({ title: "Sign-in approved — Windows · Chrome", severity: "news" })]);
+    expect(changes()).toEqual([expect.objectContaining({ title: "Sign-in approved: Windows · Chrome", severity: "news" })]);
   });
 
   it("answers an unknown, malformed or expired request plainly", async () => {

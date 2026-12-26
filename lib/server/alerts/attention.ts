@@ -11,6 +11,7 @@ import { homeImageGaps } from "@/app/admin/(protected)/pages/lib/rows";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { pageSectionsOf, type HomeSections } from "@/lib/server/page-sections";
 import { readWatchStatus } from "@/lib/server/watch/state";
+import { countOf } from "@/lib/plural";
 import { cut, dubaiTime } from "@/lib/watch-message";
 import { inquirySourceOf, sourceLine, type InquirySource } from "@/lib/visit-source";
 import { keepOfferAlerts, storedOffersOn } from "./offers";
@@ -45,7 +46,7 @@ export function inquiryAlertInput(item: {
     key: `inquiry:${item.id}`,
     severity: "warning",
     source: "inquiries",
-    title: `New inquiry — ${text(item.name) || "No name"}`,
+    title: `New inquiry from ${text(item.name) || "someone without a name"}`,
     body: cut(topic ? `${topic} · ${item.message}` : item.message),
     lines: [...(topic ? [topic] : []), ...(from ? [from] : []), message],
     links: [{ label: "Open the inquiry", href: adminInquiryHref(item.id) }],
@@ -58,7 +59,7 @@ export function reviewAlertInput(item: { id: string; name: string; review: strin
     key: `review:${item.id}`,
     severity: "warning",
     source: "reviews",
-    title: `New review — ${text(item.name) || "No name"}`,
+    title: `New review from ${text(item.name) || "someone without a name"}`,
     body: cut(rated ? `${rated} · ${item.review}` : item.review),
     lines: [...(rated ? [rated] : []), cut(item.review, MESSAGE_MAX)],
     links: [{ label: "Open the review", href: adminReviewHref(item.id) }],
@@ -70,12 +71,14 @@ export function removalAlertInput(item: { requestId: string; personId: string; p
     key: `removal:${item.requestId}`,
     severity: "warning",
     source: "privacy",
-    title: `Removal request — ${text(item.personName) || "A profile"}`,
+    title: `Removal request for ${text(item.personName) || "a profile"}`,
     body: cut(item.reason),
     lines: [cut(item.reason, MESSAGE_MAX)],
     links: [{ label: "Open the request", href: adminRemovalHref(item.personId) }],
   };
 }
+
+const DRAFT_WAITS = "The site wrote it from the work you added. Read it, then publish or dismiss it.";
 
 export function draftAlertInput(post: { id: string; title: string }): AlertInput {
   const title = text(post.title) || "Untitled";
@@ -83,12 +86,14 @@ export function draftAlertInput(post: { id: string; title: string }): AlertInput
     key: `draft:${post.id}`,
     severity: "news",
     source: "blog",
-    title: `Blog draft waiting — “${title}”`,
-    body: `A draft was made from new media: “${title}”.`,
-    lines: [`A draft was made from new media: “${title}”.`],
+    title: `Blog draft ready: “${title}”`,
+    body: DRAFT_WAITS,
+    lines: [DRAFT_WAITS],
     links: [{ label: "Open the draft", href: adminBlogPostHref(post.id) }],
   };
 }
+
+const MINT_WAITS = "It stopped before the artwork was saved. Finish it or discard it in Collections → Unfinished mints.";
 
 export function mintAlertInput(draft: { id: string; title: string }): AlertInput {
   const title = text(draft.title) || "Untitled";
@@ -96,9 +101,9 @@ export function mintAlertInput(draft: { id: string; title: string }): AlertInput
     key: `mint:${draft.id}`,
     severity: "warning",
     source: "minting",
-    title: `Mint not finished — “${title}”`,
-    body: `The mint of “${title}” stopped before it was saved.`,
-    lines: [`The mint of “${title}” stopped before it was saved.`],
+    title: `The mint of “${title}” didn't finish`,
+    body: MINT_WAITS,
+    lines: [MINT_WAITS],
     links: [{ label: "Open unfinished mints", href: adminNftHref("unfinished") }],
   };
 }
@@ -108,9 +113,9 @@ function pageImageAlertInput(gaps: string[]): AlertInput {
     key: "page-image:home",
     severity: "warning",
     source: "pages",
-    title: "Missing an image — Home",
-    body: `No image: ${gaps.join(", ")}.`,
-    lines: [`No image: ${gaps.join(", ")}.`, "Visitors see a flat panel there."],
+    title: `Home is missing ${countOf(gaps.length, "image")}`,
+    body: `${gaps.join(", ")}. Visitors see an empty panel there.`,
+    lines: [`${gaps.join(", ")}. Visitors see an empty panel there.`],
     links: [{ label: "Open Home", href: adminPageHref("home") }],
   };
 }
@@ -148,20 +153,20 @@ export async function syncPageImageAlert(db: Db, now: Date, by: string | null = 
 const WATCH_STOPPED = {
   contracts: {
     key: "watch:contracts",
-    title: "Contract checks stopped",
-    line: (since: string) => `The contracts haven't been checked since ${since}: votes and sales aren't being watched.`,
+    title: "Your contracts aren't being checked",
+    line: (since: string) => `Not since ${since}. Until it works again, sales and votes don't reach you.`,
   },
   checks: {
     key: "watch:checks",
-    title: "Domain and wallet checks stopped",
-    line: (since: string) => `The domains and the wallets haven't been checked since ${since}.`,
+    title: "Your domains and wallets aren't being checked",
+    line: (since: string) => `Not since ${since}. Until it works again, a problem with them doesn't reach you.`,
   },
 } as const;
 
 /**
  * A watch that stopped running can't say so: while a check hasn't run (lib/server/watch/state.ts), an alert says since
  * when — "watch:contracts" is the key the watch's own "TzKT hasn't answered" alert uses, so the two are one — and it
- * goes back to normal once the check runs again.
+ * ends once the check runs again.
  */
 export async function syncWatchStoppedAlerts(db: Db, now: Date): Promise<void> {
   try {

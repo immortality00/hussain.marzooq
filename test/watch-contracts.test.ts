@@ -9,8 +9,16 @@ import type { TzktEvent } from "@/lib/server/tzkt";
 // paging, a security alert that reached nobody, TzKT being down for an hour and coming back, and the lease.
 
 const { chain, sent } = vi.hoisted(() => ({
-  chain: { events: [] as TzktEvent[], head: 1000, down: false, eventReads: 0 },
-  sent: [] as { title: string; kind: string; reached: boolean; failed: boolean }[],
+  chain: {
+    events: [] as TzktEvent[],
+    head: 1000,
+    down: false,
+    eventReads: 0,
+    /** What TzKT knows each token of the collection is called, and each outside contract. */
+    names: new Map<string, string>(),
+    contracts: new Map<string, { name: string | null; maker: string | null; since: string | null }>(),
+  },
+  sent: [] as { title: string; body: string; kind: string; reached: boolean; failed: boolean }[],
 }));
 const delivery = vi.hoisted(() => ({ next: [] as { reached: boolean; failed: boolean }[] }));
 
@@ -31,13 +39,19 @@ vi.mock("@/lib/server/tzkt", () => {
       return { events: chain.events.filter((event) => event.id > afterId).slice(0, limit), head: chain.head };
     },
     tzktTransactionOrigins: async (ids: number[]) => new Map(ids.map((id) => [id, { hash: `op${id}`, signer: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP" }])),
+    tzktTokenFacts: async (_contract: string, ids: string[]) =>
+      new Map(ids.flatMap((id) => (chain.names.has(id) ? [[id, { name: chain.names.get(id)!, symbol: null, decimals: 0 }]] : []))),
+    tzktContractFacts: async (address: string) => {
+      up();
+      return chain.contracts.get(address) ?? null;
+    },
     tzktStorage: async () => ({ administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", guardian: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", payout: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb" }),
   };
 });
 vi.mock("@/lib/server/watch/deliver", () => ({
-  deliverWatchAlert: async (message: { title: string }, kind: string) => {
+  deliverWatchAlert: async (message: { title: string; body: string }, kind: string) => {
     const outcome = delivery.next.shift() ?? { reached: true, failed: false };
-    sent.push({ title: message.title, kind, ...outcome });
+    sent.push({ title: message.title, body: message.body, kind, ...outcome });
     return outcome;
   },
   undelivered: (outcome: { reached: boolean; failed: boolean }) => !outcome.reached && outcome.failed,
@@ -67,6 +81,8 @@ beforeEach(() => {
   chain.head = 1000;
   chain.down = false;
   chain.eventReads = 0;
+  chain.names.clear();
+  chain.contracts.clear();
   sent.length = 0;
   delivery.next = [];
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -91,12 +107,12 @@ describe("checkContracts", () => {
     const later = emit("all_paused", true, 999);
 
     await checkContracts(db, minutes(2));
-    expect(sent.map((alert) => alert.title)).toEqual(["Payout vote"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["Vote for a new payout wallet"]);
     expect(state()).toMatchObject({ cursor: vote });
 
     chain.head = 1001;
     await checkContracts(db, minutes(4));
-    expect(sent.map((alert) => alert.title)).toEqual(["Payout vote", "All sales paused"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["Vote for a new payout wallet", "All sales are paused"]);
     expect(state()).toMatchObject({ cursor: later });
 
     await checkContracts(db, minutes(6));
@@ -115,12 +131,14 @@ describe("checkContracts", () => {
   });
 
   test(`a flood of offers: ${MAX_OFFER_ALERTS} messages at most in one check, and every offer still has its own alert`, async () => {
+    chain.names.set("4", "Muse");
     await checkContracts(db, T0);
     for (let id = 0; id < MAX_OFFER_ALERTS + 3; id += 1) {
       emit("offer_made", { offer_id: String(id), maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", token_id: "4", amount: "1000000", expiry: "2027-01-01T00:00:00Z" }, 990, TEZOS_CONTRACTS.offers);
     }
     await checkContracts(db, minutes(2));
-    expect(sent.map((alert) => alert.title)).toEqual([...Array.from({ length: MAX_OFFER_ALERTS - 1 }, () => "Offer — token #4"), "4 more offers"]);
+    expect(sent.map((alert) => alert.title)).toEqual([...Array.from({ length: MAX_OFFER_ALERTS - 1 }, () => "New offer: 1 XTZ for “Muse”"), "4 more offers"]);
+    expect(sent.at(-1)!.body).toContain("1 XTZ for “Muse” from tz1cmeU…RgLWq, until 1 Jan 2027, 04:00 Dubai time.");
     expect(sent.every((alert) => alert.kind === "routine")).toBe(true);
     expect(memory.collections.admin_alerts!.map((doc) => doc.key)).toEqual(Array.from({ length: MAX_OFFER_ALERTS + 3 }, (_, id) => offerRecordKey(id)));
 
@@ -134,22 +152,23 @@ describe("checkContracts", () => {
     emit("all_paused", true, 990);
     await checkContracts(db, minutes(2));
     expect(sent.map((alert) => [alert.title, alert.kind])).toEqual([
-      ["All sales paused", "security"],
-      ["Sold — token #0", "routine"],
+      ["All sales are paused", "security"],
+      ["Artwork #0 sold for 1 XTZ", "routine"],
     ]);
   });
 
   test("reads up to 5 pages a run and carries on next run", async () => {
     await checkContracts(db, T0);
+    chain.names.set("1", "Dune");
     for (let i = 0; i < 650; i += 1) emit("sale_paused", { paused: true, token_id: "1" }, 900);
     await checkContracts(db, minutes(2));
     expect(chain.eventReads).toBe(5);
     expect(state()!.cursor).toBe(chain.events[499]!.id);
-    expect(sent.map((alert) => alert.title)).toEqual(["500 artwork changes"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["“Dune”: 500 changes"]);
 
     await checkContracts(db, minutes(4));
     expect(state()!.cursor).toBe(chain.events[649]!.id);
-    expect(sent.at(-1)!.title).toBe("150 artwork changes");
+    expect(sent.at(-1)!.title).toBe("“Dune”: 150 changes");
   });
 
   test("a security alert that reached nobody is retried — without resending what arrived — then given up after an hour", async () => {
@@ -160,16 +179,16 @@ describe("checkContracts", () => {
 
     delivery.next = [{ reached: false, failed: true }];
     await checkContracts(db, minutes(2));
-    expect(sent.map((alert) => alert.title)).toEqual(["Payout vote", "Sold — token #0"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["Vote for a new payout wallet", "Artwork #0 sold for 1 XTZ"]);
     expect(state()).toMatchObject({ cursor: before, retry: { delivered: [expect.stringMatching(/^sales:\d+$/)] } });
 
     emit("all_paused", true, 991); // arrives while retrying: waits its turn
     await checkContracts(db, minutes(4));
-    expect(sent.map((alert) => alert.title)).toEqual(["Payout vote", "Sold — token #0", "Payout vote"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["Vote for a new payout wallet", "Artwork #0 sold for 1 XTZ", "Vote for a new payout wallet"]);
     expect(state()).toMatchObject({ retry: null });
 
     await checkContracts(db, minutes(6));
-    expect(sent.at(-1)!.title).toBe("All sales paused");
+    expect(sent.at(-1)!.title).toBe("All sales are paused");
 
     emit("all_paused", false, 992);
     delivery.next = Array.from({ length: 40 }, () => ({ reached: false, failed: true }));
@@ -196,12 +215,15 @@ describe("checkContracts", () => {
 
     await checkContracts(db, minutes(62));
     await checkContracts(db, minutes(64));
-    expect(sent.map((alert) => alert.title)).toEqual(["Contract checks stopped"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["Can't read your contracts now"]);
+    expect(sent[0]!.body).toBe(
+      "TzKT, the service that reads them, hasn't answered for an hour, so sales and votes reach you late. Nothing is lost: you get each one when it answers."
+    );
 
     const vote = emit("payout_vote", { candidate: "tz1x", by_admin: true, approved: false }, 990);
     chain.down = false;
     await checkContracts(db, minutes(66));
-    expect(sent.map((alert) => alert.title)).toEqual(["Contract checks stopped", "Contract checks work again", "Payout vote"]);
+    expect(sent.map((alert) => alert.title)).toEqual(["Can't read your contracts now", "Your contracts can be read again", "Vote for a new payout wallet"]);
     expect(state()).toMatchObject({ cursor: vote, failingSince: null, failingAlerted: false });
   });
 
@@ -214,6 +236,54 @@ describe("checkContracts", () => {
     await checkContracts(db, minutes(2));
     expect(state()).toMatchObject({ cursor: chain.events[0]!.id, failingSince: null });
     expect(sent).toEqual([]);
+  });
+});
+
+describe("the names in an alert", () => {
+  const SALE_OF = (token: string) => emit("sold", { paid: "1000000", buyer: "tz1a", quantity: "1", token_id: token, recipient: "tz1a", commercial: false }, 990);
+  const link = `ipfs://bafkrei${"a".repeat(52)}`;
+  const minted = (token: string) =>
+    emit("registered", { token_id: token, cap: "1", floor: "1000000", mint_end: null, commercial_floor: null, metadata_uri: Buffer.from(link).toString("hex") }, 990, TEZOS_CONTRACTS.collection);
+
+  test("the media library's title comes first, then the mint's own draft, then what the token calls itself", async () => {
+    memory.collections.media = [{ _id: "66f1c0ffee0000000000aa01", title: "In the library", nft: { onchain: { contract: TEZOS_CONTRACTS.collection, tokenId: 1 } } }];
+    memory.collections.nft_drafts = [
+      { _id: "d2", network: "shadownet", title: "Being minted", mint: { metadataUri: link, name: "Being minted" } },
+      { _id: "d3", network: "shadownet", title: "Minted, not saved yet", onchain: { contract: TEZOS_CONTRACTS.collection, tokenId: 3 } },
+    ];
+    for (const id of ["1", "2", "3", "4"]) chain.names.set(id, `Token ${id} on TzKT`);
+    await checkContracts(db, T0);
+    minted("2");
+    for (const id of ["1", "3", "4"]) SALE_OF(id);
+    await checkContracts(db, minutes(2));
+    expect(sent.map((alert) => alert.title)).toEqual(["“Being minted” is minted", "3 sales, 3 XTZ for you"]);
+    expect(sent[1]!.body).toContain("“In the library” sold for 1 XTZ");
+    expect(sent[1]!.body).toContain("“Minted, not saved yet” sold for 1 XTZ");
+    expect(sent[1]!.body).toContain("“Token 4 on TzKT” sold for 1 XTZ");
+  });
+
+  test("a mint TzKT hasn't read the name of yet is named by its own pinned file", async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (address: string) => (fetched.push(address), new Response(JSON.stringify({ name: "Dune" }))));
+    await checkContracts(db, T0);
+    minted("9");
+    await checkContracts(db, minutes(2));
+    vi.unstubAllGlobals();
+    expect(fetched).toEqual([`https://gateway.pinata.cloud/ipfs/${link.slice("ipfs://".length)}`]);
+    expect(sent.map((alert) => alert.title)).toEqual(["“Dune” is minted"]);
+  });
+
+  test("a contract outside the site is looked up; one TzKT can't tell about is still alerted, by its address", async () => {
+    const outside = "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton";
+    const other = "KT1XnTn74bUtxHfDtBmm2bGZAQfhPbvKWR8o";
+    chain.contracts.set(outside, { name: "Old offers", maker: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", since: "2026-11-23T10:00:00Z" });
+    await checkContracts(db, T0);
+    emit("minter_added", outside, 990, TEZOS_CONTRACTS.collection);
+    emit("minter_added", other, 990, TEZOS_CONTRACTS.collection);
+    await checkContracts(db, minutes(2));
+    expect(sent.map((alert) => alert.title)).toEqual(["An outside contract can sell your art", "An outside contract can sell your art"]);
+    expect(sent[0]!.body).toContain("which calls itself “Old offers” and was made by your admin wallet on 23 Nov 2026.");
+    expect(sent[1]!.body).toContain("The contract is KT1XnTn…KWR8o.");
   });
 });
 

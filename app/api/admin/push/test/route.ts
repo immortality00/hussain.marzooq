@@ -13,8 +13,8 @@ export async function POST() {
   }
 
   const result = await sendAdminPush({
-    title: "Hussain.Art admin",
-    body: "Test notification — alerts for this device are working.",
+    title: "Notifications work",
+    body: "This device gets your alerts from hussain.art.",
     url: "/admin/dashboard",
   });
 

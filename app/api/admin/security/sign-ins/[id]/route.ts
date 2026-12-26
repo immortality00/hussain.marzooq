@@ -11,6 +11,7 @@ import { raiseAlert, recordChange } from "@/lib/server/alerts/records";
 import { getDb } from "@/lib/server/db";
 import { verifyPasskeyAnswer } from "@/lib/server/passkeys";
 import { decideApproval, findPendingApproval, takeApprovalChallenge } from "@/lib/server/sign-in-requests";
+import { signInBlocked } from "@/lib/sign-in-alert";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ const gone = () => noStoreJson({ ok: false, error: "This sign-in request has exp
 
 /** A serious alert on the Alerts screen: the password was right, so someone has it. Its push and email open it. */
 async function keepRefusal(id: string, device: string, reason: "rejected" | "wrong-number") {
-  const why = reason === "wrong-number" ? "The wrong number was picked." : "It was rejected.";
+  const { title, body } = signInBlocked(device, reason);
   try {
     const { id: alertId } = await raiseAlert(
       await getDb(),
@@ -26,9 +27,9 @@ async function keepRefusal(id: string, device: string, reason: "rejected" | "wro
         key: `sign-in:${id}`,
         severity: "serious",
         source: "sign-in",
-        title: `Sign-in refused — ${device}`,
-        body: `${why} The password was right.`,
-        lines: [`A sign-in on ${device} used the right password and was refused. ${why}`, "If it wasn't you, change the password."],
+        title: `${title}: ${device}`,
+        body,
+        lines: [body],
         links: [SECURITY_PLACE],
         by: device,
       },
@@ -93,7 +94,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const device = requestDevice(req);
   await recordChange(
     await getDb(),
-    { title: `Sign-in approved — ${request.device}`, body: `Approved on ${device}.`, links: [SECURITY_PLACE], by: device },
+    { title: `Sign-in approved: ${request.device}`, body: `You approved it on ${device}. Not you? Sign out everywhere and change your password now.`, links: [SECURITY_PLACE], by: device },
     new Date()
   );
   return noStoreJson({ ok: true, security: await loadAdminSecurity() });

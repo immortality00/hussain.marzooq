@@ -1,8 +1,22 @@
 import type { Collection, Db } from "mongodb";
 import { adminAlertsHref } from "@/lib/admin-links";
-import { buildWatchAlerts, MAX_OFFER_ALERTS, moreOffersMessage, tokenIdOf, type ContractEvent } from "@/lib/nft/watch-alerts";
+import { hexToText } from "@/lib/nft/ipfs-cid";
+import {
+  buildWatchAlerts,
+  MAX_OFFER_ALERTS,
+  moreOffersMessage,
+  otherTokens,
+  outsideContracts,
+  tokenIdOf,
+  tokenKey,
+  type ContractEvent,
+  type ContractFacts,
+  type OfferAlert,
+  type TokenFacts,
+} from "@/lib/nft/watch-alerts";
 import { FINAL_DEPTH, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
-import { tzktContractEvents, tzktHeadLevel, tzktNewestEventId, tzktTransactionOrigins } from "@/lib/server/tzkt";
+import { namesOutsideLibrary } from "@/lib/server/nft-names";
+import { tzktContractEvents, tzktContractFacts, tzktHeadLevel, tzktNewestEventId, tzktTokenFacts, tzktTransactionOrigins } from "@/lib/server/tzkt";
 import { dubaiTime, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
 import { keepChecksBack, keepChecksStopped, keepContractAlert } from "./alerting";
 import { deliverWatchAlert, undelivered, type WatchAlertKind } from "./deliver";
@@ -41,7 +55,7 @@ export async function readFinalEvents(cursor: number, upTo: number | null): Prom
   return found;
 }
 
-/** Each artwork the events are about, by token id: its title, and its item in the media library. */
+/** Each artwork the events are about, by token id: its name, wherever it is known, and its item in the media library. */
 async function artworks(db: Db, events: ContractEvent[]): Promise<{ titles: Map<string, string>; mediaIds: Map<string, string> }> {
   const ids = [...new Set(events.map(tokenIdOf).filter((id): id is string => id !== null))];
   const titles = new Map<string, string>();
@@ -58,26 +72,56 @@ async function artworks(db: Db, events: ContractEvent[]): Promise<{ titles: Map<
     mediaIds.set(String(id), String(doc._id));
     if (typeof doc.title === "string" && doc.title.trim()) titles.set(String(id), doc.title.trim());
   }
+  const unnamed = ids.filter((id) => !titles.has(id)).map(Number);
+  for (const [id, name] of await namesOutsideLibrary(db, unnamed, registeredLinks(events))) titles.set(String(id), name);
   return { titles, mediaIds };
 }
 
+/** The metadata link each registration among the events carries, by token id. */
+function registeredLinks(events: ContractEvent[]): Map<number, string> {
+  const links = new Map<number, string>();
+  for (const event of events) {
+    const hex = event.tag === "registered" ? (event.payload as { metadata_uri?: unknown } | null)?.metadata_uri : null;
+    const link = typeof hex === "string" ? hexToText(hex) : null;
+    if (link) links.set(Number(tokenIdOf(event)), link);
+  }
+  return links;
+}
+
+/** What is known of the contracts and tokens the events name that aren't the site's. Never keeps an alert back. */
+async function outsiders(events: ContractEvent[], names: Map<string, string>) {
+  const contracts = new Map<string, ContractFacts>();
+  const tokens = new Map<string, TokenFacts>();
+  await Promise.all([
+    ...outsideContracts(events, names).map(async (address) => {
+      const facts = await tzktContractFacts(address).catch(() => null);
+      if (facts) contracts.set(address, facts);
+    }),
+    ...otherTokens(events).map(async ({ contract, tokenId }) => {
+      const facts = (await tzktTokenFacts(contract, [tokenId]).catch(() => null))?.get(tokenId);
+      if (facts) tokens.set(tokenKey(contract, tokenId), facts);
+    }),
+  ]);
+  return { contracts, tokens };
+}
+
+const STOPPED =
+  "TzKT, the service that reads them, hasn't answered for an hour, so sales and votes reach you late. Nothing is lost: you get each one when it answers.";
+
 function stoppedMessage(since: Date, reason: string): WatchMessage {
   return {
-    title: "Contract checks stopped",
-    body: "TzKT hasn't answered for an hour: votes and sales aren't being checked.",
-    lines: [
-      `The contracts' events couldn't be read from TzKT since ${dubaiTime(since)}. The last answer: ${reason}`,
-      "Nothing is lost: once TzKT answers, every event since the last check is checked and alerted.",
-    ],
+    title: "Can't read your contracts now",
+    body: STOPPED,
+    lines: [STOPPED, `It stopped on ${dubaiTime(since)}. TzKT's last answer: ${reason}`],
     url: STATUS_PAGE,
   };
 }
 
 function recoveredMessage(since: Date): WatchMessage {
   return {
-    title: "Contract checks work again",
-    body: `TzKT answers again. Every event since ${dubaiTime(since)} is checked now.`,
-    lines: [`TzKT answers again. Every event since ${dubaiTime(since)} is being checked now; anything found is alerted.`],
+    title: "Your contracts can be read again",
+    body: `Everything that happened since ${dubaiTime(since)} reaches you now.`,
+    lines: [`Everything that happened since ${dubaiTime(since)} reaches you now.`],
     url: STATUS_PAGE,
   };
 }
@@ -136,16 +180,16 @@ async function sendAll(
 }
 
 /** Every new offer keeps its own alert, to answer it; a flood of them is told in at most MAX_OFFER_ALERTS messages. */
-async function sendOffers(db: Db, entries: KeyedMessage[], delivered: Set<string>, now: Date) {
-  const offers: KeyedMessage[] = [];
+async function sendOffers(db: Db, entries: OfferAlert[], delivered: Set<string>, now: Date) {
+  const offers: OfferAlert[] = [];
   for (const entry of entries) {
-    if (!delivered.has(entry.key)) offers.push({ key: entry.key, message: await keepContractAlert(db, entry, "warning", now) });
+    if (!delivered.has(entry.key)) offers.push({ ...entry, message: await keepContractAlert(db, entry, "warning", now) });
   }
   const alone = offers.length > MAX_OFFER_ALERTS ? offers.slice(0, MAX_OFFER_ALERTS - 1) : offers;
   const together = offers.slice(alone.length);
   const messages = alone.map(({ key, message }) => ({ keys: [key], message }));
   if (together.length) {
-    messages.push({ keys: together.map(({ key }) => key), message: moreOffersMessage(together.map(({ message }) => message)) });
+    messages.push({ keys: together.map(({ key }) => key), message: moreOffersMessage(together.map(({ line }) => line)) });
   }
   for (const { keys, message } of messages) {
     if (undelivered(await deliverWatchAlert(message, "routine", now))) continue;
@@ -187,8 +231,8 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
     return;
   }
 
-  const known = await artworks(db, events);
-  const alerts = buildWatchAlerts(events, { origins, names, ...known });
+  const [known, outside] = await Promise.all([artworks(db, events), outsiders(events, names)]);
+  const alerts = buildWatchAlerts(events, { origins, names, ...known, ...outside });
   const delivered = new Set(previous.retry?.delivered ?? []);
   const missedSecurity = await sendAll(db, alerts.security, "security", delivered, now);
   await sendOffers(db, alerts.offers, delivered, now);

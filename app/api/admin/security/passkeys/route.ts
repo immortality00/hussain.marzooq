@@ -57,7 +57,7 @@ export async function POST(req: Request) {
 
   const device = requestDevice(req);
   const name = cleanDeviceLabel(body?.name) || "A passkey";
-  await recordChange(await getDb(), { title: "Passkey added", body: `“${name}” was added on ${device}.`, links: [SECURITY_PLACE], by: device }, new Date());
+  await recordChange(await getDb(), { title: `Passkey added: ${name}`, body: `It can sign in to your admin. Added on ${device}. Not you? Remove it and change your password now.`, links: [SECURITY_PLACE], by: device }, new Date());
 
   const res = NextResponse.json({ ok: true, security: await loadAdminSecurity() }, { headers: { "Cache-Control": "no-store" } });
   trustDevice(res, await readSessionGeneration());

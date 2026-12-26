@@ -4,6 +4,7 @@ import { withRouteErrors } from "@/app/api/_lib/route-errors";
 import { isWalletAddress } from "@/lib/nft/tezos-contracts";
 import { keepOfferAlerts } from "@/lib/server/alerts/offers";
 import { getDb } from "@/lib/server/db";
+import { unnamedArtwork } from "@/lib/server/nft-names";
 import { offeredArtworks } from "@/lib/server/nft-offers";
 import { nftGate, refuse, upstreamError } from "../_lib/nft-route";
 
@@ -23,7 +24,7 @@ async function handleGet(req: Request) {
   const readAt = new Date();
   try {
     const artworks = await offeredArtworks(db, wallet);
-    const offered = artworks.map(({ tokenId, mediaId, title, offers }) => ({ tokenId, title: mediaId ? title : null, offers }));
+    const offered = artworks.map(({ tokenId, title, offers }) => ({ tokenId, title: title === unnamedArtwork(tokenId) ? null : title, offers }));
     after(() => keepOfferAlerts(db, offered, new Date(), { readAt }));
     return noStoreJson({ ok: true, artworks });
   } catch (error) {

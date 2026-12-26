@@ -1,12 +1,15 @@
-import { cut, PUSH_BODY_MAX, type WatchMessage } from "@/lib/watch-message";
+import { several, type WatchMessage } from "@/lib/watch-message";
 
 // The domain and balance checks' memory (lib/server/watch/checks.ts). A finding alerts once it is found on two runs in
 // a row (one odd answer is not an alert), is reminded daily while it stands, and says so when it is gone. A check that
 // couldn't run keeps its last findings and alerts only after an hour of failing. Pure, so the rules are tested.
 
-/** A problem a check found. `text` names it in words that don't change while it lasts (the dashboard shows it); `detail`
- * is what the alert adds. `solved` says what is true again once it is gone; null when another message already tells it. */
-export type Finding = { key: string; title: string; text: string; detail?: string; solved: string | null };
+export type Words = { title: string; text: string };
+
+/** A problem a check found: what is wrong (`title`), what it means and what to do (`text`), and what the check saw
+ * (`detail`, for the email and the alert). `solved`: what is true again once it is gone; null when another message
+ * already tells it. */
+export type Finding = Words & { key: string; detail?: string; solved: Words | null };
 
 export type FindingRecord = Finding & { since: string; runs: number; alertedAt: string | null };
 
@@ -85,40 +88,48 @@ export function updateSource(previous: SourceState | undefined, result: SourceRe
   };
 }
 
-const withDetail = (finding: Finding) => (finding.detail ? `${finding.text} ${finding.detail}` : finding.text);
+/** A check that hasn't worked for an hour; `subject`: what it checks ("your wallets' balances"). */
+export function uncheckedWords(subject: string, reason: string): Words {
+  const why = /fetch failed|timeout|aborted/i.test(reason) ? "no answer" : reason.replace(/\.$/, "");
+  return { title: `Can't check ${subject}`, text: `It hasn't worked for an hour: ${why}. The site keeps trying and tells you when it works again.` };
+}
+
+const recoveredWords = (subject: string): Words => ({ title: "A check works again", text: `The site can check ${subject} as usual.` });
+
+function solvedWords({ title, solved }: FindingRecord): Words {
+  // One kept by an earlier version of the site holds a sentence, or nothing.
+  const kept: unknown = solved;
+  return kept && typeof kept === "object" ? (kept as Words) : { title: `Solved: ${title}`, text: typeof kept === "string" ? kept : "It is right again." };
+}
+
+type Part = Words & { detail?: string };
 
 /** One alert for an area's sources (the domains: registry, DNS, the site; or the wallets), or null when nothing to say. */
-export function findingsMessage(sources: { label: string; update: SourceUpdate }[], url: string): WatchMessage | null {
-  const raised = sources.flatMap((source) => source.update.raised);
-  const reminded = sources.flatMap((source) => source.update.reminded);
-  const cleared = sources.flatMap((source) => source.update.cleared).filter((finding) => finding.solved !== null);
-  const unchecked = sources.filter((source) => source.update.unchecked);
-  const recovered = sources.filter((source) => source.update.recovered);
+export function findingsMessage(sources: { subject: string; update: SourceUpdate }[], url: string): WatchMessage | null {
+  const raised: Part[] = sources.flatMap((source) => source.update.raised);
+  const reminded: Part[] = sources.flatMap((source) => source.update.reminded).map((finding) => ({ ...finding, title: `Reminder: ${finding.title}` }));
+  const unchecked: Part[] = sources.flatMap(({ subject, update }) => (update.unchecked ? [uncheckedWords(subject, update.unchecked)] : []));
+  const cleared: Part[] = sources.flatMap((source) => source.update.cleared).filter((finding) => finding.solved !== null).map(solvedWords);
+  const recovered: Part[] = sources.filter((source) => source.update.recovered).map(({ subject }) => recoveredWords(subject));
 
-  const lines = [
-    ...raised.map(withDetail),
-    ...reminded.map((finding) => `Still open: ${withDetail(finding)}`),
-    ...unchecked.map((source) => `${source.label} couldn't be checked for an hour: ${source.update.unchecked}`),
-    // A finding kept by an earlier version of the site has no such sentence.
-    ...cleared.map((finding) => finding.solved ?? `“${finding.title}” is solved.`),
-    ...recovered.map((source) => `${source.label} can be checked again.`),
+  const parts = [...raised, ...reminded, ...unchecked, ...cleared, ...recovered];
+  if (!parts.length) return null;
+
+  // The most pressing kind names the message: its own title when there is one of it, else how many.
+  const kinds: [Part[], string][] = [
+    [raised, "problems found"],
+    [reminded, "problems not solved yet"],
+    [unchecked, "checks don't work"],
+    [cleared, "problems solved"],
+    [recovered, "checks work again"],
   ];
-  if (!lines.length) return null;
-
-  const title = raised.length
-    ? raised.length === 1
-      ? raised[0]!.title
-      : `${raised.length} problems found`
-    : reminded.length
-      ? reminded.length === 1
-        ? `Still open — ${reminded[0]!.title}`
-        : `${reminded.length} problems still open`
-      : unchecked.length
-        ? "Checks stopped"
-        : cleared.length === 1
-          ? `Solved — ${cleared[0]!.title}`
-          : cleared.length
-            ? `${cleared.length} problems solved`
-            : "Checks work again";
-  return { title, body: cut(lines.join(" "), PUSH_BODY_MAX), lines, url };
+  const [first, many] = kinds.find(([kind]) => kind.length)!;
+  const title = first.length === 1 ? first[0]!.title : `${first.length} ${many}`;
+  const said = (part: Part) => (part.title === title ? part.text : `${part.title}. ${part.text}`);
+  return {
+    title,
+    body: several(parts.map((part) => ({ title: part.title, said: said(part) }))),
+    lines: parts.flatMap((part) => [said(part), ...(part.detail ? [part.detail] : [])]),
+    url,
+  };
 }

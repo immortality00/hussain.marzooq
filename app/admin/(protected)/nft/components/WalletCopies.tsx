@@ -105,6 +105,7 @@ export function WalletCopies({ me, action, setFeedback }: Props) {
         return [mode === "send" && to ? transferCall(me, to, moves) : burnCall(me, moves)];
       },
       done: mode === "send" && to ? `${countOf(total, "copy", "copies")} sent to ${shortWallet(to)}.` : `${countOf(total, "copy", "copies")} burned.`,
+      forArtwork: true,
       afterConfirmed: (hash) =>
         Promise.all(chosen.flatMap(({ copy }) => (copy.mediaId ? [refreshMintedToken(copy.mediaId, hash)] : []))),
     });

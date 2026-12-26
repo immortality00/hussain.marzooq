@@ -138,12 +138,29 @@ describe("checkRegistry", () => {
       "hussain-marzooq.com": rdap(REGISTRY[1]!, { expires: "2026-12-20T17:23:54Z" }),
     };
     const result = await checkRegistry(NOW);
-    expect(result.ok && result.findings.map((finding) => [finding.key, finding.text])).toEqual([
-      ["registry:hussain.art:ns", "The name servers of hussain.art at the registry have changed."],
-      ["registry:hussain.art:registrar", "The registrar of hussain.art is no longer get.art (PDR)."],
-      ["registry:hussain.art:lock", "The transfer lock of hussain.art is off: it can be moved to another registrar."],
-      ["registry:hussain-marzooq.com:expiry", "The registration of hussain-marzooq.com ends on 20 December 2026."],
+    expect(result.ok && result.findings.map((finding) => [finding.key, finding.title, finding.text])).toEqual([
+      [
+        "registry:hussain.art:ns",
+        "hussain.art's name servers changed",
+        "They decide where your site and your email go. Not you? Someone may have your get.art account: sign in there now, change its password and put them back.",
+      ],
+      [
+        "registry:hussain.art:registrar",
+        "hussain.art moved to another company",
+        "It is no longer registered at get.art. Not you? Your domain may have been stolen: write to get.art's support now.",
+      ],
+      [
+        "registry:hussain.art:lock",
+        "hussain.art isn't locked",
+        "Its transfer lock is off, so it could be moved to another company. Turn the lock on in your get.art account.",
+      ],
+      [
+        "registry:hussain-marzooq.com:expiry",
+        "Renew hussain-marzooq.com before 20 December 2026",
+        "The domain ends that day, and old links to your site stop with it. Renew it at Name.com.",
+      ],
     ]);
+    expect(result.ok && result.findings[0]!.detail).toBe(`They are now ns1.attacker.example. They should be ${REGISTRY[0]!.nameServers.join(", ")}.`);
   });
 
   test("a registry that doesn't answer makes the check fail, not a finding", async () => {
@@ -168,10 +185,10 @@ describe("checkDns", () => {
       findings: [
         {
           key: "dns:hussain.art:MX",
-          title: "DNS changed — hussain.art",
-          text: "The mail servers of hussain.art (iCloud mail) changed.",
-          detail: "Now: 10 mx.attacker.example.",
-          solved: "The mail servers of hussain.art (iCloud mail): correct again.",
+          title: "hussain.art's mail servers changed",
+          text: "Mail to your @hussain.art addresses may not reach you. Not you? Put it back in Netlify → Domains → hussain.art.",
+          detail: "The record hussain.art (MX) now says: 10 mx.attacker.example. It should say: 10 mx01.mail.icloud.com · 10 mx02.mail.icloud.com.",
+          solved: { title: "hussain.art's mail servers are right again", text: "They say what they should: nothing to do." },
         },
       ],
     });
@@ -185,16 +202,35 @@ describe("checkDns", () => {
   test("a deleted record is a finding; both resolvers down makes the check fail", async () => {
     override.dns = { cloudflare: { "send.hussain.art CNAME": [] }, google: { "send.hussain.art CNAME": [] } };
     const result = await checkDns();
-    expect(result.ok && result.findings.map((finding) => finding.detail)).toEqual(["Now: nothing."]);
+    expect(result.ok && result.findings.map((finding) => finding.detail)).toEqual([
+      "The record send.hussain.art (CNAME) now says: nothing. It should say: send.forge.rmta.net.",
+    ]);
     override.dns = { cloudflare: { "hussain.art TXT": "fail" }, google: { "hussain.art TXT": "fail" } };
     await expect(checkDns()).rejects.toThrow("fetch failed");
+  });
+});
+
+describe("every record in his words", () => {
+  test("each of the 15 says what it is, what goes wrong, and where to put it back", async () => {
+    for (const record of DNS_RECORDS) {
+      const wrong = { [`${record.name} ${record.type}`]: ["wrong.example"] };
+      override.dns = { cloudflare: wrong, google: wrong };
+      const result = await checkDns();
+      const [finding] = result.ok ? result.findings : [];
+      expect(finding!.title).toMatch(/^(The|A|Google's|hussain\.art's|hussain-marzooq\.com's) .+ changed$/);
+      expect(finding!.text).toMatch(/\. Not you\? Put it back in Netlify → Domains → hussain(\.art|-marzooq\.com)\.$/);
+      // The record's own name and values are for the email.
+      expect(`${finding!.title} ${finding!.text}`).not.toMatch(/_domainkey|_dmarc|SPF|DKIM|DMARC|CNAME|\bMX\b|\bTXT\b/);
+      expect(finding!.detail).toContain(`The record ${record.name} (${record.type}) now says`);
+      expect(typeof finding!.solved === "object" && finding!.solved!.title).toMatch(/ (is|are) right again$/);
+    }
   });
 });
 
 describe("what is said once a problem ends", () => {
   const solved = async (check: Promise<SourceResult>) => {
     const result = await check;
-    return result.ok ? result.findings.map((finding) => finding.solved) : [];
+    return result.ok ? result.findings.map((finding) => finding.solved?.title) : [];
   };
 
   test("the domains, the site's addresses and its certificate each say what is true again", async () => {
@@ -202,19 +238,19 @@ describe("what is said once a problem ends", () => {
       "hussain.art": rdap(REGISTRY[0]!, { ns: ["ns1.attacker.example"], registrar: "1068", status: [], expires: "2026-12-20T17:23:54Z" }),
     };
     expect(await solved(checkRegistry(NOW))).toEqual([
-      "The name servers of hussain.art at the registry are correct again.",
-      "The registrar of hussain.art is get.art (PDR) again.",
-      "The transfer lock of hussain.art is on again.",
-      "The registration of hussain.art is renewed.",
+      "hussain.art's name servers are right again",
+      "hussain.art is at get.art again",
+      "hussain.art is locked again",
+      "hussain.art is renewed",
     ]);
     override.http = { "hussain.art": "fail", "www.hussain.art": { status: 200 } };
     certificate.validTo = "Dec 10 00:00:00 2026 GMT";
     certificate.names = "DNS:hussain.art";
     expect(await solved(checkWeb(NOW))).toEqual([
-      "The site at hussain.art answers again.",
-      "The address www.hussain.art forwards to hussain.art again.",
-      "The site's certificate is renewed.",
-      "The site's certificate covers every name again.",
+      "hussain.art is back",
+      "www.hussain.art works again",
+      "hussain.art's certificate is renewed",
+      "The certificate covers every address again",
     ]);
   });
 });
@@ -229,12 +265,23 @@ describe("checkWeb", () => {
     certificate.validTo = "Dec 10 00:00:00 2026 GMT";
     certificate.names = "DNS:hussain.art, DNS:*.hussain.art";
     const result = await checkWeb(NOW);
-    expect(result.ok && result.findings.map((finding) => [finding.key, finding.text, finding.detail])).toEqual([
-      ["web:hussain.art", "The site at hussain.art doesn't answer as it should.", "No answer: fetch failed."],
-      ["web:www.hussain.art", "The address www.hussain.art doesn't forward to hussain.art.", "It sends visitors to https://elsewhere.example/."],
-      ["web:hussain-marzooq.com", "The address hussain-marzooq.com doesn't forward to hussain.art.", "It answered 200."],
-      ["web:certificate:expiry", "The site's certificate expires on 10 December 2026.", expect.stringContaining("Renew certificate")],
-      ["web:certificate:names", "The site's certificate doesn't cover hussain-marzooq.com, *.hussain-marzooq.com.", expect.any(String)],
+    const lands = "Visitors who use this address should land on hussain.art, and they don't. Look in Netlify → Domain management.";
+    expect(result.ok && result.findings.map((finding) => [finding.key, finding.title, finding.text, finding.detail])).toEqual([
+      ["web:hussain.art", "hussain.art is down", "Visitors can't open your site. Look in Netlify for the reason.", "The check got no answer: fetch failed."],
+      ["web:www.hussain.art", "www.hussain.art is broken", lands, "It sends visitors to https://elsewhere.example/."],
+      ["web:hussain-marzooq.com", "hussain-marzooq.com is broken", lands, "The check got answer 200, where 301 is right."],
+      [
+        "web:certificate:expiry",
+        "hussain.art's certificate ends soon",
+        "After 10 December 2026 visitors see a security warning instead of your site, and Netlify hasn't renewed it by itself. In Netlify, open Domain management → HTTPS and press Renew certificate.",
+        undefined,
+      ],
+      [
+        "web:certificate:names",
+        "The certificate misses 2 addresses",
+        "It doesn't cover hussain-marzooq.com, *.hussain-marzooq.com, so visitors there see a security warning. In Netlify, open Domain management → HTTPS and press Renew certificate.",
+        undefined,
+      ],
     ]);
   });
 
@@ -244,10 +291,10 @@ describe("checkWeb", () => {
     expect(result.ok && result.findings).toEqual([
       {
         key: "web:certificate",
-        title: "Certificate problem",
-        text: "The site's certificate can't be read or isn't trusted.",
-        detail: "certificate has expired.",
-        solved: "The site's certificate works again.",
+        title: "hussain.art's certificate has a problem",
+        text: "Visitors may see a security warning instead of your site. In Netlify, open Domain management → HTTPS and press Renew certificate.",
+        detail: "The check said: certificate has expired.",
+        solved: { title: "hussain.art's certificate is fine again", text: "Visitors see no security warning." },
       },
     ]);
     expect(CERTIFICATE.host).toBe("hussain.art");

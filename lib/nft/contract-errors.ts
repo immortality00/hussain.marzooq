@@ -7,7 +7,7 @@ const WORDS: Record<string, string> = {
   NO_TEZ: "This action takes no tez.",
   NOT_IPFS: "The metadata link isn't in the form the contract accepts.",
   BAD_URI: "A link isn't in the form the contract accepts.",
-  URI_USED: "This metadata is already registered.",
+  URI_USED: "An artwork with this metadata is already minted.",
   FLOOR_ZERO: "A floor must be more than 0.",
   CAP_ZERO: "An edition needs at least one copy.",
   OPEN_EDITION_NEEDS_END: "An open edition needs an end.",

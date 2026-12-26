@@ -58,7 +58,7 @@ describe("the alerts' check", () => {
   test("keeps no alert for suspected spam", async () => {
     await ensureAttentionAlerts(memoryDb as unknown as Db, new Date());
     const titles = (memory.collections.admin_alerts ?? []).map((doc) => (doc as { title: string }).title);
-    expect(titles).toEqual(expect.arrayContaining(["New inquiry — Real", "New review — Real"]));
+    expect(titles).toEqual(expect.arrayContaining(["New inquiry from Real", "New review from Real"]));
     expect(titles.some((title) => title.includes("Trapped"))).toBe(false);
   });
 });

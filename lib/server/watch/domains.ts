@@ -34,41 +34,42 @@ export async function checkRegistry(now: Date): Promise<SourceResult> {
   const findings: Finding[] = [];
   REGISTRY.forEach((expected, index) => {
     const facts = rdapFacts(records[index]);
-    const { domain } = expected;
+    const { domain, registrar, carries } = expected;
     if (!sameRecords(expected.nameServers, facts.nameServers)) {
       findings.push({
         key: `registry:${domain}:ns`,
-        title: `Name servers changed — ${domain}`,
-        text: `The name servers of ${domain} at the registry have changed.`,
-        detail: `Now: ${facts.nameServers.join(", ") || "none"}. Whoever runs them controls the site and its email.`,
-        solved: `The name servers of ${domain} at the registry are correct again.`,
+        title: `${domain}'s name servers changed`,
+        text: `They decide where ${carries} go. Not you? Someone may have your ${registrar} account: sign in there now, change its password and put them back.`,
+        detail: `They are now ${facts.nameServers.join(", ") || "none"}. They should be ${expected.nameServers.join(", ")}.`,
+        solved: { title: `${domain}'s name servers are right again`, text: `${capitalize(carries)} go where they should.` },
       });
     }
     if (facts.registrarId !== expected.registrarId) {
       findings.push({
         key: `registry:${domain}:registrar`,
-        title: `Registrar changed — ${domain}`,
-        text: `The registrar of ${domain} is no longer ${expected.registrar}.`,
-        detail: `The registry names registrar ${facts.registrarId ?? "none"} (IANA number).`,
-        solved: `The registrar of ${domain} is ${expected.registrar} again.`,
+        title: `${domain} moved to another company`,
+        text: `It is no longer registered at ${registrar}. Not you? Your domain may have been stolen: write to ${registrar}'s support now.`,
+        detail: facts.registrarId ? `The registry now names company number ${facts.registrarId} (its IANA number).` : "The registry names no company for it.",
+        solved: { title: `${domain} is at ${registrar} again`, text: "The registry names the right company." },
       });
     }
     if (!facts.statuses.includes(TRANSFER_LOCK)) {
       findings.push({
         key: `registry:${domain}:lock`,
-        title: `Transfer lock off — ${domain}`,
-        text: `The transfer lock of ${domain} is off: it can be moved to another registrar.`,
-        solved: `The transfer lock of ${domain} is on again.`,
+        title: `${domain} isn't locked`,
+        text: `Its transfer lock is off, so it could be moved to another company. Turn the lock on in your ${registrar} account.`,
+        solved: { title: `${domain} is locked again`, text: "It can't be moved to another company." },
       });
     }
     const expires = facts.expires ? Date.parse(facts.expires) : NaN;
     if (!Number.isFinite(expires) || expires - now.getTime() < RENEW_WITHIN_DAYS * DAY_MS) {
       findings.push({
         key: `registry:${domain}:expiry`,
-        title: `Renew ${domain}`,
-        text: Number.isFinite(expires) ? `The registration of ${domain} ends on ${utcDate(expires)}.` : `The registration of ${domain} has no end date the registry shows.`,
-        detail: `Renew it at ${expected.registrar}.`,
-        solved: `The registration of ${domain} is renewed.`,
+        title: Number.isFinite(expires) ? `Renew ${domain} before ${utcDate(expires)}` : `Check when ${domain} ends`,
+        text: Number.isFinite(expires)
+          ? `The domain ends that day, and ${carries} stop with it. Renew it at ${registrar}.`
+          : `The registry shows no end date for it. Look it up in your ${registrar} account.`,
+        solved: { title: `${domain} is renewed`, text: `It ends more than ${RENEW_WITHIN_DAYS} days from now.` },
       });
     }
   });
@@ -107,12 +108,15 @@ async function checkRecord(record: DnsExpectation): Promise<Finding | null> {
   } catch {
     // Google didn't answer: Cloudflare's answer stands (and a finding alerts only on its second run).
   }
+  const says = (values: string[]) => (values.length ? values.map((value) => cut(value, 80)).join(" · ") : "nothing");
+  const domain = REGISTRY.find((entry) => record.name === entry.domain || record.name.endsWith(`.${entry.domain}`))!.domain;
+  const what = record.what.startsWith(domain) ? record.what : capitalize(record.what);
   return {
     key: `dns:${record.name}:${record.type}`,
-    title: `DNS changed — ${record.name}`,
-    text: `${capitalize(record.what)} changed.`,
-    detail: `Now: ${found.length ? found.map((value) => cut(value, 80)).join(" · ") : "nothing"}.`,
-    solved: `${capitalize(record.what)}: correct again.`,
+    title: `${what} changed`,
+    text: `${record.matters} Not you? Put it back in Netlify → Domains → ${domain}.`,
+    detail: `The record ${record.name} (${record.type}) now says: ${says(found)}. It should say: ${says(record.values)}.`,
+    solved: { title: `${what} ${record.plural ? "are" : "is"} right again`, text: `${record.plural ? "They say what they" : "It says what it"} should: nothing to do.` },
   };
 }
 
@@ -126,18 +130,22 @@ async function checkAddress(check: (typeof SITE_CHECKS)[number]): Promise<Findin
   try {
     const response = await fetch(check.url, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
     const location = response.headers.get("location");
-    if (response.status !== check.status) problem = `It answered ${response.status}${location ? ` (to ${location})` : ""}.`;
+    if (response.status !== check.status) problem = `The check got answer ${response.status}${location ? `, to ${location}` : ""}, where ${check.status} is right.`;
     else if (check.location && location !== check.location) problem = `It sends visitors to ${location ?? "nowhere"}.`;
   } catch (error) {
-    problem = `No answer: ${message(error)}.`;
+    problem = `The check got no answer: ${message(error)}.`;
   }
   if (!problem) return null;
   return {
     key: `web:${check.what}`,
-    title: check.location ? `Redirect broken — ${check.what}` : `${check.what} doesn't answer`,
-    text: check.location ? `The address ${check.what} doesn't forward to hussain.art.` : `The site at ${check.what} doesn't answer as it should.`,
+    title: check.location ? `${check.what} is broken` : `${check.what} is down`,
+    text: check.location
+      ? "Visitors who use this address should land on hussain.art, and they don't. Look in Netlify → Domain management."
+      : "Visitors can't open your site. Look in Netlify for the reason.",
     detail: problem,
-    solved: check.location ? `The address ${check.what} forwards to hussain.art again.` : `The site at ${check.what} answers again.`,
+    solved: check.location
+      ? { title: `${check.what} works again`, text: "Visitors who use this address land on hussain.art." }
+      : { title: `${check.what} is back`, text: "Visitors can open your site again." },
   };
 }
 
@@ -160,6 +168,9 @@ function peerCertificate(): Promise<{ validTo: number; names: string[] }> {
   });
 }
 
+const RENEW_CERTIFICATE = "In Netlify, open Domain management → HTTPS and press Renew certificate.";
+const NO_WARNING = "Visitors see no security warning.";
+
 async function checkCertificate(now: Date): Promise<Finding[]> {
   let certificate: { validTo: number; names: string[] };
   try {
@@ -168,10 +179,10 @@ async function checkCertificate(now: Date): Promise<Finding[]> {
     return [
       {
         key: "web:certificate",
-        title: "Certificate problem",
-        text: "The site's certificate can't be read or isn't trusted.",
-        detail: `${message(error)}.`,
-        solved: "The site's certificate works again.",
+        title: "hussain.art's certificate has a problem",
+        text: `Visitors may see a security warning instead of your site. ${RENEW_CERTIFICATE}`,
+        detail: `The check said: ${message(error)}.`,
+        solved: { title: "hussain.art's certificate is fine again", text: NO_WARNING },
       },
     ];
   }
@@ -179,22 +190,22 @@ async function checkCertificate(now: Date): Promise<Finding[]> {
   if (!Number.isFinite(certificate.validTo) || certificate.validTo - now.getTime() < CERTIFICATE.renewWithinDays * DAY_MS) {
     findings.push({
       key: "web:certificate:expiry",
-      title: "Certificate not renewed",
-      text: Number.isFinite(certificate.validTo)
-        ? `The site's certificate expires on ${utcDate(certificate.validTo)}.`
-        : "The site's certificate has no end date.",
-      detail: "Netlify renews it by itself about 30 days before; Domain management → HTTPS → Renew certificate does it at once.",
-      solved: "The site's certificate is renewed.",
+      title: "hussain.art's certificate ends soon",
+      text: `${
+        Number.isFinite(certificate.validTo)
+          ? `After ${utcDate(certificate.validTo)} visitors see a security warning instead of your site, and Netlify hasn't renewed it by itself.`
+          : "It shows no end date, so visitors may see a security warning."
+      } ${RENEW_CERTIFICATE}`,
+      solved: { title: "hussain.art's certificate is renewed", text: NO_WARNING },
     });
   }
   const missing = CERTIFICATE.names.filter((name) => !certificate.names.includes(name));
   if (missing.length) {
     findings.push({
       key: "web:certificate:names",
-      title: "Certificate misses a name",
-      text: `The site's certificate doesn't cover ${missing.join(", ")}.`,
-      detail: "Domain management → HTTPS → Renew certificate.",
-      solved: "The site's certificate covers every name again.",
+      title: `The certificate misses ${missing.length === 1 ? "an address" : `${missing.length} addresses`}`,
+      text: `It doesn't cover ${missing.join(", ")}, so visitors there see a security warning. ${RENEW_CERTIFICATE}`,
+      solved: { title: "The certificate covers every address again", text: NO_WARNING },
     });
   }
   return findings;

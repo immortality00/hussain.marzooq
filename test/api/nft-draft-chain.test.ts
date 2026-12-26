@@ -329,7 +329,7 @@ describe("a minted artwork's token", () => {
     expect(other!.readAt).toBeNull();
   });
 
-  test("refresh refuses an item not registered from this site", async () => {
+  test("refresh refuses an item not minted on this site", async () => {
     resetMemoryDb({ media: [{ _id: MEDIA, nft: { status: "available" } }] });
     expect((await call(refresh, MEDIA)).status).toBe(404);
   });

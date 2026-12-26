@@ -13,6 +13,8 @@ const chain = vi.hoisted(() => ({
   sales: new Map<number, unknown>(),
   owned: new Map<string, number>(),
   wallets: [] as string[],
+  /** What TzKT knows each token is called. */
+  names: new Map<string, string>(),
   down: false,
 }));
 
@@ -46,6 +48,8 @@ vi.mock("@/lib/server/tzkt", () => ({
     chain.wallets.push(wallet);
     return chain.owned;
   },
+  tzktTokenFacts: async (_contract: string, ids: string[]) =>
+    new Map(ids.flatMap((id) => (chain.names.has(id) ? [[id, { name: chain.names.get(id)!, symbol: null, decimals: 0 }]] : []))),
 }));
 
 const later = vi.hoisted(() => [] as (() => unknown)[]);
@@ -77,6 +81,7 @@ beforeEach(() => {
   later.length = 0;
   chain.owned = new Map();
   chain.wallets = [];
+  chain.names = new Map();
   chain.down = false;
 });
 
@@ -94,13 +99,14 @@ describe("GET /api/admin/nft/offers", () => {
     chain.editions = new Map([[4, edition()], [2, edition({ cap: 1, sold: 1, commercial: true })]]);
     chain.royalties = new Map([[2, 1000]]);
     chain.owned = new Map([["2", 1]]);
+    chain.names = new Map([["2", "Dune"]]); // not in the media library: named by its own metadata
     chain.sales = new Map([[4, { priceMutez: 2_500_000, maxPerWallet: 1, start: null, end: null, paused: false }]]);
     const { body } = await read(`?wallet=${ADMIN}`);
     expect(body.artworks).toEqual([
       {
         tokenId: 2,
         mediaId: null,
-        title: "Token #2",
+        title: "Dune",
         image: null,
         priceMutez: null,
         status: "sold-out",
@@ -170,15 +176,22 @@ describe("each offer's alert", () => {
     expect(waiting).toMatchObject({ normalAt: null, readAt: null });
   });
 
-  test("an artwork the site doesn't have is named by its number, as the watch names it", async () => {
+  test("an artwork the site doesn't have goes by its own name, as in the watch's message; by its number only when it has none", async () => {
     chain.offers = new Map([
       [2, [offer(9, 1_000_000)]],
       [4, [offer(1, 2_000_000)]],
+      [7, [offer(5, 3_000_000)]],
     ]);
-    chain.editions = new Map([[2, edition()], [4, edition()]]);
-    await read();
+    chain.editions = new Map([[2, edition()], [4, edition()], [7, edition()]]);
+    chain.names = new Map([["2", "Dune"]]);
+    const { body } = await read();
+    expect(body.artworks.map((artwork: { title: string }) => artwork.title)).toEqual(["Dune", "Artwork #7", "Muse"]);
     await run();
-    expect((await alerts()).map((doc) => doc.title).sort()).toEqual(["Offer — token #2", "Offer — “Muse”"]);
+    expect((await alerts()).map((doc) => doc.title).sort()).toEqual([
+      "New offer: 1 XTZ for “Dune”",
+      "New offer: 2 XTZ for “Muse”",
+      "New offer: 3 XTZ for artwork #7",
+    ]);
   });
 
   test("a partial list never closes the others", async () => {

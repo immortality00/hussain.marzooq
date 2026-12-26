@@ -18,7 +18,7 @@ async function handleGet(_req: Request, ctx: { params: Promise<{ id: string }> }
   const id = await routeId(ctx);
   if (!id) return refuse(400, "Invalid id");
   const minted = await findMintedItem(await getDb(), id);
-  if (!minted) return refuse(404, "This artwork isn't registered from this site.");
+  if (!minted) return refuse(404, "This artwork wasn't minted on this site.");
   try {
     return noStoreJson({ ok: true, ...(await readArtworkOffers(minted.tokenId, { fresh: true })) });
   } catch (error) {

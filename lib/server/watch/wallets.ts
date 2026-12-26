@@ -1,20 +1,18 @@
+import { joined } from "@/lib/nft/alert-words/context";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { tzktStorage } from "@/lib/server/tzkt";
 
 // Who controls the four contracts now, read from their storage: the alerts name each address, and the balance check
 // covers each wallet.
 
-export type Wallet = { address: string; label: string };
+export type WalletRole = "admin" | "guardian" | "payout";
+export type Wallet = { address: string; label: string; roles: WalletRole[] };
 export type Wallets = {
-  /** "the admin wallet", "the guardian and payout wallet", "the sale contract", by address. */
+  /** "your admin wallet", "your guardian and payout wallet", "your sale contract", by address. */
   names: Map<string, string>;
   /** Every wallet that signs or receives for the collection. */
   wallets: Wallet[];
 };
-
-function joinRoles(roles: string[]): string {
-  return roles.length <= 1 ? (roles[0] ?? "") : `${roles.slice(0, -1).join(", ")} and ${roles[roles.length - 1]}`;
-}
 
 export async function readWallets(): Promise<Wallets> {
   const { collection, sale, payout, offers } = TEZOS_CONTRACTS;
@@ -26,25 +24,25 @@ export async function readWallets(): Promise<Wallets> {
   ]);
   if (!collectionStorage || !saleStorage || !payoutStorage || !offersStorage) throw new Error("TzKT doesn't know one of the contracts.");
 
-  const roles = new Map<string, string[]>();
-  const add = (address: unknown, role: string) => {
+  const roles = new Map<string, WalletRole[]>();
+  const add = (address: unknown, role: WalletRole) => {
     if (typeof address !== "string" || !address) return;
     const list = roles.get(address) ?? [];
     if (!list.includes(role)) list.push(role);
     roles.set(address, list);
   };
   for (const storage of [collectionStorage, saleStorage, payoutStorage, offersStorage]) {
-    add(storage.administrator, "admin wallet");
+    add(storage.administrator, "admin");
     add(storage.guardian, "guardian");
   }
   // The payout contract's `payout` is the wallet; the collection's `payout` is the payout contract itself.
-  add(payoutStorage.payout, "payout wallet");
+  add(payoutStorage.payout, "payout");
 
-  const wallets = [...roles.entries()].map(([address, list]) => ({ address, label: `the ${joinRoles(list)}` }));
+  const wallets = [...roles.entries()].map(([address, list]) => ({ address, label: `your ${joined(list)} wallet`, roles: list }));
   const names = new Map(wallets.map((wallet) => [wallet.address, wallet.label]));
-  names.set(collection, "the collection");
-  names.set(sale, "the sale contract");
-  names.set(payout, "the payout contract");
-  names.set(offers, "the offers contract");
+  names.set(collection, "your collection");
+  names.set(sale, "your sale contract");
+  names.set(payout, "your payout contract");
+  names.set(offers, "your offers contract");
   return { names, wallets };
 }

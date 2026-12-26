@@ -10,6 +10,8 @@ export type RegistryExpectation = {
   /** IANA's number for the registrar. */
   registrarId: string;
   registrar: string;
+  /** What stops when the domain does, as a message says it. */
+  carries: string;
   nameServers: string[];
 };
 
@@ -18,7 +20,8 @@ export const REGISTRY: RegistryExpectation[] = [
     domain: "hussain.art",
     rdap: "https://rdap.centralnic.com/art/domain/hussain.art",
     registrarId: "303",
-    registrar: "get.art (PDR)",
+    registrar: "get.art",
+    carries: "your site and your email",
     nameServers: ["dns1.p04.nsone.net", "dns2.p04.nsone.net", "dns3.p04.nsone.net", "dns4.p04.nsone.net"],
   },
   {
@@ -26,6 +29,7 @@ export const REGISTRY: RegistryExpectation[] = [
     rdap: "https://rdap.verisign.com/com/v1/domain/hussain-marzooq.com",
     registrarId: "625",
     registrar: "Name.com",
+    carries: "old links to your site",
     nameServers: ["dns1.p05.nsone.net", "dns2.p05.nsone.net", "dns3.p05.nsone.net", "dns4.p05.nsone.net"],
   },
 ];
@@ -37,16 +41,24 @@ export const RENEW_WITHIN_DAYS = 30;
 export type DnsType = "NS" | "MX" | "TXT" | "CNAME";
 export const DNS_TYPE_CODES: Record<DnsType, number> = { NS: 2, CNAME: 5, MX: 15, TXT: 16 };
 
-export type DnsExpectation = { name: string; type: DnsType; values: string[]; what: string };
+/** `what`: the record in his words, one thing or several (`plural`); `matters`: what goes wrong while it isn't right. */
+export type DnsExpectation = { name: string; type: DnsType; values: string[]; what: string; plural?: true; matters: string };
 
-const ICLOUD = "iCloud mail";
-const RESEND = "Resend";
+const SITE_MAIL = "Your alerts and your visitors' emails may land in Junk or be refused.";
+const BLOG_MAIL = "New post emails may land in Junk or be refused.";
 
 /** Every record a change of would move the site or its mail; exact sets, in the form `normalizeDnsValue` gives. */
 export const DNS_RECORDS: DnsExpectation[] = [
-  { name: "hussain.art", type: "NS", values: REGISTRY[0]!.nameServers, what: "the name servers of hussain.art" },
-  { name: "hussain-marzooq.com", type: "NS", values: REGISTRY[1]!.nameServers, what: "the name servers of hussain-marzooq.com" },
-  { name: "hussain.art", type: "MX", values: ["10 mx01.mail.icloud.com", "10 mx02.mail.icloud.com"], what: `the mail servers of hussain.art (${ICLOUD})` },
+  { name: "hussain.art", type: "NS", values: REGISTRY[0]!.nameServers, what: "hussain.art's name server list", matters: "Your site and your email depend on it." },
+  { name: "hussain-marzooq.com", type: "NS", values: REGISTRY[1]!.nameServers, what: "hussain-marzooq.com's name server list", matters: "Old links to your site depend on it." },
+  {
+    name: "hussain.art",
+    type: "MX",
+    values: ["10 mx01.mail.icloud.com", "10 mx02.mail.icloud.com"],
+    what: "hussain.art's mail servers",
+    plural: true,
+    matters: "Mail to your @hussain.art addresses may not reach you.",
+  },
   {
     name: "hussain.art",
     type: "TXT",
@@ -55,37 +67,48 @@ export const DNS_RECORDS: DnsExpectation[] = [
       "apple-domain=2pEN20UoFducDykc",
       "google-site-verification=mkSg4LFbT2VXCR1FSmBUIKSiJ4_5_8-qGssAgcRz82Q",
     ],
-    what: "the SPF, Apple and Google records of hussain.art",
+    what: "hussain.art's text records",
+    plural: true,
+    matters: "They show that your email is really yours, and that Apple and Google can trust the domain.",
   },
-  { name: "sig1._domainkey.hussain.art", type: "CNAME", values: ["sig1.dkim.hussain.art.at.icloudmailadmin.com"], what: `the ${ICLOUD} signing record` },
+  {
+    name: "sig1._domainkey.hussain.art",
+    type: "CNAME",
+    values: ["sig1.dkim.hussain.art.at.icloudmailadmin.com"],
+    what: "the signature of your iCloud mail",
+    matters: "Mail you send from @hussain.art may land in Junk.",
+  },
   {
     name: "resend._domainkey.hussain.art",
     type: "TXT",
     values: [
       "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDU9GAie1tGMoEqAU7lX7rHBeTw1sa3J3SEh5nIh6ey/NtdNLnS9wRkhVy5kQ74uErjXdMR+Z5Bg8xdtoeFRwD/DyxL7UxyDN2853PMtVyVpUVQ4dnCLXetFdPU6uREpqfdzQUf9h0zb2uN6ZWNf5yruJL52/h0dWFzf7ZZJ7DzpwIDAQAB",
     ],
-    what: `the ${RESEND} signing key of hussain.art`,
+    what: "the signature of your site's emails",
+    matters: SITE_MAIL,
   },
-  { name: "send.hussain.art", type: "CNAME", values: ["send.forge.rmta.net"], what: `the ${RESEND} return-path record (send)` },
-  { name: "rsend.hussain.art", type: "CNAME", values: ["rsend.forge.rmta.net"], what: `the ${RESEND} return-path record (rsend)` },
-  { name: "_dmarc.hussain.art", type: "TXT", values: ["v=DMARC1; p=quarantine;"], what: "the DMARC policy of hussain.art" },
+  { name: "send.hussain.art", type: "CNAME", values: ["send.forge.rmta.net"], what: "a return address of your site's emails", matters: SITE_MAIL },
+  { name: "rsend.hussain.art", type: "CNAME", values: ["rsend.forge.rmta.net"], what: "a return address of your site's emails", matters: SITE_MAIL },
+  { name: "_dmarc.hussain.art", type: "TXT", values: ["v=DMARC1; p=quarantine;"], what: "the rule against fake hussain.art mail", matters: "Others could send mail that looks like yours." },
   {
     name: "resend._domainkey.news.hussain.art",
     type: "TXT",
     values: [
       "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCbSlnRpMx9Td5v/aJORWys1u7HgXLQ2Zsl0HsmDXuewf1QI8Z6vdRUJ86nHsKJW3H8xw/tLXXCmW7UOBv4HU4jEmUf1gxpYOmWO4mh2EJDxvFbrZ5NooHLiv2//kxJJYMnqFCQyQbiCxtnKJbkjccZmopS/kisAAw/WTTvaSufAwIDAQAB",
     ],
-    what: `the ${RESEND} signing key of news.hussain.art`,
+    what: "the signature of your blog emails",
+    matters: BLOG_MAIL,
   },
-  { name: "send.news.hussain.art", type: "MX", values: ["10 feedback-smtp.us-east-1.amazonses.com"], what: "the bounce record of news.hussain.art (MX)" },
-  { name: "send.news.hussain.art", type: "TXT", values: ["v=spf1 include:amazonses.com ~all"], what: "the SPF record of news.hussain.art" },
-  { name: "rsend.news.hussain.art", type: "CNAME", values: ["send.forge.rmta.net"], what: "the return-path record of news.hussain.art" },
-  { name: "_dmarc.news.hussain.art", type: "TXT", values: ["v=DMARC1; p=quarantine;"], what: "the DMARC policy of news.hussain.art" },
+  { name: "send.news.hussain.art", type: "MX", values: ["10 feedback-smtp.us-east-1.amazonses.com"], what: "a return address of your blog emails", matters: BLOG_MAIL },
+  { name: "send.news.hussain.art", type: "TXT", values: ["v=spf1 include:amazonses.com ~all"], what: "the sender list of your blog emails", matters: BLOG_MAIL },
+  { name: "rsend.news.hussain.art", type: "CNAME", values: ["send.forge.rmta.net"], what: "a return address of your blog emails", matters: BLOG_MAIL },
+  { name: "_dmarc.news.hussain.art", type: "TXT", values: ["v=DMARC1; p=quarantine;"], what: "the rule against fake blog emails", matters: "Others could send mail that looks like your blog's." },
   {
     name: "hussain-marzooq.com",
     type: "TXT",
     values: ["google-site-verification=ieobnIn5cjkxYKmYJL_ZqRVja9GWTeEZgZFOGVzKKBU"],
-    what: "the Google record of hussain-marzooq.com",
+    what: "Google's record of hussain-marzooq.com",
+    matters: "Google may stop seeing your old domain as yours.",
   },
 ];
 

@@ -49,7 +49,7 @@ export async function confirmDraft(db: Db, draft: NftDraftDoc, operationHash: st
   if (check.state === "none") return { state: "pending" };
   if (check.state === "waiting") return { state: "pending", level: check.level, head: check.head };
   if (check.state === "failed") {
-    return { state: "failed", error: `The chain refused the registration${check.errors.length ? ` (${check.errors.join(", ")})` : ""}.` };
+    return { state: "failed", error: `The chain refused the mint${check.errors.length ? ` (${check.errors.join(", ")})` : ""}.` };
   }
 
   const storage = await tzktStorage(TEZOS_CONTRACTS.collection);

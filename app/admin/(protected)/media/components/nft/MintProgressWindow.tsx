@@ -45,7 +45,7 @@ function MintWindow({ progress }: { progress: MintProgress }) {
           className="mt-5"
           steps={mintTrack(progress.listed)}
           current={step}
-          text={MINT_STEP_TEXT[step]}
+          text={detail?.kind === "along" ? `${MINT_STEP_TEXT[step]} ${detail.text}` : MINT_STEP_TEXT[step]}
           pool={MINT_STEP_LINES[step]}
           seed={progress.seed}
           detail={percent}

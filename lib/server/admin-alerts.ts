@@ -11,6 +11,7 @@ import type { PushPayload } from "@/lib/push-subscription";
 import type { WatchMessage } from "@/lib/watch-message";
 import { ADMIN_APPROVE_SIGN_IN_PATH } from "@/lib/auth/admin-next-path";
 import { adminInquiryHref, adminReviewHref } from "@/lib/admin-links";
+import { signInAsked, signInBlocked } from "@/lib/sign-in-alert";
 import { sourceLine, type InquirySource } from "@/lib/visit-source";
 
 export type AdminAlert =
@@ -71,7 +72,7 @@ export function adminAlertPush(alert: AdminAlert): PushPayload {
       const topic = alert.serviceName || alert.category;
       const main = topic ? `${topic} · ${snippet(alert.message)}` : snippet(alert.message);
       return {
-        title: `New inquiry — ${alert.name}`,
+        title: `New inquiry from ${alert.name}`,
         body: [main, sourceLine(alert.source)].filter(Boolean).join("\n"),
         url: adminInquiryHref(alert.id),
       };
@@ -79,21 +80,20 @@ export function adminAlertPush(alert: AdminAlert): PushPayload {
     case "testimonial": {
       const stars = alert.rating ? `${"★".repeat(alert.rating)}${"☆".repeat(5 - alert.rating)} · ` : "";
       return {
-        title: `New review — ${alert.name}`,
+        title: `New review from ${alert.name}`,
         body: `${stars}${snippet(alert.review)}`,
         url: adminReviewHref(alert.id),
       };
     }
     case "removal-request":
       return {
-        title: `Removal request — ${alert.personName || alert.slug}`,
+        title: `Removal request for ${alert.personName || alert.slug}`,
         body: snippet(alert.reason),
         url: "/admin/removal-requests",
       };
     case "sign-in-refused":
       return {
-        title: "Sign-in refused",
-        body: `${alert.device} · ${alert.reason === "wrong-number" ? "wrong number picked" : "rejected"}`,
+        ...signInBlocked(alert.device, alert.reason),
         url: alert.url,
       };
     case "watch":
@@ -149,7 +149,7 @@ export function queueAdminAlert(alert: AdminAlert) {
 
 async function deliverApprovalRequest(device: string) {
   try {
-    await sendAdminPush({ title: "Sign-in request", body: `${device} — approve?`, url: ADMIN_APPROVE_SIGN_IN_PATH });
+    await sendAdminPush({ ...signInAsked(device), url: ADMIN_APPROVE_SIGN_IN_PATH });
   } catch (error) {
     console.error("[admin-alert] sign-in approval push failed", error);
   }

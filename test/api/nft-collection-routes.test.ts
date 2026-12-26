@@ -84,10 +84,10 @@ describe("collection settings", () => {
     expect(memory.collections.nft_collections).toHaveLength(1);
     expect(memory.collections.admin_alerts).toEqual([
       expect.objectContaining({
-        title: "Collection prices changed",
+        title: "Your collection's prices changed",
         severity: "news",
         source: "you",
-        lines: ["Minimum price 5 tez · absolute minimum 2 tez · commercial rights minimum 20 tez · royalty 10%. Changed on Device · Browser."],
+        lines: ["Minimum price 5 XTZ, absolute minimum 2 XTZ, commercial rights minimum 20 XTZ, royalty 10%. You changed them on Device · Browser."],
       }),
     ]);
 

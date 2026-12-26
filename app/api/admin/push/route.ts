@@ -64,8 +64,8 @@ export async function DELETE(req: Request) {
     await recordChange(
       await getDb(),
       {
-        title: endpoint ? "Notifications turned off" : "Device removed from notifications",
-        body: `“${label}” no longer gets notifications. ${endpoint ? "Turned off" : "Removed"} on ${device}.`,
+        title: `Notifications are off on ${label}`,
+        body: `You ${endpoint ? "turned them off" : "removed it"} on ${device}. Not you? Change your password now.`,
         links: [{ label: "Open Notifications", href: adminDashboardHref("notifications") }],
         by: device,
       },

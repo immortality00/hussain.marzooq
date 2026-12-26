@@ -5,7 +5,7 @@ describe("chainFailure", () => {
   test("names a contract refusal found anywhere in the error", () => {
     expect(chainFailure(new Error('{"with":{"string":"BELOW_FLOOR"}}'))).toEqual({ cancelled: false, text: "The price is below this artwork's floor." });
     expect(chainFailure(Object.assign(new Error("failed"), { errors: [{ with: { string: "URI_USED" } }] })).text).toBe(
-      "This metadata is already registered."
+      "An artwork with this metadata is already minted."
     );
     expect(chainFailure({ data: [{ with: { string: "NOT_ADMIN" } }] }).text).toBe("This wallet isn't the collection's admin.");
   });

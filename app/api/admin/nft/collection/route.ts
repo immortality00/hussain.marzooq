@@ -36,7 +36,7 @@ async function handlePatch(req: Request) {
     const device = requestDevice(req);
     await recordChange(
       db,
-      { title: "Collection prices changed", body: `${settingsSummary(parsed.value)}. Changed on ${device}.`, links: [{ label: "Open the settings", href: adminNftHref("settings") }], by: device },
+      { title: "Your collection's prices changed", body: `${settingsSummary(parsed.value)}. You changed them on ${device}.`, links: [{ label: "Open the settings", href: adminNftHref("settings") }], by: device },
       new Date()
     );
   }

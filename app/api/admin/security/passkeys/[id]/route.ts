@@ -24,6 +24,6 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   if (outcome === "last") return noStoreJson({ ok: false, error: "The last passkey can't be removed." }, { status: 409 });
 
   const device = requestDevice(req);
-  await recordChange(await getDb(), { title: "Passkey removed", body: `“${name}” was removed on ${device}.`, links: [SECURITY_PLACE], by: device }, new Date());
+  await recordChange(await getDb(), { title: `Passkey removed: ${name}`, body: `It can't sign in to your admin any more. You removed it on ${device}.`, links: [SECURITY_PLACE], by: device }, new Date());
   return noStoreJson({ ok: true, security: await loadAdminSecurity() });
 }

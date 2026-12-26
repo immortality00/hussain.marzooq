@@ -5,7 +5,7 @@ import { alertsAddress, keepFindings } from "./alerting";
 import { checkBalances } from "./balances";
 import { deliverWatchAlert, undelivered } from "./deliver";
 import { checkDns, checkRegistry, checkWeb } from "./domains";
-import { SOURCE_LABELS, watchStates, type CheckSource, type ChecksWatchDoc } from "./state";
+import { SOURCE_SUBJECTS, watchStates, type CheckSource, type ChecksWatchDoc } from "./state";
 
 // The checks that run every 10 minutes (every fifth run of the watch): the domains and the wallets' balances. Each
 // source keeps its findings (lib/watch-findings.ts), each finding its own alert on the Alerts screen; each area sends
@@ -45,11 +45,11 @@ export async function runPeriodicChecks(db: Db, now: Date): Promise<void> {
   const sources: ChecksWatchDoc["sources"] = {};
   for (const area of AREAS) {
     const ids: string[] = [];
-    const shown: { label: string; update: SourceUpdate }[] = [];
+    const shown: { subject: string; update: SourceUpdate }[] = [];
     for (const source of area.sources) {
       const kept = await keepFindings(db, source, updates[source], now);
       ids.push(...kept.ids);
-      shown.push({ label: SOURCE_LABELS[source], update: kept.update });
+      shown.push({ subject: SOURCE_SUBJECTS[source], update: kept.update });
     }
     const message = findingsMessage(shown, alertsAddress(ids, area.url));
     const reached = message ? !undelivered(await deliverWatchAlert(message, "security", now)) : true;

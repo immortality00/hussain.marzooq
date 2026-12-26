@@ -27,7 +27,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
 
   const db = await getDb();
   const minted = await findMintedItem(db, id);
-  if (!minted) return refuse(404, "This artwork isn't registered from this site.");
+  if (!minted) return refuse(404, "This artwork wasn't minted on this site.");
 
   let found;
   try {
