@@ -43,6 +43,7 @@ vi.mock("@/lib/server/tzkt", () => {
     },
     tzktTransactionOrigins: async (ids: number[]) => new Map(ids.map((id) => [id, { hash: `op${id}`, signer: null }])),
     tzktTokenFacts: async () => new Map([["4", { name: "Muse", symbol: null, decimals: 0 }]]),
+    tzktBigMapEntries: async () => [],
     tzktContractFacts: async () => null,
     tzktStorage: async () => ({}),
   };

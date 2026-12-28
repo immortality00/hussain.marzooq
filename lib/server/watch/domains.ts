@@ -114,7 +114,7 @@ async function checkRecord(record: DnsExpectation): Promise<Finding | null> {
   return {
     key: `dns:${record.name}:${record.type}`,
     title: `${what} changed`,
-    text: `${record.matters} Not you? Put it back in Netlify → Domains → ${domain}.`,
+    text: `${record.matters} Not you? Put it back in Netlify → DNS → ${domain}.`,
     detail: `The record ${record.name} (${record.type}) now says: ${says(found)}. It should say: ${says(record.values)}.`,
     solved: { title: `${what} ${record.plural ? "are" : "is"} right again`, text: `${record.plural ? "They say what they" : "It says what it"} should: nothing to do.` },
   };

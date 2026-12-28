@@ -12,6 +12,8 @@ export type Wallets = {
   names: Map<string, string>;
   /** Every wallet that signs or receives for the collection. */
   wallets: Wallet[];
+  /** The sale and the offers contract, when paused. */
+  paused: Set<string>;
 };
 
 export async function readWallets(): Promise<Wallets> {
@@ -44,5 +46,6 @@ export async function readWallets(): Promise<Wallets> {
   names.set(sale, "your sale contract");
   names.set(payout, "your payout contract");
   names.set(offers, "your offers contract");
-  return { names, wallets };
+  const paused = new Set([...(saleStorage.paused === true ? [sale] : []), ...(offersStorage.paused === true ? [offers] : [])]);
+  return { names, wallets, paused };
 }

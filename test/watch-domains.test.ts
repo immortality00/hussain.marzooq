@@ -186,7 +186,7 @@ describe("checkDns", () => {
         {
           key: "dns:hussain.art:MX",
           title: "hussain.art's mail servers changed",
-          text: "Mail to your @hussain.art addresses may not reach you. Not you? Put it back in Netlify → Domains → hussain.art.",
+          text: "Mail to your @hussain.art addresses may not reach you. Not you? Put it back in Netlify → DNS → hussain.art.",
           detail: "The record hussain.art (MX) now says: 10 mx.attacker.example. It should say: 10 mx01.mail.icloud.com · 10 mx02.mail.icloud.com.",
           solved: { title: "hussain.art's mail servers are right again", text: "They say what they should: nothing to do." },
         },
@@ -218,7 +218,7 @@ describe("every record in his words", () => {
       const result = await checkDns();
       const [finding] = result.ok ? result.findings : [];
       expect(finding!.title).toMatch(/^(The|A|Google's|hussain\.art's|hussain-marzooq\.com's) .+ changed$/);
-      expect(finding!.text).toMatch(/\. Not you\? Put it back in Netlify → Domains → hussain(\.art|-marzooq\.com)\.$/);
+      expect(finding!.text).toMatch(/\. Not you\? Put it back in Netlify → DNS → hussain(\.art|-marzooq\.com)\.$/);
       // The record's own name and values are for the email.
       expect(`${finding!.title} ${finding!.text}`).not.toMatch(/_domainkey|_dmarc|SPF|DKIM|DMARC|CNAME|\bMX\b|\bTXT\b/);
       expect(finding!.detail).toContain(`The record ${record.name} (${record.type}) now says`);

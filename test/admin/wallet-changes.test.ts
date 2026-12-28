@@ -11,7 +11,7 @@ import {
   roleViews,
   type RoleView,
 } from "@/app/admin/(protected)/nft/lib/wallet-changes";
-import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
+import { shortWallet, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { ContractsState, ControlState, Votes } from "@/lib/server/nft-contracts-state";
 
 // The vote rules of hussain-nft-contracts (tezos/contracts/control.py, minters.py, payout.py), read back.
@@ -244,13 +244,33 @@ describe("in words", () => {
       "Every sale and royalty goes to tz1cmeU…RgLWq from then on."
     );
     expect(roleAsk(admin, { kind: "withdraw" }, "", ADMIN, NOW).question).toMatchObject({ action: "Cancel the change", cancelLabel: "Keep it" });
-    expect(minterAsk({ kind: "remove" }, TEZOS_CONTRACTS.offers, NOW).question).toMatchObject({
-      detail: "You can't accept an offer for a copy the collection holds until it is a minter again.",
+  });
+
+  test("the contracts allowed to sell: his own by name, in the words of their alerts, any other by its address", () => {
+    const { sale, offers } = TEZOS_CONTRACTS;
+    expect(minterAsk({ kind: "remove" }, sale, NOW)).toEqual({
+      question: { heading: "Remove your sale contract?", detail: "Nobody can buy on your site until it is voted in again.", action: "Remove", variant: "danger" },
+      done: "Your sale contract can't sell any more.",
     });
-    expect(minterAsk({ kind: "remove" }, TEZOS_CONTRACTS.sale, NOW).question).toMatchObject({
-      detail: "Nothing can be collected until it is a minter again.",
-      variant: "danger",
+    expect(minterAsk({ kind: "remove" }, offers, NOW).question).toMatchObject({
+      heading: "Remove your offers contract?",
+      detail: "You can't accept offers for copies your collection holds until it is voted in again.",
     });
+    expect(minterAsk({ kind: "remove" }, MINTER, NOW)).toMatchObject({
+      question: { heading: `Remove ${shortWallet(MINTER)}?`, detail: "It can't sell your art any more." },
+      done: `${shortWallet(MINTER)} can't sell any more.`,
+    });
+    expect(minterAsk({ kind: "change" }, sale, NOW)).toMatchObject({
+      question: { heading: "Vote to let your sale contract sell your art?", detail: sale },
+      done: "Vote cast for your sale contract.",
+    });
+    expect(minterAsk({ kind: "agree", candidate: sale }, sale, NOW).done).toBe("Your sale contract can sell your art.");
+    expect(minterAsk({ kind: "change" }, MINTER, NOW)).toMatchObject({
+      question: { heading: "Vote to let this contract sell your art?", detail: MINTER },
+      done: `Vote cast for ${shortWallet(MINTER)}.`,
+    });
+    expect(minterAsk({ kind: "confirm" }, offers, NOW).question.heading).toBe("Let your offers contract sell your art?");
+    expect(minterAsk({ kind: "object" }, MINTER, NOW).question.heading).toBe("Object to this contract selling your art?");
   });
 });
 

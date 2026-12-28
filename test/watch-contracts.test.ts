@@ -17,6 +17,9 @@ const { chain, sent } = vi.hoisted(() => ({
     /** What TzKT knows each token of the collection is called, and each outside contract. */
     names: new Map<string, string>(),
     contracts: new Map<string, { name: string | null; maker: string | null; since: string | null }>(),
+    /** Whether all sales are paused, and the contracts allowed to sell: null when TzKT doesn't answer. */
+    paused: false,
+    sellers: [] as string[] | null,
   },
   sent: [] as { title: string; body: string; kind: string; reached: boolean; failed: boolean }[],
 }));
@@ -45,7 +48,16 @@ vi.mock("@/lib/server/tzkt", () => {
       up();
       return chain.contracts.get(address) ?? null;
     },
-    tzktStorage: async () => ({ administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", guardian: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", payout: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb" }),
+    tzktStorage: async () => ({
+      administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
+      guardian: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb",
+      payout: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb",
+      paused: chain.paused,
+    }),
+    tzktBigMapEntries: async () => {
+      if (!chain.sellers) throw new Error("TzKT did not answer: timeout");
+      return chain.sellers.map((key) => ({ key, value: {} }));
+    },
   };
 });
 vi.mock("@/lib/server/watch/deliver", () => ({
@@ -83,6 +95,8 @@ beforeEach(() => {
   chain.eventReads = 0;
   chain.names.clear();
   chain.contracts.clear();
+  chain.paused = false;
+  chain.sellers = [TEZOS_CONTRACTS.sale, TEZOS_CONTRACTS.offers];
   sent.length = 0;
   delivery.next = [];
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -284,6 +298,33 @@ describe("the names in an alert", () => {
     expect(sent.map((alert) => alert.title)).toEqual(["An outside contract can sell your art", "An outside contract can sell your art"]);
     expect(sent[0]!.body).toContain("which calls itself “Old offers” and was made by your admin wallet on 23 Nov 2026.");
     expect(sent[1]!.body).toContain("The contract is KT1XnTn…KWR8o.");
+  });
+});
+
+describe("what collectors can do is read with the events", () => {
+  const { collection, sale, offers } = TEZOS_CONTRACTS;
+  const bodies = () => sent.map((alert) => alert.body);
+
+  test("the sale contract voted in while all sales are paused", async () => {
+    Object.assign(chain, { paused: true, sellers: [sale, offers] });
+    await checkContracts(db, T0);
+    emit("minter_added", sale, 990, collection);
+    await checkContracts(db, minutes(2));
+    expect(bodies()[0]).toMatch(/Collectors can buy on your site once your admin wallet resumes all sales in Collections → Contracts → Sale\.$/);
+  });
+
+  test("sales resumed while the sale contract is out; not known, the alert is sent all the same", async () => {
+    Object.assign(chain, { paused: false, sellers: [offers] });
+    await checkContracts(db, T0);
+    emit("all_paused", false, 990);
+    await checkContracts(db, minutes(2));
+    chain.sellers = null;
+    emit("all_paused", false, 991);
+    await checkContracts(db, minutes(4));
+    expect(bodies()).toEqual([
+      "Your admin wallet resumed them. Collectors can buy again once your sale contract is voted in again in Collections → Contracts → Minters.",
+      "Your admin wallet resumed them. Collectors can buy again.",
+    ]);
   });
 });
 

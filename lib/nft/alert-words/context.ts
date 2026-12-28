@@ -36,6 +36,10 @@ export type WatchAlertContext = {
   contracts?: Map<string, ContractFacts>;
   /** The tokens royalties arrived in, by `tokenKey`. */
   tokens?: Map<string, TokenFacts>;
+  /** The site's own contracts whose sales are paused now, and every contract allowed to sell now: what a message says
+   * collectors can do is true when he reads it. Not known: taken as open. */
+  paused?: Set<string>;
+  sellers?: Set<string>;
 };
 
 /** One thing told: a message of its own, or a line of a message about several. */
@@ -67,6 +71,19 @@ export const joined = (parts: string[]) => (parts.length <= 1 ? (parts[0] ?? "")
 
 /** One of his wallets or contracts by its name, anyone else by a short address. */
 export const who = (ctx: WatchAlertContext, address: string) => ctx.names.get(address) ?? shortWallet(address);
+
+/** Where he lets a contract sell or stops it, and where all sales are resumed. */
+export const SELLERS = "Collections → Contracts → Minters";
+export const SALE_ROW = "Collections → Contracts → Sale";
+
+/** What must happen first before one of the site's contracts can sell, to end a sentence saying it can; else "". */
+export function onceSelling(ctx: WatchAlertContext, contract: string): string {
+  const voted = ctx.sellers && !ctx.sellers.has(contract) ? `${who(ctx, contract)} is voted in again` : "";
+  const resumed = ctx.paused?.has(contract) ? "your admin wallet resumes all sales" : "";
+  if (voted && resumed) return ` once ${voted} and ${resumed}, in Collections → Contracts`;
+  if (voted) return ` once ${voted} in ${SELLERS}`;
+  return resumed ? ` once ${resumed} in ${SALE_ROW}` : "";
+}
 
 const NAME_MAX = 60;
 

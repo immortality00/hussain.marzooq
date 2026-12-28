@@ -1,6 +1,7 @@
 import type { EmailContent } from "@/lib/server/email";
 import { frame, headline, paragraph, pill, plainLink, quote, SIGN_OFF } from "@/lib/server/email-frame";
 import { adminInquiryHref, adminReviewHref } from "@/lib/admin-links";
+import { netlifyFunctionHref } from "@/lib/netlify-pages";
 import { signInBlocked } from "@/lib/sign-in-alert";
 import type { WatchLink, WatchMessage } from "@/lib/watch-message";
 import { sourceLine, type InquirySource } from "@/lib/visit-source";
@@ -88,6 +89,20 @@ export function signInRefusedAlert(data: { device: string; reason: "rejected" | 
     heading: title,
     lines: [body],
     action: { href: `${baseUrl}${data.url}`, label: "Open in admin" },
+  });
+}
+
+/** It waits at Resend and goes out only when the watch has been silent for an hour (lib/server/watch/stopped-email.ts). */
+export function checksStoppedEmail(): EmailContent {
+  return alertEmail({
+    subject: "Your site's checks have stopped",
+    heading: "Your site's checks have stopped",
+    lines: [
+      "They haven't run for about an hour. Until they work again, nothing tells you about sales, offers, votes on your contracts, or problems with your site.",
+      "First open hussain.art. If it doesn't open, your site is down, and Netlify says why. If it opens, the page below shows what stopped the checks.",
+      "You get a message when they work again.",
+    ],
+    action: { href: netlifyFunctionHref("watch"), label: "Open the checks in Netlify" },
   });
 }
 

@@ -10,7 +10,10 @@ import {
   IN_PAYOUT_WALLET,
   joined,
   later,
+  onceSelling,
   record,
+  SALE_ROW,
+  SELLERS,
   startSentence,
   text,
   who,
@@ -31,8 +34,6 @@ const VOTE_COUNTS_MS = 9 * 24 * HOUR_MS;
 const APPROVAL_OPEN_MS = 7 * 24 * HOUR_MS;
 
 const WALLETS = "Collections → Wallets";
-const SELLERS = "Collections → Contracts → Minters";
-const SALE_ROW = "Collections → Contracts → Sale";
 
 type Role = "admin" | "guardian" | "payout";
 type Action = "vote" | "objection" | "changed";
@@ -106,9 +107,9 @@ function tellRole(role: Role, action: Action, events: ContractEvent[], ctx: Watc
 
 // What the site's two selling contracts are for: what works once one may sell, and what stops once it may not.
 const SITE_SELLERS: Record<string, { works: string; stops: string }> = {
-  [TEZOS_CONTRACTS.sale]: { works: "Collectors can buy on your site.", stops: "Nobody can buy on your site" },
+  [TEZOS_CONTRACTS.sale]: { works: "Collectors can buy on your site", stops: "Nobody can buy on your site" },
   [TEZOS_CONTRACTS.offers]: {
-    works: "You can accept offers for copies your collection holds.",
+    works: "You can accept offers for copies your collection holds",
     stops: "You can't accept offers for copies your collection holds",
   },
 };
@@ -129,7 +130,7 @@ function tellSeller(minter: string, events: ContractEvent[], ctx: WatchAlertCont
   if (added) {
     const how = vote ? "Both your wallets voted for it." : "One of your wallets voted for it, and the other didn't object for 48 hours.";
     return site
-      ? { title: `${startSentence(name)} can sell your art`, text: `${how} ${site.works}`, place }
+      ? { title: `${startSentence(name)} can sell your art`, text: `${how} ${site.works}${onceSelling(ctx, minter)}.`, place }
       : {
           title: "An outside contract can sell your art",
           text: `${how} Didn't add it yourself? Remove it now in ${SELLERS}.${facts}`,
@@ -172,8 +173,10 @@ function tellPause(events: ContractEvent[], ctx: WatchAlertContext, signer: stri
   const by = (done: string) => (signer ? `${startSentence(who(ctx, signer))} ${done} them.` : `They were ${done}.`);
   const place: NftFocus = "sale";
   if (!paused) {
-    const open = sales && offers ? "Collectors can buy and make offers." : sales ? "Collectors can buy again." : "Collectors can make offers again.";
-    return { title: sales ? "All sales are open again" : "Offers are open again", text: `${by("resumed")} ${open}`, place };
+    const once = onceSelling(ctx, TEZOS_CONTRACTS.sale);
+    const buy = once ? `make offers, and buy${once}` : "buy and make offers";
+    const open = sales && offers ? buy : sales ? `buy again${once}` : "make offers again";
+    return { title: sales ? "All sales are open again" : "Offers are open again", text: `${by("resumed")} Collectors can ${open}.`, place };
   }
   const shut = sales && offers ? "Nobody can buy your art or make an offer" : sales ? "Nobody can buy your art" : "Nobody can make an offer, and none can be accepted,";
   return {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { inquiryAlert, removalAlert, reviewAlert, signInRefusedAlert, watchAlert } from "@/lib/server/alert-emails";
+import { checksStoppedEmail, inquiryAlert, removalAlert, reviewAlert, signInRefusedAlert, watchAlert } from "@/lib/server/alert-emails";
 
 const BASE = "https://hussain.art";
 
@@ -54,6 +54,22 @@ describe("admin alert emails", () => {
     const blocked = signInRefusedAlert({ device: "Mac · Safari", reason: "wrong-number", url: "/admin/alerts" }, BASE);
     expect(blocked.subject).toBe("Sign-in blocked: Mac · Safari");
     expect(blocked.text).toContain("Mac · Safari had your password, but the wrong number was picked. Not you? Change your password now.");
+  });
+
+  test("the email for stopped checks says what it means, where to look first, and opens the checks' page", () => {
+    const email = checksStoppedEmail();
+    expect(email.subject).toBe("Your site's checks have stopped");
+    expect(email.text).toBe(
+      [
+        "Your site's checks have stopped",
+        "They haven't run for about an hour. Until they work again, nothing tells you about sales, offers, votes on your contracts, or problems with your site.",
+        "First open hussain.art. If it doesn't open, your site is down, and Netlify says why. If it opens, the page below shows what stopped the checks.",
+        "You get a message when they work again.",
+        "Open the checks in Netlify: https://app.netlify.com/projects/hussain-marzooq/functions/watch",
+        "—\nHussain.Art — Dubai based, available worldwide.",
+      ].join("\n\n")
+    );
+    expect(email.html).toContain('href="https://app.netlify.com/projects/hussain-marzooq/functions/watch"');
   });
 
   test("a watch alert prints every address it names, each under its own words", () => {

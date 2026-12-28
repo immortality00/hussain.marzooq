@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import { adminAlertHref, adminAlertsHref } from "@/lib/admin-links";
-import { findingLinks, findingSeverity, type AlertLink } from "@/lib/alerts";
+import { findingLinks, findingSeverity, type AlertLink, type AlertSource } from "@/lib/alerts";
 import { clearAlert, raiseAlert, remindAlert, type AlertInput } from "@/lib/server/alerts/records";
 import { uncheckedWords, type FindingRecord, type SourceUpdate } from "@/lib/watch-findings";
 import { wholeSentences, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
@@ -60,11 +60,20 @@ export async function keepChecksBack(db: Db, message: WatchMessage, now: Date): 
   return id ? { ...message, url: adminAlertHref(id) } : message;
 }
 
+/** News about the watch itself (it works again after it had stopped), kept once. */
+export async function keepWatchNews(db: Db, key: string, message: WatchMessage, now: Date): Promise<WatchMessage> {
+  const input: AlertInput = { key, severity: "news", source: "watch", ...textOf(message), links: [] };
+  const record = await kept(`“${message.title}”`, () => raiseAlert(db, input, now, { once: true }));
+  return record ? { ...message, url: adminAlertHref(record.id) } : message;
+}
+
+const ALERT_SOURCES: Record<CheckSource, AlertSource> = { registry: "domains", dns: "domains", web: "domains", balances: "wallets", backup: "watch" };
+
 function findingInput(source: CheckSource, finding: FindingRecord): AlertInput {
   return {
     key: `finding:${finding.key}`,
     severity: findingSeverity(finding.key),
-    source: source === "balances" ? "wallets" : "domains",
+    source: ALERT_SOURCES[source],
     title: finding.title,
     body: wholeSentences(finding.text),
     lines: [finding.text, ...(finding.detail ? [finding.detail] : [])],

@@ -11,9 +11,13 @@ import type { ChainAction } from "./useChainAction";
 /** Whether sales are paused: the sale contract's listings or the offers contract's offers (one switch pauses both). */
 export const allSalesPaused = (contracts: ContractsState) => contracts.sale.paused || contracts.offers.paused;
 
-/** Whether every listing can be collected, at the end of the Sale row; paused is red, as the watch's alert about it. */
-export function SalesState({ paused }: { paused: boolean }) {
-  return <ChainFact attention={paused ? "serious" : undefined}>{paused ? "All sales paused" : "All sales open"}</ChainFact>;
+/** Whether the sale contract may sell at all: removed from the minters, it can't. */
+const mayBuy = (contracts: ContractsState) => contracts.collection.minters.includes(contracts.sale.address);
+
+/** Whether every listing can be collected, at the end of the Sale row; red when none can, as the watch's alert about it. */
+export function SalesState({ contracts }: { contracts: ContractsState }) {
+  const stopped = allSalesPaused(contracts) ? "All sales paused" : mayBuy(contracts) ? null : "Nobody can buy";
+  return <ChainFact attention={stopped ? "serious" : undefined}>{stopped ?? "All sales open"}</ChainFact>;
 }
 
 /** The switch for every sale at once — the Sale contract's listings and the offers contract's offers, in one approval:
@@ -42,7 +46,11 @@ export function SalesBlock({ contracts, me, action }: { contracts: ContractsStat
               },
           calls: () => pauseAllCalls(!paused),
           afterConfirmed: () => syncAllMintedTokens(!paused),
-          done: paused ? "All sales resumed. The NFT page shows them again." : "All sales paused. The NFT page shows every listing as Paused.",
+          done: !paused
+            ? "All sales paused. The NFT page shows every listing as Paused."
+            : mayBuy(contracts)
+              ? "All sales resumed. The NFT page shows them again."
+              : "All sales resumed. Nobody can buy until your sale contract is voted in again.",
         })
       }
     >

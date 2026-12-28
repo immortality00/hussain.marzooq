@@ -3,10 +3,10 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { SourceState } from "@/lib/watch-findings";
 
 // The watch's own records in "watch_state", one document each: the lease that keeps two runs apart, where the contract
-// check got to, and what the domain and balance checks found. Its alerts are kept on the Alerts screen ("admin_alerts",
+// check got to, what the domain, balance and backup checks found, and the email that waits in case the watch stops. Its alerts are kept on the Alerts screen ("admin_alerts",
 // lib/server/alerts). Nothing in it is an asset; the daily backup keeps it.
 
-export type CheckSource = "registry" | "dns" | "web" | "balances";
+export type CheckSource = "registry" | "dns" | "web" | "balances" | "backup";
 
 export type LeaseDoc = { _id: "lease"; until: Date };
 
@@ -86,6 +86,7 @@ export const SOURCE_SUBJECTS: Record<CheckSource, string> = {
   dns: "your domains' records",
   web: "your site's addresses",
   balances: "your wallets' balances",
+  backup: "your daily backup",
 };
 
 /**

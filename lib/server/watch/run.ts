@@ -3,20 +3,23 @@ import { runPeriodicChecks } from "./checks";
 import { checkContracts } from "./contracts";
 import { runSiteUpkeep } from "./site";
 import { withLease } from "./state";
+import { holdStoppedEmail } from "./stopped-email";
 
 /**
  * One run of the watch (POST /api/watch, every 2 minutes): the contracts' new events, the site's upkeep (pages whose
- * content changed with the clock, missing video thumbnails, the NFT chain sync), and every 10 minutes the domains and
- * the wallets' balances. Never throws — a failure is logged and the next run tries again.
+ * content changed with the clock, missing video thumbnails, the NFT chain sync), and every 10 minutes the domains, the
+ * wallets' balances and the daily backup. Never throws — a failure is logged and the next run tries again. A run whose
+ * checks broke counts as none: an hour without one that works, and the email that waits at Resend goes out.
  */
 export async function runWatch(now: Date = new Date()): Promise<void> {
   try {
     const db = await getDb();
     const ran = await withLease(db, now, async () => {
-      const results = await Promise.allSettled([checkContracts(db, now), runPeriodicChecks(db, now), runSiteUpkeep(db, now)]);
-      for (const result of results) {
-        if (result.status === "rejected") console.error("[watch] check failed:", result.reason);
-      }
+      const checks = await Promise.allSettled([checkContracts(db, now), runPeriodicChecks(db, now), runSiteUpkeep(db, now)]);
+      const broken = checks.filter((check) => check.status === "rejected");
+      for (const { reason } of broken) console.error("[watch] check failed:", reason);
+      if (broken.length) return;
+      await holdStoppedEmail(db, now).catch((error) => console.error("[watch] the email for stopped checks:", error));
     });
     if (!ran) console.info("[watch] another run is still going; skipped");
   } catch (error) {

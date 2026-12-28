@@ -4,18 +4,19 @@ import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { SourceResult } from "@/lib/watch-findings";
 
-// The checks every 10 minutes: balances under 1 XTZ, one alert per area (the domains; the wallets), an alert only on a
-// finding's second run, and one that reached nobody sent again on the next run.
+// The checks every 10 minutes: balances under 1 XTZ, one alert per area (the domains; the wallets; the backup), an alert
+// only on a finding's second run, and one that reached nobody sent again on the next run.
 
 const { results, sent, balances, royalties, delivery, outcome } = vi.hoisted(() => {
-  const results = { registry: null, dns: null, web: null } as Record<"registry" | "dns" | "web", SourceResult | Error | null>;
+  type Mocked = "registry" | "dns" | "web" | "backup";
+  const results = { registry: null, dns: null, web: null, backup: null } as Record<Mocked, SourceResult | Error | null>;
   return {
     results,
     sent: [] as { title: string; lines: string[]; url: string }[],
     balances: new Map<string, number>(),
     royalties: { waiting: 0 },
     delivery: { next: [] as { reached: boolean; failed: boolean }[] },
-    outcome: (source: "registry" | "dns" | "web") => async () => {
+    outcome: (source: Mocked) => async () => {
       const result = results[source];
       if (result instanceof Error) throw result;
       return result ?? { ok: true, findings: [] };
@@ -24,6 +25,7 @@ const { results, sent, balances, royalties, delivery, outcome } = vi.hoisted(() 
 });
 
 vi.mock("@/lib/server/watch/domains", () => ({ checkRegistry: outcome("registry"), checkDns: outcome("dns"), checkWeb: outcome("web") }));
+vi.mock("@/lib/server/watch/backup", () => ({ checkBackup: outcome("backup") }));
 vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async (contract: string) =>
     contract === TEZOS_CONTRACTS.payout
@@ -52,7 +54,7 @@ const lockOff: SourceResult = { ok: true, findings: [{ key: "registry:hussain.ar
 
 beforeEach(() => {
   resetMemoryDb();
-  results.registry = results.dns = results.web = null;
+  results.registry = results.dns = results.web = results.backup = null;
   sent.length = 0;
   delivery.next = [];
   royalties.waiting = 0;
@@ -153,6 +155,20 @@ describe("runPeriodicChecks", () => {
 
     await runPeriodicChecks(db, at(20));
     expect(sent).toHaveLength(2);
+  });
+
+  test("a missing backup is an alert of the watch's own, and ends once a copy is there", async () => {
+    results.backup = { ok: true, findings: [{ key: "backup:daily", title: "Last night's backup is missing", text: "Nothing is lost.", solved: { title: "Your site is backed up again", text: "A new copy of its data is saved." } }] };
+    await runPeriodicChecks(db, T0);
+    await runPeriodicChecks(db, at(10));
+    results.backup = null;
+    await runPeriodicChecks(db, at(20));
+    const [kept] = memory.collections.admin_alerts as { _id: unknown; severity: string; source: string; normalAt: Date | null }[];
+    expect(kept).toMatchObject({ severity: "warning", source: "watch", normalAt: at(20) });
+    expect(sent.map(({ title, url }) => [title, url])).toEqual([
+      ["Last night's backup is missing", `/admin/alerts?alert=${String(kept!._id)}`],
+      ["Your site is backed up again", `/admin/alerts?alert=${String(kept!._id)}`],
+    ]);
   });
 
   test("an alert that reached nobody is sent again next run", async () => {

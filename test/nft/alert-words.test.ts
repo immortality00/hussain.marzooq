@@ -276,6 +276,51 @@ describe("who controls the contracts", () => {
   });
 });
 
+describe("nobody is told collectors can buy while they can't", () => {
+  const RESUMED = "once your admin wallet resumes all sales in Collections → Contracts → Sale.";
+  const VOTED = "once your sale contract is voted in again in Collections → Contracts → Minters.";
+  const says = (state: Pick<WatchAlertContext, "paused" | "sellers">, ...events: ContractEvent[]) => {
+    const [message, ...more] = messages(events, { ...alertContext(), ...state });
+    expect(more).toEqual([]);
+    return message!.body;
+  };
+  const voted = (minter: string) => [event(collection, "minter_vote", { by_admin: true, minter, approved: true }), event(collection, "minter_added", minter)];
+  const resumed = [event(sale, "all_paused", false), event(offers, "all_paused", false)];
+
+  test("a contract voted in while all sales are paused", () => {
+    const paused = { paused: new Set([sale, offers]), sellers: new Set([sale, offers]) };
+    expect(says(paused, ...voted(sale))).toBe(`Both your wallets voted for it. Collectors can buy on your site ${RESUMED}`);
+    expect(says(paused, ...voted(offers))).toBe(`Both your wallets voted for it. You can accept offers for copies your collection holds ${RESUMED}`);
+  });
+
+  test("sales resumed while the sale contract is still out", () => {
+    const out = { paused: new Set<string>(), sellers: new Set([offers]) };
+    expect(says(out, ...resumed)).toBe(`Your admin wallet resumed them. Collectors can make offers, and buy ${VOTED}`);
+    expect(says(out, event(sale, "all_paused", false))).toBe(`Your admin wallet resumed them. Collectors can buy again ${VOTED}`);
+  });
+
+  test("an artwork put on sale, or back on sale", () => {
+    const paused = { paused: new Set([sale]), sellers: new Set([sale]) };
+    const both = { paused: new Set([sale]), sellers: new Set<string>() };
+    expect(says(paused, listing())).toBe(`Collectors can buy it, up to 5 copies per wallet, ${RESUMED}`);
+    expect(says(paused, listing({ max_per_wallet: "0" }))).toBe(`Collectors can buy it ${RESUMED}`);
+    expect(says(paused, listing({ start: "2026-12-05T10:00:00Z", max_per_wallet: "1" }))).toBe(`Collectors can buy it from 5 Dec 2026, 14:00 Dubai time, one per wallet, ${RESUMED}`);
+    expect(says(paused, minted({ cap: "1" }), listing({ max_per_wallet: "1" }))).toBe(`It's a 1/1. Collectors can buy it ${RESUMED}`);
+    expect(says(both, event(sale, "sale_paused", { token_id: "2", paused: false }))).toBe(
+      "Collectors can buy it again once your sale contract is voted in again and your admin wallet resumes all sales, in Collections → Contracts."
+    );
+  });
+
+  test("open, or not known: the plain words", () => {
+    const open = { paused: new Set<string>(), sellers: new Set([sale, offers]) };
+    for (const state of [open, {}]) {
+      expect(says(state, ...voted(sale))).toBe("Both your wallets voted for it. Collectors can buy on your site.");
+      expect(says(state, ...resumed)).toBe("Your admin wallet resumed them. Collectors can buy and make offers.");
+      expect(says(state, listing())).toBe("Collectors can buy it now, up to 5 copies per wallet.");
+    }
+  });
+});
+
 describe("a contract outside the site: what it is, who made it, what to do", () => {
   const FACTS = "The contract is KT1RJ6P…dxton, which calls itself “Old offers” and was made by your admin wallet on 23 Nov 2026.";
 

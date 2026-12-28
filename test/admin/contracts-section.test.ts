@@ -45,7 +45,7 @@ test("each contract's address, the minters as their own row, and no line added u
   show(base);
   for (const title of ["Collection", "Minters", "Sale", "Payout"]) expect(screen.getByText(title)).toBeTruthy();
   expect(screen.getByRole("link", { name: /Sale contract$/ }).textContent).toBe(`${TEZOS_CONTRACTS.sale} · Sale contract`);
-  expect(screen.getByText("7 registered")).toBeTruthy();
+  expect(screen.getByText("7 minted")).toBeTruthy();
   for (const added of ["Holds the artworks", "Sells copies at the prices listed", "Passes every sale and royalty on to the payout wallet", "Minter"]) {
     expect(screen.queryByText(added)).toBeNull();
   }
@@ -60,6 +60,22 @@ test("a minter voted for and every sale paused show red, in their own rows", () 
   });
   expect(screen.getByText("All sales paused").className).toContain("text-destructive");
   expect(screen.getByRole("link", { name: "KT1Minter" }).nextElementSibling?.className).toContain("destructive");
+});
+
+test("the sale contract removed: nobody can buy, whatever its own pause says", () => {
+  const removed = { ...base, collection: { ...base.collection, minters: [TEZOS_CONTRACTS.offers] } };
+  show(removed);
+  expect(screen.getByText("Nobody can buy").className).toContain("text-destructive");
+  cleanup();
+
+  const run = show({ ...removed, sale: { ...base.sale, paused: true } }, ADMIN);
+  expect(screen.getByText("All sales paused")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Resume all sales" }));
+  expect(run.mock.calls[0]![0].done).toBe("All sales resumed. Nobody can buy until your sale contract is voted in again.");
+  cleanup();
+
+  show(base);
+  expect(screen.getByText("All sales open").className).not.toContain("text-destructive");
 });
 
 test("royalties paid in objkt's wrapped tez: seen by everyone, sent on by the admin wallet or the guardian, only to the payout wallet", async () => {

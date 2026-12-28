@@ -1,31 +1,26 @@
-import { Resend } from "resend";
+import type { Resend } from "resend";
 import { postSender, siteSender, type EmailContent } from "@/lib/server/email";
+import { fullAccessResend } from "@/lib/server/resend-full-access";
 
 /** The Resend segment that holds confirmed blog subscribers; found by name, created on first use. */
 export const BLOG_SEGMENT_NAME = "Blog subscribers";
 
 type ResendError = { name: string; message: string };
 
-let client: { key: string; resend: Resend } | null = null;
 let segmentId: string | null = null;
-
-function audienceKey() {
-  return (process.env.RESEND_AUDIENCE_KEY ?? "").trim();
-}
 
 /**
  * Sign-ups and post emails need both a Full-access key (`RESEND_AUDIENCE_KEY` — contacts and broadcasts are not
  * open to a Sending-access key) and press@ on the verified domain.
  */
 export function subscriptionsReady() {
-  return Boolean(audienceKey() && siteSender("press"));
+  return Boolean(fullAccessResend() && siteSender("press"));
 }
 
 function audience(): Resend {
-  const key = audienceKey();
-  if (!key) throw new Error("RESEND_AUDIENCE_KEY is not set.");
-  if (client?.key !== key) client = { key, resend: new Resend(key) };
-  return client.resend;
+  const resend = fullAccessResend();
+  if (!resend) throw new Error("RESEND_AUDIENCE_KEY is not set.");
+  return resend;
 }
 
 function refused(action: string, error: ResendError) {

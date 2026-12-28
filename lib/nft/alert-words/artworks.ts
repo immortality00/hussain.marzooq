@@ -1,7 +1,8 @@
 import { cut, dubaiTime } from "@/lib/watch-message";
 import { FREE_MUTEZ } from "../mint-fields";
 import { priceText } from "../purchase";
-import { artwork, count, record, startSentence, text, type ContractEvent, type Told, type WatchAlertContext } from "./context";
+import { TEZOS_CONTRACTS } from "../tezos-contracts";
+import { artwork, count, onceSelling, record, startSentence, text, type ContractEvent, type Told, type WatchAlertContext } from "./context";
 
 // What changed on an artwork, in his words. The changes one step makes are told together: a mint with its price, a
 // listing with its commercial rights, a closed edition with the listing it took off.
@@ -21,30 +22,32 @@ const MINUTE_MS = 60_000;
 
 type Listing = { title: string; when: string };
 
-/** A listing: how the title says it, and when and how many can be bought. `single`: a 1/1, which needs no limit. */
-function listing(event: ContractEvent, single = false): Listing {
+/** A listing: how the title says it, and when and how many can be bought. `once`: what must happen first, else "".
+ * `single`: a 1/1, which needs no limit. */
+function listing(event: ContractEvent, once: string, single = false): Listing {
   const payload = record(event.payload);
   const price = count(payload.price);
   const free = price <= FREE_MUTEZ;
   const start = text(payload.start);
   const later = start !== "" && Date.parse(start) > Date.parse(event.timestamp) + MINUTE_MS;
-  const from = later ? `from ${dubaiTime(start)}` : "now";
+  const from = later ? ` from ${dubaiTime(start)}` : once ? "" : " now";
   const until = text(payload.end) ? `, until ${dubaiTime(text(payload.end))}` : "";
   const most = count(payload.max_per_wallet);
   const limit = !most || single ? "" : most === 1 ? ", one per wallet" : `, up to ${most} copies per wallet`;
   const title = free ? (later ? "will be free to collect" : "is free to collect") : `${later ? "goes" : "is"} on sale for ${priceText(price)}`;
-  return { title, when: `Collectors can ${free ? "take" : "buy"} it ${from}${until}${limit}.` };
+  const terms = `${from}${until}${limit}`;
+  return { title, when: `Collectors can ${free ? "take" : "buy"} it${terms}${terms && once ? "," : ""}${once}.` };
 }
 
 const rightsPrice = (event: ContractEvent | undefined) =>
   event ? ` Its commercial rights are for sale too, for ${priceText(count(record(event.payload).price))}.` : "";
 
-function minted(event: ContractEvent, name: string, listed: ContractEvent | undefined, rights: ContractEvent | undefined): Told {
+function minted(event: ContractEvent, name: string, once: string, listed: ContractEvent | undefined, rights: ContractEvent | undefined): Told {
   const payload = record(event.payload);
   const cap = count(payload.cap);
   const edition = cap === 1 ? "a 1/1" : cap > 1 ? `an edition of ${cap}` : `an open edition until ${dubaiTime(text(payload.mint_end))}`;
   if (listed) {
-    const sale = listing(listed, cap === 1);
+    const sale = listing(listed, once, cap === 1);
     return { title: `${name} is minted and ${sale.title.replace(/^is /, "")}`, text: `It's ${edition}. ${sale.when}${rightsPrice(rights)}` };
   }
   // His own sale is bound by it, through whichever contract; a collector may resell at any price.
@@ -63,17 +66,17 @@ function closed(event: ContractEvent, name: string): Told {
 }
 
 /** One change on its own. */
-function change(event: ContractEvent, name: string): Told {
+function change(event: ContractEvent, name: string, once: string): Told {
   const payload = record(event.payload);
   switch (event.tag) {
     case "sale_set": {
-      const sale = listing(event);
+      const sale = listing(event, once);
       return { title: `${name} ${sale.title}`, text: sale.when };
     }
     case "sale_paused":
       return payload.paused === true
         ? { title: `The sale of ${name} is paused`, text: "Nobody can buy it until you resume it." }
-        : { title: `${name} is back on sale`, text: "Collectors can buy it again." };
+        : { title: `${name} is back on sale`, text: `Collectors can buy it again${once}.` };
     case "sale_removed":
       return { title: `${name} is no longer on sale`, text: "Nobody can buy it until you put it on sale again." };
     case "commercial_price_set":
@@ -99,6 +102,7 @@ function change(event: ContractEvent, name: string): Told {
 /** Everything one check found about one artwork, oldest first. */
 export function tellArtwork(tokenId: string, events: ContractEvent[], ctx: WatchAlertContext): Told {
   const name = startSentence(artwork(ctx, tokenId));
+  const once = onceSelling(ctx, TEZOS_CONTRACTS.sale);
   let left = [...events];
   /** The one event with this tag, when there is exactly one: changed twice, each change is told. */
   const take = (tag: string) => {
@@ -111,7 +115,7 @@ export function tellArtwork(tokenId: string, events: ContractEvent[], ctx: Watch
   const told: Told[] = [];
   const mint = take("registered");
   const end = take("retired") ?? take("closed");
-  if (mint) told.push(minted(mint, name, take("sale_set"), take("commercial_price_set")));
+  if (mint) told.push(minted(mint, name, once, take("sale_set"), take("commercial_price_set")));
   if (end) {
     // Closing or retiring takes its listing off in the same approval: the end says it.
     take("sale_removed");
@@ -120,7 +124,7 @@ export function tellArtwork(tokenId: string, events: ContractEvent[], ctx: Watch
   }
   const listed = left.filter((event) => event.tag === "sale_set").length === 1 ? take("sale_set") : undefined;
   if (listed) {
-    const sale = listing(listed);
+    const sale = listing(listed, once);
     told.push({ title: `${name} ${sale.title}`, text: `${sale.when}${rightsPrice(take("commercial_price_set"))}` });
   }
   const off = take("sale_removed");
@@ -131,7 +135,7 @@ export function tellArtwork(tokenId: string, events: ContractEvent[], ctx: Watch
       text: both ? "Nobody can buy it or its commercial rights until you put them on sale again." : "Nobody can buy it until you put it on sale again.",
     });
   }
-  told.push(...left.map((event) => change(event, name)));
+  told.push(...left.map((event) => change(event, name, once)));
 
   if (told.length === 1) return told[0]!;
   const text = told.map((one) => `${one.title}. ${one.text}`).join(" ");

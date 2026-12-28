@@ -13,10 +13,19 @@ import {
   type ContractFacts,
   type OfferAlert,
   type TokenFacts,
+  type WatchAlertContext,
 } from "@/lib/nft/watch-alerts";
 import { FINAL_DEPTH, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { namesOutsideLibrary } from "@/lib/server/nft-names";
-import { tzktContractEvents, tzktContractFacts, tzktHeadLevel, tzktNewestEventId, tzktTokenFacts, tzktTransactionOrigins } from "@/lib/server/tzkt";
+import {
+  tzktBigMapEntries,
+  tzktContractEvents,
+  tzktContractFacts,
+  tzktHeadLevel,
+  tzktNewestEventId,
+  tzktTokenFacts,
+  tzktTransactionOrigins,
+} from "@/lib/server/tzkt";
 import { dubaiTime, type KeyedMessage, type WatchMessage } from "@/lib/watch-message";
 import { keepChecksBack, keepChecksStopped, keepContractAlert } from "./alerting";
 import { deliverWatchAlert, undelivered, type WatchAlertKind } from "./deliver";
@@ -104,6 +113,13 @@ async function outsiders(events: ContractEvent[], names: Map<string, string>) {
   ]);
   return { contracts, tokens };
 }
+
+/** The contracts allowed to sell now. Not known never keeps an alert back. */
+const sellersNow = (): Promise<Set<string> | undefined> =>
+  tzktBigMapEntries(TEZOS_CONTRACTS.collection, "minters").then(
+    (entries) => new Set(entries.map(({ key }) => String(key))),
+    () => undefined
+  );
 
 const STOPPED =
   "TzKT, the service that reads them, hasn't answered for an hour, so sales and votes reach you late. Nothing is lost: you get each one when it answers.";
@@ -204,6 +220,7 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
   let events: ContractEvent[];
   let origins: Awaited<ReturnType<typeof tzktTransactionOrigins>> = new Map();
   let names = new Map<string, string>();
+  let selling: Pick<WatchAlertContext, "paused" | "sellers"> = {};
   try {
     if (previous?.cursor == null) {
       const cursor = await tzktNewestEventId(watched(), (await tzktHeadLevel()) - FINAL_DEPTH);
@@ -215,9 +232,10 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
     events = await readFinalEvents(previous.cursor, previous.retry?.toId ?? null);
     if (events.length) {
       const ids = events.map((event) => event.transactionId).filter((id): id is number => id !== null);
-      const [found, wallets] = await Promise.all([tzktTransactionOrigins(ids), readWallets()]);
+      const [found, wallets, sellers] = await Promise.all([tzktTransactionOrigins(ids), readWallets(), sellersNow()]);
       origins = found;
       names = wallets.names;
+      selling = { paused: wallets.paused, sellers };
     }
   } catch (error) {
     await recordFailure(db, previous, now, error);
@@ -232,7 +250,7 @@ export async function checkContracts(db: Db, now: Date): Promise<void> {
   }
 
   const [known, outside] = await Promise.all([artworks(db, events), outsiders(events, names)]);
-  const alerts = buildWatchAlerts(events, { origins, names, ...known, ...outside });
+  const alerts = buildWatchAlerts(events, { origins, names, ...known, ...outside, ...selling });
   const delivered = new Set(previous.retry?.delivered ?? []);
   const missedSecurity = await sendAll(db, alerts.security, "security", delivered, now);
   await sendOffers(db, alerts.offers, delivered, now);

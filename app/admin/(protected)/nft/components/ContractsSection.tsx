@@ -7,7 +7,7 @@ import type { ContractsState } from "@/lib/server/nft-contracts-state";
 import { ChainAddress, ChainFact, ChainRow } from "./ChainRow";
 import { MintersRow } from "./MintersRow";
 import { RoyaltiesFact, RoyaltiesWaiting } from "./RoyaltiesWaiting";
-import { allSalesPaused, SalesBlock, SalesState } from "./SalesBlock";
+import { SalesBlock, SalesState } from "./SalesBlock";
 import type { ChainAction } from "./useChainAction";
 
 type Props = {
@@ -41,12 +41,12 @@ export function ContractsSection({ contracts, me, now, action, status }: Props) 
           <ChainRow
             title="Collection"
             focusId="collection"
-            aside={<ChainFact mono>{contracts.collection.nextTokenId} registered</ChainFact>}
+            aside={<ChainFact mono>{contracts.collection.nextTokenId} minted</ChainFact>}
           >
             <ChainAddress value={contracts.collection.address} />
           </ChainRow>
           <MintersRow contracts={contracts} me={me} now={now} action={action} />
-          <ChainRow title="Sale" focusId="sale" aside={<SalesState paused={allSalesPaused(contracts)} />}>
+          <ChainRow title="Sale" focusId="sale" aside={<SalesState contracts={contracts} />}>
             <ChainAddress value={contracts.sale.address} />
             <SalesBlock contracts={contracts} me={me} action={action} />
           </ChainRow>

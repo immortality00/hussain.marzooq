@@ -1,4 +1,5 @@
 import type { ConfirmQuestion } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { startSentence } from "@/lib/nft/alert-words/context";
 import { shortWallet, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import {
   VOTE_LIFE_MS,
@@ -113,36 +114,41 @@ export function roleAsk(view: RoleView, step: RoleStep, candidate: string, me: s
   };
 }
 
-/** What stops when a contract is no longer a minter. */
-function withoutMinter(minter: string): string {
-  if (minter === TEZOS_CONTRACTS.sale) return "Nothing can be collected until it is a minter again.";
-  if (minter === TEZOS_CONTRACTS.offers) return "You can't accept an offer for a copy the collection holds until it is a minter again.";
-  return "It can't mint any more.";
-}
+/** The site's two selling contracts, in the words of their alerts, and what stops without each. */
+const SITE_SELLERS: Record<string, { name: string; without: string }> = {
+  [TEZOS_CONTRACTS.sale]: { name: "your sale contract", without: "Nobody can buy on your site until it is voted in again." },
+  [TEZOS_CONTRACTS.offers]: {
+    name: "your offers contract",
+    without: "You can't accept offers for copies your collection holds until it is voted in again.",
+  },
+};
 
 export function minterAsk(step: MinterStep | { kind: "change" } | { kind: "remove" }, minter: string, now = Date.now()): Asked {
-  const short = shortWallet(minter);
-  if (step.kind === "object") return objectQuestion("Object to this minter?", "adding it", now);
+  const site = SITE_SELLERS[minter];
+  const name = site?.name ?? shortWallet(minter);
+  const contract = site?.name ?? "this contract";
+  const canSell = `${startSentence(name)} can sell your art.`;
+  if (step.kind === "object") return objectQuestion(`Object to ${contract} selling your art?`, "adding it", now);
   if (step.kind === "withdraw") return withdrawQuestion("adding it", now);
   if (step.kind === "remove") {
     return {
-      question: {
-        heading: `Remove ${short} as a minter?`,
-        detail: withoutMinter(minter),
-        action: "Remove",
-        variant: "danger",
-      },
-      done: `${short} removed as a minter.`,
+      question: { heading: `Remove ${name}?`, detail: site?.without ?? "It can't sell your art any more.", action: "Remove", variant: "danger" },
+      done: `${startSentence(name)} can't sell any more.`,
     };
   }
   if (step.kind === "confirm") {
     return {
-      question: { heading: `Add ${short} as a minter?`, detail: "It can mint copies, always within each artwork's edition and floor.", action: "Add", variant: "solid" },
-      done: `${short} is now a minter.`,
+      question: {
+        heading: `Let ${name} sell your art?`,
+        detail: "It can sell copies, within each artwork's edition and never below its floor.",
+        action: "Add",
+        variant: "solid",
+      },
+      done: canSell,
     };
   }
   return {
-    question: { heading: "Vote for this contract as a minter?", detail: minter, action: "Vote", variant: "solid" },
-    done: step.kind === "agree" ? `${short} is now a minter.` : `Vote cast for ${short} as a minter.`,
+    question: { heading: `Vote to let ${contract} sell your art?`, detail: minter, action: "Vote", variant: "solid" },
+    done: step.kind === "agree" ? canSell : `Vote cast for ${name}.`,
   };
 }
