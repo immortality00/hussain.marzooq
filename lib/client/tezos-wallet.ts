@@ -1,8 +1,9 @@
 import type { OpKind as OpKinds, TezosToolkit, TransferParams, WalletContract } from "@taquito/taquito";
 import type { BeaconWallet, DAppClientOptions } from "@taquito/beacon-wallet";
 import type { ContractCall } from "@/lib/nft/contract-calls";
-import { isBalanceShort, isContractRefusal, SiteRefusal } from "@/lib/nft/contract-errors";
+import { isBalanceShort, isContractRefusal, SiteRefusal, WalletGone } from "@/lib/nft/contract-errors";
 import { NETWORK_LABEL, TEZOS_CONTRACTS, WALLETCONNECT_RELAY } from "@/lib/nft/tezos-contracts";
+import { appConnected, hideMissingApps, mendSavedConnections, selectedApp, type PhoneApp } from "./phone-wallets";
 
 // The Tezos wallet — the admin's on NFT screens, a collector's once they press Buy — through Taquito's
 // Beacon wallet (pinned exactly: 25.2.0 since NFT3i, @ecadlabs/beacon-* 4.9.0-ecad inside). Loaded only when one of
@@ -16,6 +17,8 @@ type Session = {
   tezos: TezosToolkit;
   wallet: BeaconWallet;
   opKind: typeof OpKinds;
+  /** Whether the wallet's app is still connected (for an account that lives in one). */
+  hasApp: () => boolean;
   /** Each contract's script and entrypoints, fetched once per session (the contracts never change). */
   contracts: Map<string, Promise<WalletContract>>;
 };
@@ -23,10 +26,16 @@ type Options = DAppClientOptions;
 
 let session: Promise<Session> | null = null;
 let accountListener: ((address: string | null) => void) | null = null;
+let waitingListener: ((app: PhoneApp | null) => void) | null = null;
 
 /** Follows the wallet's account (connected, switched in the wallet, cleared), as Beacon reports it. */
 export function onWalletAccount(listener: (address: string | null) => void) {
   accountListener = listener;
+}
+
+/** Follows a request on its way to a wallet app on this phone: the app while it waits there, null once it has ended. */
+export function onWaitingApp(listener: (app: PhoneApp | null) => void) {
+  waitingListener = listener;
 }
 
 const ACTIVE_ACCOUNT_KEY = "beacon:active-account";
@@ -38,17 +47,6 @@ export function hasStoredWallet() {
   } catch {
     return false;
   }
-}
-
-/**
- * Kukai has no Android app, but Beacon's window offers "Use App" for it on every phone, and there it leads nowhere.
- * Without the app's entry, choosing Kukai on Android opens it in the browser. The window reads this very list (Beacon's
- * setiOSList changes another copy), so the entry is taken out of it.
- */
-export function hideMissingApps(phoneApps: { key: string }[], userAgent: string) {
-  if (!/android/i.test(userAgent)) return;
-  const at = phoneApps.findIndex((app) => app.key === "kukai_ios");
-  if (at >= 0) phoneApps.splice(at, 1);
 }
 
 const OTHER_NETWORK = TEZOS_CONTRACTS.network === "mainnet" ? "shadownet" : "mainnet";
@@ -64,13 +62,16 @@ export function accountHere<T extends { network?: { type?: string } }>(account: 
 
 function load(): Promise<Session> {
   session ??= (async () => {
-    const [{ TezosToolkit, OpKind }, { BeaconWallet, BeaconEvent }, { getiOSList }, { nodeWithBackup }] = await Promise.all([
-      import("@taquito/taquito"),
-      import("@taquito/beacon-wallet"),
-      import("@ecadlabs/beacon-ui"),
-      import("./tezos-rpc"),
-    ]);
+    const [{ TezosToolkit, OpKind }, { BeaconWallet, BeaconEvent }, { getiOSList }, { WalletConnectCommunicationClient }, { nodeWithBackup }] =
+      await Promise.all([
+        import("@taquito/taquito"),
+        import("@taquito/beacon-wallet"),
+        import("@ecadlabs/beacon-ui"),
+        import("@ecadlabs/beacon-transport-walletconnect"),
+        import("./tezos-rpc"),
+      ]);
     hideMissingApps(getiOSList(), window.navigator.userAgent);
+    mendSavedConnections(WalletConnectCommunicationClient);
     // Phones pair Kukai Mobile and the Kukai QR code through WalletConnect, which needs the site's own
     // Reown project id. Without one Beacon uses a demo id that is only allowed for tests, so a live build
     // stops (lib/nft/live-build.ts). Its relay is the one the security header allows (WALLET_HOSTS).
@@ -93,7 +94,11 @@ function load(): Promise<Session> {
       tezos.setWalletProvider(wallet);
       accountListener?.(accountHere(account)?.address ?? null);
     });
-    return { tezos, wallet, opKind: OpKind, contracts: new Map() };
+    await wallet.client.subscribeToEvent(BeaconEvent.OPERATION_REQUEST_SENT, () =>
+      waitingListener?.(selectedApp(getiOSList(), window.navigator.userAgent))
+    );
+    const hasApp = () => appConnected(WalletConnectCommunicationClient, wallet.client.connectionStatus);
+    return { tezos, wallet, opKind: OpKind, hasApp, contracts: new Map() };
   })().catch((error: unknown) => {
     session = null;
     throw error;
@@ -101,9 +106,15 @@ function load(): Promise<Session> {
   return session;
 }
 
+/** The connected account's address; null for none, one of the other network, or one whose wallet app is no longer connected. */
 export async function activeWalletAddress(): Promise<string | null> {
-  const { wallet } = await load();
-  return accountHere(await wallet.client.getActiveAccount())?.address ?? null;
+  const { wallet, hasApp } = await load();
+  const account = accountHere(await wallet.client.getActiveAccount());
+  if (account?.origin?.type === "walletconnect") {
+    await wallet.client.init();
+    if (!hasApp()) return null;
+  }
+  return account?.address ?? null;
 }
 
 export async function connectWallet(): Promise<string> {
@@ -203,18 +214,27 @@ function contractAt(contracts: Session["contracts"], tezos: TezosToolkit, addres
   return contract;
 }
 
+type Calls = ContractCall[] | ((sender: string) => ContractCall[]);
+
 /**
  * Sends calls as one approval (a batch when there are several) and returns once the wallet has sent it.
  * Given a function, the calls are built for the account that will sign them, read at this moment (a
  * purchase names its buyer as the recipient: a switch in the wallet can't send the copy elsewhere).
+ * A wallet whose connection is gone is a WalletGone, with nothing sent.
  */
-export async function sendCalls(
-  calls: ContractCall[] | ((sender: string) => ContractCall[]),
-  { extra: offered, onAsking }: SendOptions = {}
-): Promise<SentOperation> {
+export async function sendCalls(calls: Calls, options: SendOptions = {}): Promise<SentOperation> {
+  try {
+    return await send(calls, options);
+  } catch (error) {
+    // Taquito's own word for it, when the connection goes while the calls are prepared.
+    throw error instanceof Error && error.name === "BeaconWalletNotInitialized" ? new WalletGone() : error;
+  }
+}
+
+async function send(calls: Calls, { extra: offered, onAsking }: SendOptions): Promise<SentOperation> {
   if (Array.isArray(calls) && calls.length === 0) throw new Error("Nothing to send.");
   const current = await load();
-  if (!(await activeWalletAddress())) throw new SiteRefusal("Connect your wallet again.");
+  if (!(await activeWalletAddress())) throw new WalletGone();
   const { tezos, contracts } = current;
   // Taquito keeps the first account it saw: read it again, the wallet may have switched accounts.
   const sender = await tezos.wallet.pkh({ forceRefetch: true });
@@ -248,6 +268,10 @@ export async function sendCalls(
   onAsking?.(extra);
   const batch = tezos.wallet.batch();
   for (const { method, options } of methods) batch.withContractCall(method, options);
-  const op = await batch.send();
-  return { hash: op.opHash, extra };
+  try {
+    const op = await batch.send();
+    return { hash: op.opHash, extra };
+  } finally {
+    waitingListener?.(null);
+  }
 }

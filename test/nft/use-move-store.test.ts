@@ -18,13 +18,14 @@ const { offers, collection } = TEZOS_CONTRACTS;
 const { site, wallet, kept } = vi.hoisted(() => ({
   kept: [] as string[],
   site: { follow: null as unknown },
-  wallet: { remembered: null as string | null, next: "", signsAs: null as string | null, sent: [] as ContractCall[][], sendError: null as unknown },
+  wallet: { remembered: null as string | null, next: "", signsAs: null as string | null, sent: [] as ContractCall[][], sendError: null as unknown, gone: false },
 }));
 
 vi.mock("@/lib/client/nft-public-api", () => ({ followOperation: async () => site.follow }));
 vi.mock("@/lib/client/collector-wallet", () => ({ rememberCollector: (address: string) => kept.push(address) }));
 vi.mock("@/lib/client/tezos-wallet", () => ({
   onWalletAccount: () => {},
+  onWaitingApp: () => {},
   hasStoredWallet: () => Boolean(wallet.remembered),
   activeWalletAddress: async () => wallet.remembered,
   connectWallet: async () => wallet.next,
@@ -32,6 +33,10 @@ vi.mock("@/lib/client/tezos-wallet", () => ({
     wallet.remembered = null;
   },
   sendCalls: async (calls: (sender: string) => ContractCall[]) => {
+    if (wallet.gone) {
+      wallet.gone = false;
+      throw new (await import("@/lib/nft/contract-errors")).WalletGone();
+    }
     if (wallet.sendError) throw wallet.sendError;
     wallet.sent.push(calls(wallet.signsAs ?? wallet.remembered ?? wallet.next));
     return { hash: HASH };
@@ -56,7 +61,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW));
   kept.length = 0;
   site.follow = { state: "confirmed", item: fresh };
-  Object.assign(wallet, { remembered: HOLDER, next: "", signsAs: null, sent: [], sendError: null });
+  Object.assign(wallet, { remembered: HOLDER, next: "", signsAs: null, sent: [], sendError: null, gone: false });
 });
 
 describe("making an offer", () => {
@@ -97,6 +102,17 @@ describe("taking an offer back", () => {
 
   test("a wallet that switches account at the last moment is refused before anything is sent", async () => {
     wallet.signsAs = OTHER;
+    const { phase } = await run({ kind: "withdraw", offerId: 7 }, HOLDER);
+    expect((phase as { text: string }).text).toMatch(/^Not withdrawn: Switch your wallet to tz1cme/);
+    expect(wallet.sent).toEqual([]);
+  });
+
+  test("its connection gone: the maker connects again and it goes on; another wallet picked there is refused", async () => {
+    Object.assign(wallet, { gone: true, next: HOLDER });
+    await run({ kind: "withdraw", offerId: 7 }, HOLDER);
+    expect(wallet.sent).toEqual([[{ contract: offers, entrypoint: "withdraw", args: "7" }]]);
+
+    Object.assign(wallet, { remembered: HOLDER, gone: true, next: OTHER, sent: [] });
     const { phase } = await run({ kind: "withdraw", offerId: 7 }, HOLDER);
     expect((phase as { text: string }).text).toMatch(/^Not withdrawn: Switch your wallet to tz1cme/);
     expect(wallet.sent).toEqual([]);

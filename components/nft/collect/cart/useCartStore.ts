@@ -1,11 +1,10 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { connectNewWallet, rememberedWallet, useTezosWallet } from "@/hooks/useTezosWallet";
+import { connectNewWallet, rememberedWallet, sendFromWallet, useTezosWallet } from "@/hooks/useTezosWallet";
 import { readCollector, rememberCollector } from "@/lib/client/collector-wallet";
 import { cartLinesOf, readCartText, subscribeCart, writeCart } from "@/lib/client/nft-cart";
 import { followCart, readCart } from "@/lib/client/nft-public-api";
-import { sendCalls } from "@/lib/client/tezos-wallet";
 import { addToCart, buyable, changeLine, checkLine, removeFromCart, type CartLine, type LineCheck } from "@/lib/nft/cart";
 import { chainFailure, refusedCallIndex } from "@/lib/nft/contract-errors";
 import { newProgressSeed } from "@/lib/nft/progress-lines";
@@ -87,7 +86,7 @@ export function useCartStore(onFresh: (item: PublicNftItem) => void, onCollected
   async function send(ready: Ready[]) {
     step("wallet");
     let buyer = "";
-    const sent = await sendCalls((sender) => {
+    const sent = await sendFromWallet((sender) => {
       buyer = sender;
       return purchaseCalls(ready.map(({ purchase, terms }) => ({ line: purchase, terms })), sender);
     });

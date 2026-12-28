@@ -2,6 +2,7 @@ import type { OfferEvent } from "@/lib/nft/history";
 import { offerTokenOf, parseOffer, type OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { ContractFacts, TokenFacts } from "@/lib/nft/watch-alerts";
+import { firstAnswer, noAnswerReason } from "@/lib/server/first-answer";
 
 // Every read of the chain, through TzKT's public API (free, no key). Server only: the browser never
 // asks TzKT. Errors say "TzKT" so routes can answer 502 with the reason.
@@ -12,13 +13,13 @@ const TIMEOUT_MS = 10_000;
 async function request(path: string): Promise<{ body: unknown; level: number | null }> {
   let response: Response;
   try {
-    response = await fetch(`${TEZOS_CONTRACTS.tzktApi}${path}`, {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    response = await firstAnswer(
+      (signal) =>
+        fetch(`${TEZOS_CONTRACTS.tzktApi}${path}`, { headers: { Accept: "application/json" }, cache: "no-store", signal }),
+      TIMEOUT_MS,
+    );
   } catch (error) {
-    throw new Error(`TzKT did not answer: ${error instanceof Error ? error.message : "network error"}`);
+    throw new Error(`TzKT did not answer: ${noAnswerReason(error)}`);
   }
   const header = Number(response.headers.get("tzkt-level"));
   const level = Number.isSafeInteger(header) && header > 0 ? header : null;

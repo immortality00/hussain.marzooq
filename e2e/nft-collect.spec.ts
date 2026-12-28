@@ -462,7 +462,41 @@ test("Add to cart in the window: the cart opens with it, its total and the netwo
   await cart.getByRole("button", { name: "Add more" }).click();
   await expect(cart).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Cart, 1 artwork" })).toBeVisible();
+  // With a mouse the flipped card has the buttons: no bag on its face.
+  await expect(page.getByRole("button", { name: `Add ${TITLE} to the cart` })).toBeHidden();
   expect(wallet).toEqual([]);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+
+  test("the bag on a card adds copies without opening the artwork, up to the wallet's limit", async ({ page }) => {
+    const wallet = walletRequests(page);
+    await page.goto(`/nft/${NAME}`);
+    await buyWindow(page).getByRole("button", { name: "Close" }).tap();
+    await expect(buyWindow(page)).toHaveCount(0);
+    const bag = page.getByRole("button", { name: `Add ${TITLE} to the cart` });
+    for (const held of ["1 copy", "2 copies", "3 copies"]) {
+      await bag.tap();
+      await expect(page.getByRole("status").filter({ hasText: `In cart: ${held}.` })).toHaveCount(1);
+    }
+    await expect(bag).toBeDisabled();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Cart, 1 artwork" })).toBeVisible();
+    expect(wallet).toEqual([]);
+  });
+
+  test("every button of the artwork's window is in sight, on a small phone and a phone held sideways", async ({ page }) => {
+    await page.goto(`/nft/${NAME}`);
+    const dialog = buyWindow(page);
+    for (const size of [{ width: 375, height: 553 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(size);
+      for (const name of ["Close", "Buy", "Add to cart", "Make an offer"]) {
+        await expect(dialog.getByRole("button", { name, exact: true }), `${name} at ${size.width}`).toBeInViewport({ ratio: 1 });
+      }
+      await expect(dialog.getByRole("link", { name: "Inquire" }), `Inquire at ${size.width}`).toBeInViewport({ ratio: 1 });
+    }
+  });
 });
 
 test("checkout re-reads every listing first: a price that moved is marked on its artwork, and nothing reaches a wallet", async ({ page }) => {

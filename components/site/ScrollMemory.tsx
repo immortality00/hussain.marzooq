@@ -34,14 +34,20 @@ export function ScrollMemory() {
       const key = currentHistoryEntry()?.key;
       if (key) saveScroll(key, window.scrollY);
     };
+    // The address a Back or Forward leaves, as the browser has it: React may not have drawn it yet (a slow phone, moving
+    // quickly through a popup's works).
+    let left: string | null = null;
     const onNavigate = (event: NavigateEvent) => {
-      if (event.navigationType === "traverse") record();
+      left = event.navigationType === "traverse" ? window.location.pathname : null;
+      if (left !== null) record();
     };
 
     // An entry with no recorded position was never scrolled: its place is the top. Between a work's
     // popup and the page under it (DL1) the page stays where it is.
     const onPopState = () => {
-      if (isPopupStep(shownPath.current, window.location.pathname)) return;
+      const from = left ?? shownPath.current;
+      left = null;
+      if (isPopupStep(from, window.location.pathname)) return;
       const y = savedForCurrentEntry() ?? 0;
       if (window.location.pathname === shownPath.current) restorePageScroll(y);
       else pending.current = y;

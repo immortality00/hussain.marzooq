@@ -1,10 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { connectNewWallet, rememberedWallet, useTezosWallet } from "@/hooks/useTezosWallet";
+import { connectNewWallet, rememberedWallet, sendFromWallet, useTezosWallet } from "@/hooks/useTezosWallet";
 import { rememberCollector } from "@/lib/client/collector-wallet";
 import { followOperation } from "@/lib/client/nft-public-api";
-import { sendCalls } from "@/lib/client/tezos-wallet";
 import {
   acceptOfferCalls,
   burnCall,
@@ -150,7 +149,7 @@ export function useMoveStore(onFresh: (item: PublicNftItem) => void, onMoved?: (
       step("wallet");
       await signingWallet(wallet.address, signer, what.kind);
       let signed = "";
-      const sent = await sendCalls((sender) => {
+      const sent = await sendFromWallet((sender) => {
         if (signer && sender !== signer) throw new Error(`Switch your wallet to ${shortWallet(signer)}: ${WHO[what.kind]}.`);
         signed = sender;
         return callsFor(what, tokenId, sender);

@@ -18,6 +18,7 @@ import { NftPrice } from "./NftPrice";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { EditionEndsInline, EditionEndsRow, useEditionEnded } from "./EditionEnds";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
+import { CardAddToCart } from "./collect/cart/CardAddToCart";
 import { CardCartButtons } from "./collect/cart/CardCartButtons";
 import { useCollect } from "./collect/CollectProvider";
 import { CardOfferButton } from "./collect/offer/CardOfferButton";
@@ -93,14 +94,15 @@ export default function NftCard({
 
           <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/80 via-black/15 to-transparent" />
 
-          <div className="absolute left-4 top-4">
+          {/* The status on the left, "You own" on the right; on a touch screen the cart button has the corner, and they make room. */}
+          <div className={`absolute inset-x-4 top-4 flex flex-wrap items-start justify-between gap-2${action.kind === "collect" ? " no-flip:top-6 no-flip:right-18" : ""}`}>
             <NftStatusBadge status={shownStatus} />
+            {item.token ? (
+              <div className="ml-auto">
+                <NftOwnedOnArtwork item={item} />
+              </div>
+            ) : null}
           </div>
-          {item.token ? (
-            <div className="absolute right-4 top-4">
-              <NftOwnedOnArtwork item={item} />
-            </div>
-          ) : null}
 
           {isStamped(shownStatus) ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -185,6 +187,7 @@ export default function NftCard({
           </div>
         </div>
       </div>
+      {action.kind === "collect" ? <CardAddToCart item={item} /> : null}
     </article>
   );
 }

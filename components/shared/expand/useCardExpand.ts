@@ -48,6 +48,11 @@ function setStyle(el: HTMLElement, props: Partial<Pick<CSSStyleDeclaration, "opa
   Object.assign(el.style, props);
 }
 
+/** Scrolled away with the text under it (a phone's NFT window), the media is put back, so it shrinks from its own place. */
+function bringMediaBack(target: HTMLElement, panel: HTMLElement) {
+  for (let box = target.parentElement; box && box !== panel; box = box.parentElement) box.scrollTop = 0;
+}
+
 function originBox(origin: ExpandOrigin): Box {
   return origin.element?.isConnected ? boxOf(origin.element) : origin.box;
 }
@@ -158,6 +163,7 @@ export function useCardExpand<T extends HTMLElement>(onClose: () => void) {
     const timing = { duration, easing: EASE, fill: "forwards" } as const;
 
     if (cardInView && target && origin.src) {
+      bringMediaBack(target, panel);
       const { box, frames } = photoTarget(target, origin.ratio);
       const photo = target.querySelector("img");
       run.ghost = createGhost(photo?.currentSrc || origin.src, box);

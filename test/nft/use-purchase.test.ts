@@ -63,6 +63,7 @@ vi.mock("@/lib/client/nft-public-api", () => ({
 vi.mock("@/lib/client/collector-wallet", () => ({ readCollector: () => null, rememberCollector: (address: string) => kept.push(address) }));
 vi.mock("@/lib/client/tezos-wallet", () => ({
   onWalletAccount: () => {},
+  onWaitingApp: () => {},
   hasStoredWallet: () => Boolean(wallet.remembered),
   activeWalletAddress: async () => wallet.remembered,
   connectWallet: async () => wallet.next,

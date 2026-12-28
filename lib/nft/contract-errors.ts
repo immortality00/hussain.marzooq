@@ -162,6 +162,13 @@ export type ChainFailure = { cancelled: boolean; text: string };
  * read as a cancel, whatever the words say. */
 export class SiteRefusal extends Error {}
 
+/** The wallet's connection is gone, found before anything was sent: ended in the wallet, or run out (a week for an app). */
+export class WalletGone extends SiteRefusal {
+  constructor() {
+    super("Connect your wallet again.");
+  }
+}
+
 /** Who reads it: the admin, or a collector on the NFT page — buying from the sale or from another collector's
  * listing (some refusals read differently there). */
 export type FailureAudience = "admin" | "collector" | "resale";

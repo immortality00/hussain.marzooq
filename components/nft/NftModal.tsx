@@ -96,10 +96,10 @@ export default function NftModal({
     >
       <div
         ref={panelRef}
-        className="mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] border bg-background shadow-2xl"
+        className="mx-auto flex h-[min(82vh+5rem,100dvh-2rem)] w-full max-w-6xl flex-col overflow-hidden rounded-[2rem] border bg-background shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 border-b p-4">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b p-4">
           <div className="min-w-0" aria-live="polite" aria-atomic="true">
             <div className="text-lg font-semibold wrap-anywhere">{item.title}</div>
             <div className="mt-1 text-xs text-muted-foreground">{editionLabel(item)}</div>
@@ -113,67 +113,64 @@ export default function NftModal({
           </div>
         </div>
 
-        <div className="grid h-[82vh] min-h-0 grid-rows-[45vh_minmax(0,1fr)] lg:grid-rows-none lg:grid-cols-[1.1fr_0.9fr]">
-          <div
-            ref={areaRef}
-            data-popup-swipe
-            className="relative min-h-0 touch-pan-y touch-pinch-zoom overflow-hidden bg-black/5 p-4"
-          >
-            <div ref={surfaceRef} className="h-full w-full">
-              <div
-                ref={frameRef}
-                data-expand-target
-                className="relative h-full w-full overflow-hidden rounded-[2rem] border bg-black"
-              >
-                <NftMedia item={item} />
-                <div className="absolute top-[calc(var(--art-top,0px)_+_1rem)] left-[calc(var(--art-left,0px)_+_1rem)]">
-                  <NftStatusBadge status={shownStatus} withSold secondary={secondary} />
-                </div>
-                {item.token ? (
-                  <div className="absolute top-[calc(var(--art-top,0px)_+_1rem)] right-[calc(var(--art-right,0px)_+_1rem)]">
-                    <NftOwnedOnArtwork item={item} long />
+        {/* On a phone the picture and the details scroll as one, and the panel's buttons stay in sight under them; side by side,
+            the details scroll alone. */}
+        <div className="flex min-h-0 flex-1 flex-col beside:grid beside:grid-cols-[1.1fr_0.9fr] beside:grid-rows-[minmax(0,1fr)_minmax(0,auto)]">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain beside:contents" data-lenis-prevent>
+            {/* Never so tall that the details under it don't show. */}
+            <div
+              ref={areaRef}
+              data-popup-swipe
+              className="relative h-[clamp(10rem,100%-3rem,45vh)] touch-pan-y touch-pinch-zoom overflow-hidden bg-black/5 p-4 beside:row-span-2 beside:h-auto"
+            >
+              <div ref={surfaceRef} className="h-full w-full">
+                <div
+                  ref={frameRef}
+                  data-expand-target
+                  className="relative h-full w-full overflow-hidden rounded-[2rem] border bg-black"
+                >
+                  <NftMedia item={item} />
+                  {/* The status on the left, "You own" on the right; on an artwork too narrow for both, one under the other. */}
+                  <div className="pointer-events-none absolute top-[calc(var(--art-top,0px)_+_1rem)] right-[calc(var(--art-right,0px)_+_1rem)] left-[calc(var(--art-left,0px)_+_1rem)] flex flex-wrap items-start justify-between gap-2 *:shrink-0">
+                    <NftStatusBadge status={shownStatus} withSold secondary={secondary} />
+                    {item.token ? <NftOwnedOnArtwork item={item} long /> : null}
                   </div>
-                ) : null}
+                </div>
               </div>
+              {nav ? <PopupStepButtons nav={nav} onStep={step} /> : null}
             </div>
-            {nav ? <PopupStepButtons nav={nav} onStep={step} /> : null}
+
+            <div data-popup-details className="p-5 beside:min-h-0 beside:overflow-y-auto">
+              <NftDetails item={shown} tagLinks={tagLinks} activity={activity} />
+            </div>
           </div>
 
-          <div className="min-h-0 overflow-hidden">
-            <div className="flex h-full min-h-0 flex-col">
-              <div className="min-h-0 flex-1 overflow-y-auto p-5" data-lenis-prevent>
-                <NftDetails item={shown} tagLinks={tagLinks} activity={activity} />
-              </div>
-
-              {/* On a phone the footer can need more than its half: it scrolls, so a panel's buttons are always reachable. */}
-              <div className="max-h-full shrink-0 overflow-y-auto overscroll-contain border-t bg-background p-4" data-lenis-prevent>
-                {item.token?.collectHere ? (
-                  // Keyed by artwork: moving to the next one starts its own panel.
-                  <CollectFooter
-                    key={item.id}
-                    item={item}
-                    listings={activity?.resale ?? []}
-                    offers={activity?.offers ?? []}
-                    offersRoyalty={activity?.offersRoyalty ?? null}
-                    inquiryHref={buildInquiryHref(item)}
-                    onViewCart={viewCart}
-                  />
-                ) : action.kind === "buy" ? (
-                  <a
-                    href={action.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={buttonClasses("solid", "w-full justify-center")}
-                  >
-                    Buy
-                  </a>
-                ) : (
-                  <Link href={buildInquiryHref(item)} className={buttonClasses("solid", "w-full justify-center")}>
-                    Inquire
-                  </Link>
-                )}
-              </div>
-            </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain border-t bg-background p-4" data-lenis-prevent>
+            {item.token?.collectHere ? (
+              // Keyed by artwork: moving to the next one starts its own panel.
+              <CollectFooter
+                key={item.id}
+                item={item}
+                listings={activity?.resale ?? []}
+                offers={activity?.offers ?? []}
+                offersRoyalty={activity?.offersRoyalty ?? null}
+                inquiryHref={buildInquiryHref(item)}
+                onViewCart={viewCart}
+              />
+            ) : action.kind === "buy" ? (
+              <a
+                href={action.href}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonClasses("solid", "w-full justify-center")}
+              >
+                Buy
+              </a>
+            ) : (
+              <Link href={buildInquiryHref(item)} className={buttonClasses("solid", "w-full justify-center")}>
+                Inquire
+              </Link>
+            )}
           </div>
         </div>
       </div>

@@ -18,7 +18,7 @@ const NOW = Date.parse("2026-12-11T12:00:00Z");
 const { site, wallet, kept } = vi.hoisted(() => ({
   kept: [] as string[],
   site: { reads: [] as unknown[], follow: null as unknown, asked: [] as string[][] },
-  wallet: { remembered: null as string | null, next: "", sent: [] as ContractCall[][], sendError: null as unknown },
+  wallet: { remembered: null as string | null, next: "", sent: [] as ContractCall[][], sendError: null as unknown, gone: 0, connects: 0 },
 }));
 
 vi.mock("@/lib/client/nft-public-api", () => ({
@@ -34,11 +34,21 @@ vi.mock("@/lib/client/nft-public-api", () => ({
 vi.mock("@/lib/client/collector-wallet", () => ({ readCollector: () => null, rememberCollector: (address: string) => kept.push(address) }));
 vi.mock("@/lib/client/tezos-wallet", () => ({
   onWalletAccount: () => {},
+  onWaitingApp: () => {},
   hasStoredWallet: () => Boolean(wallet.remembered),
   activeWalletAddress: async () => wallet.remembered,
-  connectWallet: async () => wallet.next,
-  disconnectWallet: async () => {},
+  connectWallet: async () => {
+    wallet.connects += 1;
+    return wallet.next;
+  },
+  disconnectWallet: async () => {
+    wallet.remembered = null;
+  },
   sendCalls: async (calls: ContractCall[] | ((sender: string) => ContractCall[])) => {
+    if (wallet.gone > 0) {
+      wallet.gone -= 1;
+      throw new (await import("@/lib/nft/contract-errors")).WalletGone();
+    }
     if (wallet.sendError) throw wallet.sendError;
     wallet.sent.push(typeof calls === "function" ? calls(wallet.remembered ?? wallet.next) : calls);
     return { hash: HASH, confirmed: async () => {} };
@@ -111,7 +121,7 @@ beforeEach(() => {
   window.localStorage.clear();
   Object.assign(site, { reads: [], follow: null, asked: [] });
   kept.length = 0;
-  Object.assign(wallet, { remembered: null, next: BUYER, sent: [], sendError: null });
+  Object.assign(wallet, { remembered: null, next: BUYER, sent: [], sendError: null, gone: 0, connects: 0 });
 });
 
 describe("useCartStore", () => {
@@ -221,6 +231,8 @@ describe("useCartStore", () => {
     expect(store.result.current.phase).toEqual({ kind: "error", text: "Not bought: “Edition 5”: Sold out." });
     expect(store.result.current.notes).toEqual({ [id(5)]: "Sold out." });
     expect(store.result.current.count).toBe(2);
+    // A refusal is no lost connection: the wallet isn't asked to connect again.
+    expect(wallet.connects).toBe(1);
   });
 
   test("a wallet remembered from an earlier visit is shown before anything is sent with it", async () => {
@@ -236,6 +248,36 @@ describe("useCartStore", () => {
     await act(() => store.result.current.continueWith(false));
     expect(wallet.sent[0][0].args).toMatchObject({ recipient: ADMIN });
     expect(store.result.current.phase.kind).toBe("done");
+  });
+
+  test("the wallet's connection turns out to be gone: asked to connect again, and the purchase goes on with that wallet", async () => {
+    wallet.remembered = ADMIN;
+    wallet.gone = 1;
+    const four = artwork(4);
+    site.reads = [{ state: "read", items: [four], missing: [] }];
+    site.follow = { state: "confirmed", items: [artwork(4, { sold: 1 })] };
+    const { store } = await setUp();
+    act(() => store.result.current.add({ id: id(4), quantity: 1, commercial: false }));
+    await act(() => store.result.current.checkout(page(four)));
+    await act(() => store.result.current.continueWith(false));
+    expect(wallet.connects).toBe(1);
+    expect(wallet.sent).toHaveLength(1);
+    expect(wallet.sent[0][0].args).toMatchObject({ recipient: BUYER });
+    expect(kept).toEqual([BUYER]);
+    expect(store.result.current.phase.kind).toBe("done");
+    expect(store.result.current.count).toBe(0);
+  });
+
+  test("gone again right after: said in words, never asked in a loop, and the cart is kept", async () => {
+    wallet.gone = 2;
+    const four = artwork(4);
+    site.reads = [{ state: "read", items: [four], missing: [] }];
+    const { store } = await setUp();
+    act(() => store.result.current.add({ id: id(4), quantity: 1, commercial: false }));
+    await act(() => store.result.current.checkout(page(four)));
+    expect(store.result.current.phase).toEqual({ kind: "error", text: "Not bought: Connect your wallet again." });
+    expect(wallet.sent).toEqual([]);
+    expect(store.result.current.count).toBe(1);
   });
 
   test("a full cart takes nothing new and opens to say so; the card's Buy opens it", async () => {

@@ -18,7 +18,24 @@ const chain = vi.hoisted(() => ({
   missing: new Set<string>(),
 }));
 
-vi.mock("@ecadlabs/beacon-ui", () => ({ getiOSList: () => [] }));
+/** Where the connected account lives (an app on a phone, or a wallet in the browser), and the app's connection. */
+const app = vi.hoisted(() => ({
+  origin: "p2p",
+  connection: undefined as object | undefined,
+  tab: "CONNECTED",
+  /** Ends the connection while the calls are prepared. */
+  endsWhilePreparing: false,
+  opened: 0,
+  asked: null as null | (() => void),
+  sendFails: false,
+}));
+
+vi.mock("@ecadlabs/beacon-ui", () => ({ getiOSList: () => [{ key: "kukai_ios", shortName: "Kukai", deepLink: "kukai://" }] }));
+vi.mock("@ecadlabs/beacon-transport-walletconnect", () => ({
+  WalletConnectCommunicationClient: class {
+    static instance = { currentSession: () => app.connection };
+  },
+}));
 vi.mock("@/lib/client/tezos-rpc", () => ({ nodeWithBackup: () => "node" }));
 vi.mock("@taquito/taquito", () => {
   const entrypoint = (name: string) => Object.assign(() => ({ toTransferParams: () => ({ name }), name }), {});
@@ -40,20 +57,38 @@ vi.mock("@taquito/taquito", () => {
       };
       wallet = {
         at: async () => ({ methodsObject: new Proxy({}, { get: (_, name: string) => (chain.missing.has(name) ? undefined : entrypoint(name)) }) }),
-        pkh: async () => ME,
+        pkh: async () => {
+          // As Taquito throws it (@taquito/beacon-wallet's BeaconWalletNotInitialized).
+          if (app.endsWhilePreparing) throw Object.assign(new Error("BeaconWallet needs to be initialized"), { name: "BeaconWalletNotInitialized" });
+          return ME;
+        },
         pk: async () => "edpk",
         batch: () => {
           const names: string[] = [];
-          return { withContractCall: ({ name }: { name: string }) => names.push(name), send: async () => (chain.sent.push(names), { opHash: "ooHash" }) };
+          return { withContractCall: ({ name }: { name: string }) => names.push(name), send: async () => {
+            app.asked?.();
+            if (app.sendFails) throw new Error("no");
+            chain.sent.push(names);
+            return { opHash: "ooHash" };
+          } };
         },
       };
     },
   };
 });
 vi.mock("@taquito/beacon-wallet", () => ({
-  BeaconEvent: { ACTIVE_ACCOUNT_SET: "set" },
+  BeaconEvent: { ACTIVE_ACCOUNT_SET: "set", OPERATION_REQUEST_SENT: "sent" },
   BeaconWallet: class {
-    client = { getActiveAccount: async () => ({ address: ME, network: { type: "shadownet" } }), subscribeToEvent: async () => {} };
+    client = {
+      getActiveAccount: async () => ({ address: ME, network: { type: "shadownet" }, origin: { type: app.origin } }),
+      subscribeToEvent: async (event: string, listener: () => void) => {
+        if (event === "sent") app.asked = listener;
+      },
+      init: async () => void (app.opened += 1),
+      get connectionStatus() {
+        return app.tab;
+      },
+    };
   },
 }));
 
@@ -79,6 +114,7 @@ beforeEach(() => {
   chain.refuses.clear();
   chain.down = false;
   chain.missing.clear();
+  Object.assign(app, { origin: "p2p", connection: undefined, tab: "CONNECTED", endsWhilePreparing: false, opened: 0, asked: null, sendFails: false });
 });
 
 describe("an extra call", () => {
@@ -124,4 +160,58 @@ describe("an extra call", () => {
     expect((await send(royalties)).result.extra).toBeNull();
     expect(chain.sent).toEqual([["set_sale"], ["set_sale"]]);
   });
+});
+
+describe("a wallet that lives in an app on a phone", () => {
+  beforeEach(() => void Object.assign(app, { origin: "walletconnect", connection: { topic: "a" } }));
+  const GONE = { name: "Error", message: "Connect your wallet again." };
+
+  test("still connected: its saved connection is opened, then the call goes", async () => {
+    const { activeWalletAddress } = await import("@/lib/client/tezos-wallet");
+    expect(await activeWalletAddress()).toBe(ME);
+    expect(app.opened).toBe(1);
+    await send(null);
+    expect(chain.sent).toEqual([["set_sale"]]);
+  });
+
+  test("its connection gone (ended in the app, or run out): no wallet, and nothing is asked or sent", async () => {
+    app.connection = undefined;
+    const { activeWalletAddress } = await import("@/lib/client/tezos-wallet");
+    const { WalletGone } = await import("@/lib/nft/contract-errors");
+    expect(await activeWalletAddress()).toBeNull();
+    await expect(send(null)).rejects.toBeInstanceOf(WalletGone);
+    await expect(send(null)).rejects.toMatchObject(GONE);
+    expect([chain.simulated, chain.sent]).toEqual([[], []]);
+  });
+
+  test("in another tab of a computer, the first tab's connection is used", async () => {
+    Object.assign(app, { connection: undefined, tab: "SECONDARY_TAB_CONNECTED" });
+    await send(null);
+    expect(chain.sent).toEqual([["set_sale"]]);
+  });
+
+  test("ended while the call is prepared: said the same way, never in the library's words", async () => {
+    app.endsWhilePreparing = true;
+    await expect(send(null)).rejects.toMatchObject(GONE);
+    expect(chain.sent).toEqual([]);
+  });
+
+  test("while the request waits, the page knows the app to open; not before, nor once it is answered or refused", async () => {
+    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)");
+    window.localStorage.setItem("beacon:last-selected-wallet", JSON.stringify({ key: "kukai_ios", type: "mobile" }));
+    const { onWaitingApp } = await import("@/lib/client/tezos-wallet");
+    const heard: unknown[] = [];
+    onWaitingApp((waiting) => heard.push(waiting));
+    await send(null);
+    expect(heard).toEqual([{ name: "Kukai", link: "kukai://" }, null]);
+    app.sendFails = true;
+    await expect(send(null)).rejects.toThrow("no");
+    expect(heard.at(-1)).toBeNull();
+  });
+});
+
+test("a wallet in the browser needs no app: its connection isn't looked for", async () => {
+  await send(null);
+  expect(app.opened).toBe(0);
+  expect(chain.sent).toEqual([["set_sale"]]);
 });

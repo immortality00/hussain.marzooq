@@ -25,6 +25,20 @@
 
 @custom-variant with-sticky-cta (:root:has([data-sticky-cta]) &);
 
+/* Where an NFT card never flips to its buttons (a touch screen, reduced motion): what its face has to offer instead. */
+@custom-variant no-flip {
+  @media (hover: none), (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+}
+
+/* The NFT window's picture stands beside its details from 1024px, and on a phone held sideways, too short to stack them. */
+@custom-variant beside {
+  @media (min-width: 64rem), (orientation: landscape) and (max-height: 31rem) {
+    @slot;
+  }
+}
+
 /* Source order is load-bearing: each prefers-reduced-motion block must come
    after the rules it overrides. Add new files in the order they apply. */
 @import "./styles/tokens.css";

@@ -1,5 +1,6 @@
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { MarketEvent, ResaleListing } from "@/lib/nft/history";
+import { firstAnswer, noAnswerReason } from "@/lib/server/first-answer";
 
 // objkt.com's public data API (free, no key, 120 requests a minute — data.objkt.com/docs). Its indexer follows
 // every Tezos marketplace (39 contracts on mainnet: objkt, Teia, hic et nunc, fxhash, akaSwap, Versum, typed,
@@ -10,17 +11,17 @@ import type { MarketEvent, ResaleListing } from "@/lib/nft/history";
 const TIMEOUT_MS = 10_000;
 
 async function query<T>(text: string, variables: Record<string, unknown>): Promise<T> {
+  const question = {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query: text, variables }),
+    cache: "no-store",
+  } as const;
   let response: Response;
   try {
-    response = await fetch(TEZOS_CONTRACTS.objktData, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query: text, variables }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    response = await firstAnswer((signal) => fetch(TEZOS_CONTRACTS.objktData, { ...question, signal }), TIMEOUT_MS);
   } catch (error) {
-    throw new Error(`objkt did not answer: ${error instanceof Error ? error.message : "network error"}`);
+    throw new Error(`objkt did not answer: ${noAnswerReason(error)}`);
   }
   if (!response.ok) throw new Error(`objkt answered ${response.status}.`);
   const body = (await response.json().catch(() => null)) as { data?: T; errors?: unknown } | null;

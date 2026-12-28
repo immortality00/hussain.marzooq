@@ -17,6 +17,7 @@ const wallet = vi.hoisted(() => ({
 }));
 
 vi.mock("@ecadlabs/beacon-ui", () => ({ getiOSList: () => [] }));
+vi.mock("@ecadlabs/beacon-transport-walletconnect", () => ({ WalletConnectCommunicationClient: class {} }));
 vi.mock("@/lib/client/tezos-rpc", () => ({ nodeWithBackup: () => "node" }));
 vi.mock("@taquito/taquito", () => ({
   OpKind: {},
@@ -26,15 +27,15 @@ vi.mock("@taquito/taquito", () => ({
   },
 }));
 vi.mock("@taquito/beacon-wallet", () => ({
-  BeaconEvent: { ACTIVE_ACCOUNT_SET: "set" },
+  BeaconEvent: { ACTIVE_ACCOUNT_SET: "set", OPERATION_REQUEST_SENT: "sent" },
   BeaconWallet: class {
     constructor() {
       wallet.log.push("new wallet");
     }
     client = {
       getActiveAccount: async () => wallet.active,
-      subscribeToEvent: async (_event: string, listener: (account: unknown) => void) => {
-        wallet.listener = listener;
+      subscribeToEvent: async (event: string, listener: (account: unknown) => void) => {
+        if (event === "set") wallet.listener = listener;
       },
     };
     requestPermissions = async () => {

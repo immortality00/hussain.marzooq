@@ -1,10 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { connectNewWallet, rememberedWallet, useTezosWallet } from "@/hooks/useTezosWallet";
+import { connectNewWallet, rememberedWallet, sendFromWallet, useTezosWallet } from "@/hooks/useTezosWallet";
 import { readCollector, rememberCollector } from "@/lib/client/collector-wallet";
 import { followOperation, ListingRefused, readListing, readResaleAsk } from "@/lib/client/nft-public-api";
-import { sendCalls } from "@/lib/client/tezos-wallet";
 import type { ContractCall } from "@/lib/nft/contract-calls";
 import { chainFailure } from "@/lib/nft/contract-errors";
 import type { ResaleListing } from "@/lib/nft/history";
@@ -39,7 +38,7 @@ export function usePurchaseStore(onFresh: (item: PublicNftItem) => void, onColle
   async function send(id: string, what: PurchaseWhat, build: (sender: string) => ContractCall[]) {
     step(id, "wallet");
     let buyer = "";
-    const sent = await sendCalls((sender) => {
+    const sent = await sendFromWallet((sender) => {
       buyer = sender;
       return build(sender);
     });

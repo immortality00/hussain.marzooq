@@ -1,12 +1,9 @@
 "use client";
 
 import { buttonClasses } from "@/components/shared/Button";
-import { useNow } from "@/hooks/useNow";
-import { cartRoom } from "@/lib/nft/cart";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
-import { useCollect } from "../CollectProvider";
-import { boughtIn, itemTerms } from "../terms";
 import { InCartNote } from "./InCartNote";
+import { useAddCopy } from "./useAddCopy";
 
 const WIDE = "w-full justify-center disabled:opacity-60";
 
@@ -17,19 +14,14 @@ const WIDE = "w-full justify-center disabled:opacity-60";
  * stay out of the Tab order like its Inquire (the window is the keyboard's way).
  */
 export function CardCartButtons({ item, free }: { item: PublicNftItem; free: boolean }) {
-  const now = useNow();
-  const collect = useCollect();
-  if (!collect) return null;
+  const copy = useAddCopy(item);
+  if (!copy) return null;
 
-  const { cart, busy } = collect;
-  const cartLine = cart.lines.find((entry) => entry.id === item.id);
-  const terms = now === null ? null : itemTerms(item, now, boughtIn(collect.collector.bought, item));
-  const room = terms ? cartRoom(cartLine, terms.maxQuantity) : cartLine ? 0 : 1;
+  const { cart, busy, line } = copy;
   const press = (action: () => void) => (event: React.MouseEvent) => {
     event.stopPropagation();
     action();
   };
-  const addOne = () => cart.add({ id: item.id, quantity: (cartLine?.quantity ?? 0) + 1, commercial: cartLine?.commercial ?? false });
 
   return (
     <>
@@ -42,10 +34,10 @@ export function CardCartButtons({ item, free }: { item: PublicNftItem; free: boo
       >
         {free ? "Collect" : "Buy"}
       </button>
-      <button type="button" tabIndex={-1} disabled={busy || room === 0} onClick={press(addOne)} className={buttonClasses("ghost", WIDE, true)}>
+      <button type="button" tabIndex={-1} disabled={copy.disabled} onClick={press(copy.add)} className={buttonClasses("ghost", WIDE, true)}>
         Add to cart
       </button>
-      {cartLine ? <InCartNote line={cartLine} single={item.token?.facts?.edition?.cap === 1} onImage className="col-span-2 -my-1" /> : null}
+      {line ? <InCartNote line={line} single={copy.single} onImage className="col-span-2 -my-1" /> : null}
     </>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { linesInOrder, PROGRESS_LINE_MS, type LinePool } from "@/lib/nft/progress-lines";
+import { OpenWalletApp } from "./OpenWalletApp";
 
 export type ProgressStep = { key: string; label: string };
 
@@ -58,6 +59,7 @@ export function ChainProgress({ steps, current, text, pool, seed, detail, blocks
       {blocks ? <BlockRow blocks={blocks} /> : null}
       {detail ? <div className="font-mono text-[11px] tracking-[0.2em] text-muted-foreground">{detail}</div> : null}
       <RotatingLine key={pool} pool={pool} seed={seed} />
+      <OpenWalletApp />
     </div>
   );
 }

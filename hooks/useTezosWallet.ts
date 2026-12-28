@@ -1,8 +1,18 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { chainFailure } from "@/lib/nft/contract-errors";
-import { activeWalletAddress, connectWallet, disconnectWallet, hasStoredWallet, onWalletAccount } from "@/lib/client/tezos-wallet";
+import { chainFailure, WalletGone } from "@/lib/nft/contract-errors";
+import type { PhoneApp } from "@/lib/client/phone-wallets";
+import {
+  activeWalletAddress,
+  connectWallet,
+  disconnectWallet,
+  hasStoredWallet,
+  onWaitingApp,
+  onWalletAccount,
+  sendCalls,
+  type SentOperation,
+} from "@/lib/client/tezos-wallet";
 
 // The connected wallet, shared by every wallet screen of a page: connecting on the Collections page shows on
 // the media editor too; on the NFT page, the Buy panel and its window. One store for the page.
@@ -14,11 +24,13 @@ type WalletState = {
   disconnecting: boolean;
   error: string | null;
   restored: boolean;
+  /** The wallet app on this phone a request is waiting in; null the rest of the time. */
+  waitingApp: PhoneApp | null;
 };
 
-let current: WalletState = { address: null, busy: false, disconnecting: false, error: null, restored: false };
+const SERVER: WalletState = { address: null, busy: false, disconnecting: false, error: null, restored: false, waitingApp: null };
+let current = SERVER;
 const listeners = new Set<() => void>();
-const SERVER: WalletState = { address: null, busy: false, disconnecting: false, error: null, restored: false };
 
 function set(next: Partial<WalletState>) {
   current = { ...current, ...next };
@@ -26,6 +38,7 @@ function set(next: Partial<WalletState>) {
 }
 
 onWalletAccount((address) => set({ address }));
+onWaitingApp((waitingApp) => set({ waitingApp }));
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -106,5 +119,19 @@ export async function connectNewWallet(): Promise<string> {
   } catch (error) {
     set({ address: null, busy: false });
     throw error;
+  }
+}
+
+/**
+ * Sends a collector's calls. A wallet whose connection turns out to be gone (ended in the wallet, or run out) is asked to
+ * connect again and the calls go on from there: nothing had been sent.
+ */
+export async function sendFromWallet(calls: Parameters<typeof sendCalls>[0]): Promise<SentOperation> {
+  try {
+    return await sendCalls(calls);
+  } catch (error) {
+    if (!(error instanceof WalletGone)) throw error;
+    await connectNewWallet();
+    return sendCalls(calls);
   }
 }
