@@ -29,6 +29,7 @@ async function query<T>(text: string, variables: Record<string, unknown>): Promi
   return body.data;
 }
 
+const symbol = (value: unknown) => text((value as { symbol?: unknown } | null)?.symbol);
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
 const group = (value: unknown) => text((value as { group?: unknown } | null)?.group) ?? "";
@@ -92,28 +93,72 @@ const EVENTS = `query ($fa: String!, $id: String!) {
     timestamp
     ophash
     marketplace { group }
+    currency { symbol }
   }
 }`;
 
-/** The artwork's marketplace events (listings, sales, cancellations), newest first. */
+function marketEventOf(row: Record<string, unknown>): MarketEvent | null {
+  const type = text(row.marketplace_event_type);
+  const timestamp = text(row.timestamp);
+  const hash = text(row.ophash);
+  if (!type || !timestamp || !hash) return null;
+  return {
+    type,
+    priceMutez: count(row.price_xtz),
+    amount: count(row.amount),
+    from: text(row.creator_address),
+    to: text(row.recipient_address),
+    timestamp,
+    hash,
+    marketplace: group(row.marketplace),
+    ...(symbol(row.currency) === "oXTZ" ? { wrapped: true } : {}),
+  };
+}
+
+/** The artwork's marketplace events (listings, sales, offers, cancellations), newest first. */
 export async function objktMarketEvents(tokenId: number): Promise<MarketEvent[]> {
   const data = await query<{ event?: Record<string, unknown>[] }>(EVENTS, { fa: TEZOS_CONTRACTS.collection, id: String(tokenId) });
-  const events: MarketEvent[] = [];
-  for (const row of data.event ?? []) {
-    const type = text(row.marketplace_event_type);
-    const timestamp = text(row.timestamp);
-    const hash = text(row.ophash);
-    if (!type || !timestamp || !hash) continue;
-    events.push({
-      type,
-      priceMutez: count(row.price_xtz),
-      amount: count(row.amount),
-      from: text(row.creator_address),
-      to: text(row.recipient_address),
-      timestamp,
-      hash,
-      marketplace: group(row.marketplace),
-    });
+  return (data.event ?? []).flatMap((row) => marketEventOf(row) ?? []);
+}
+
+const COLLECTION_EVENTS = `query ($fa: String!, $after: bigint!, $order: order_by!, $limit: Int!) {
+  event(
+    where: { fa_contract: { _eq: $fa }, marketplace_event_type: { _is_null: false }, reverted: { _neq: true }, id: { _gt: $after } }
+    order_by: { id: $order }
+    limit: $limit
+  ) {
+    id
+    marketplace_event_type
+    price_xtz
+    amount
+    creator_address
+    recipient_address
+    timestamp
+    ophash
+    token { token_id }
+    marketplace { group }
+    currency { symbol }
   }
-  return events;
+}`;
+
+/** A marketplace event on any artwork of the collection, in the order objkt's index noted them. */
+export type CollectionMarketEvent = MarketEvent & { id: number; tokenId: string };
+
+/** The collection's marketplace events after `after`, oldest first (100 at most): sales are alerted from these. */
+export async function objktEventsAfter(after: number): Promise<CollectionMarketEvent[]> {
+  const variables = { fa: TEZOS_CONTRACTS.collection, after, order: "asc", limit: 100 };
+  const data = await query<{ event?: Record<string, unknown>[] }>(COLLECTION_EVENTS, variables);
+  return (data.event ?? []).flatMap((row): CollectionMarketEvent[] => {
+    const event = marketEventOf(row);
+    const id = count(row.id);
+    const tokenId = text((row.token as { token_id?: unknown } | null)?.token_id);
+    return event && id !== null && tokenId ? [{ ...event, id, tokenId }] : [];
+  });
+}
+
+/** The newest one's number, where a watch with no history starts; 0 with none. */
+export async function objktNewestEventId(): Promise<number> {
+  const variables = { fa: TEZOS_CONTRACTS.collection, after: 0, order: "desc", limit: 1 };
+  const data = await query<{ event?: Record<string, unknown>[] }>(COLLECTION_EVENTS, variables);
+  return count(data.event?.[0]?.id) ?? 0;
 }

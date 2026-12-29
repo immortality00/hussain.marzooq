@@ -10,10 +10,12 @@ import { getDb } from "@/lib/server/db";
 import { mintingOpen } from "@/lib/server/nft-collection";
 import { isWalletAddress } from "@/lib/nft/tezos-contracts";
 import { storedChainState } from "@/lib/nft/token-state";
+import { keepMarketOfferAlerts } from "@/lib/server/alerts/market-offers";
 import { keepOfferAlerts } from "@/lib/server/alerts/offers";
 import { OPERATION_HASH } from "@/lib/server/nft-draft-chain";
 import { forgetAfterOperation, walletHoldings } from "@/lib/server/nft-activity";
 import { checkTokenOperation, findListedArtwork, refreshListedArtwork } from "@/lib/server/nft-listing";
+import { syncMarketOffers } from "@/lib/server/nft-market-sync";
 import { refreshResale } from "@/lib/server/nft-resale";
 import { tzktHeadLevel } from "@/lib/server/tzkt";
 import { toPublicNftItems } from "@/lib/server/public-nfts";
@@ -66,6 +68,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
 
   try {
     let resale = false;
+    let marketOffer = false;
     if (typeof hash === "string") {
       const check = await checkTokenOperation(hash, artwork.tokenId);
       if (check.state === "pending") {
@@ -76,6 +79,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
       scheduleContractCheck(hash);
       forgetAfterOperation(artwork.tokenId, check.wallets);
       resale = check.resale;
+      marketOffer = check.marketOffer;
     }
     let { doc, changed } = await refreshListedArtwork(db, artwork, { force: typeof hash === "string" });
     if (resale) {
@@ -83,6 +87,13 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
       const fresh = await refreshResale(db, { doc, tokenId: artwork.tokenId });
       doc = fresh.doc;
       changed ||= fresh.changed;
+    }
+    if (marketOffer) {
+      // An offer made on objkt was accepted: it leaves the artwork's offers at once. The background read settles a failure.
+      const synced = await syncMarketOffers(db).catch(() => null);
+      if (synced) after(() => keepMarketOfferAlerts(db, synced, new Date()));
+      doc = (synced?.changed && (await db.collection("media").findOne({ _id: doc._id }))) || doc;
+      changed ||= synced?.changed ?? false;
     }
     // The NFT page and every artwork's own page show the new numbers on their next visit.
     if (changed) revalidatePublicTree("/nft");

@@ -63,6 +63,7 @@ const artwork = (over: Partial<OfferedArtwork> = {}): OfferedArtwork => ({
   royalty: 1000,
   commercial: false,
   offers: [offer(7, 5)],
+  marketOffers: [],
   history: [],
   ...over,
 });
@@ -158,6 +159,43 @@ describe("Collections → Offers", () => {
     expect(((await screen.findByRole("button", { name: "Accept" })) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Decline" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText(/all sales are paused/)).toBeTruthy();
+  });
+});
+
+describe("offers made on objkt (NFT3k)", () => {
+  const onObjkt = { id: 7, maker: MAKER, amountMutez: 5_000_000, currency: "oXTZ" as const, expiry: null, royalty: 1000, fee: 500 };
+
+  test("beside his own contract's, even with the same number: marked, no end, and never a Decline", async () => {
+    api.artworks = [artwork({ marketOffers: [onObjkt] })];
+    setup();
+    await screen.findByRole("button", { name: "Open the 5 oXTZ offer on Muse" });
+    expect(screen.getByRole("button", { name: "Open the 5 tez offer on Muse" })).toBeTruthy();
+    expect(screen.getByText("on objkt")).toBeTruthy();
+    expect(screen.getByText(/no end/)).toBeTruthy();
+    // The wallet holds no copy: only his own contract's can be answered.
+    expect(screen.getAllByRole("button", { name: "Accept" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Decline" })).toHaveLength(1);
+  });
+
+  test("the connected wallet's own copy: through objkt, saying what it receives, the royalty and objkt's fee; paused or not", async () => {
+    api.artworks = [artwork({ held: 0, owned: 1, offers: [], marketOffers: [onObjkt] })];
+    const { runs, onAnswered } = setup({ paused: true });
+    fireEvent.click(within(await row("Muse")).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+    expect(runs[0]!.question!.heading).toBe("Accept 5 oXTZ for your copy of “Muse”?");
+    expect(runs[0]!.question!.detail).toContain("You receive 4.25 oXTZ; the royalty, 0.5 oXTZ, goes to the payout contract, and objkt keeps 0.25 oXTZ.");
+    expect(await entrypoints(runs[0]!)).toEqual(["update_operators", "fulfill_offer", "update_operators"]);
+    // His own contract's alert with the same number isn't read by it.
+    expect(api.refreshed).toEqual([["66f1c0ffee0000000000aa01", "ooHash", []]]);
+  });
+
+  test("ticked together, Decline counts only his own contract's", async () => {
+    api.artworks = [artwork({ marketOffers: [onObjkt] })];
+    const { runs } = setup();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select all offers" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Decline 1" }));
+    await waitFor(() => expect(runs).toHaveLength(1));
+    expect(await entrypoints(runs[0]!)).toEqual(["decline"]);
   });
 });
 

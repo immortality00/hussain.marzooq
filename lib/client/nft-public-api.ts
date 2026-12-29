@@ -1,4 +1,5 @@
 import type { HistoryRow, ResaleListing } from "@/lib/nft/history";
+import type { MarketOffer } from "@/lib/nft/market-offers";
 import type { OpenOffer } from "@/lib/nft/offers";
 import type { ResaleAsk } from "@/lib/nft/resale";
 import type { RecipientCheck } from "@/lib/nft/send-address";
@@ -160,18 +161,29 @@ export async function readPatiently<T>(read: () => Promise<T>, live: () => boole
   }
 }
 
-/** A collector's listing of the artwork on objkt, as the chain holds it now (a refusal comes back as the error). */
-export async function readResaleAsk(id: string, ask: number): Promise<ResaleAsk> {
+/** A refusal that carries the artwork as the site now holds it, as ListingRefused. */
+async function orRefused<T>(read: Promise<T>): Promise<T> {
   try {
-    const reply = await post<{ ask: ResaleAsk }>(`/api/nft/${encodeURIComponent(id)}/resale`, { ask }, "The listing couldn't be read. Try again.");
-    return reply.ask;
+    return await read;
   } catch (error) {
     const item = error instanceof ReadFailure ? artworkIn(error.reply) : null;
     throw item && error instanceof Error ? new ListingRefused(error.message, item) : error;
   }
 }
 
-/** A collector's listing the site won't buy (sold, taken down…): why, and the artwork as the site now holds it. */
+/** A collector's listing of the artwork on objkt, as the chain holds it now (a refusal comes back as the error). */
+export async function readResaleAsk(id: string, ask: number): Promise<ResaleAsk> {
+  const path = `/api/nft/${encodeURIComponent(id)}/resale`;
+  return (await orRefused(post<{ ask: ResaleAsk }>(path, { ask }, "The listing couldn't be read. Try again."))).ask;
+}
+
+/** An offer on the artwork made on objkt, as the chain holds it now (a refusal comes back as the error). */
+export async function readMarketOffer(id: string, offer: number): Promise<MarketOffer> {
+  const path = `/api/nft/${encodeURIComponent(id)}/market-offer`;
+  return (await orRefused(post<{ offer: MarketOffer }>(path, { offer }, "The offer couldn't be read. Try again."))).offer;
+}
+
+/** A collector's listing or offer on objkt the site won't take (sold, ended…): why, and the artwork as it holds it now. */
 export class ListingRefused extends Error {
   constructor(
     message: string,
@@ -193,6 +205,8 @@ export type ArtworkActivityReply = {
   offers: OpenOffer[];
   /** The royalty a holder accepting an offer pays, in basis points; null when none is recorded. */
   offersRoyalty: number | null;
+  /** Offers on it made on objkt (NFT3k). */
+  marketOffers: MarketOffer[];
 };
 
 /** An artwork's history, its collectors' resale listings and the offers on it (NftActivity, OffersBox). */
@@ -203,6 +217,7 @@ export async function readActivity(id: string): Promise<ArtworkActivityReply> {
     resale: reply.resale ?? [],
     offers: Array.isArray(reply.offers) ? reply.offers : [],
     offersRoyalty: typeof reply.offersRoyalty === "number" ? reply.offersRoyalty : null,
+    marketOffers: Array.isArray(reply.marketOffers) ? reply.marketOffers : [],
   };
 }
 

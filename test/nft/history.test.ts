@@ -39,7 +39,7 @@ const collection = [
 const market: MarketEvent[] = [
   { type: "list_create", priceMutez: 9_000_000, amount: 1, from: COLLECTOR, to: null, timestamp: "2026-12-01T14:40:00Z", hash: "oList", marketplace: "objktcom" },
   { type: "list_buy", priceMutez: 9_000_000, amount: 1, from: COLLECTOR, to: BUYER, timestamp: "2026-12-01T14:50:00Z", hash: "oSale", marketplace: "objktcom" },
-  { type: "offer_create", priceMutez: 1, amount: 1, from: BUYER, to: null, timestamp: "2026-12-01T14:55:00Z", hash: "oOffer", marketplace: "objktcom" },
+  { type: "offer_create", priceMutez: 5_000_000, wrapped: true, amount: 1, from: BUYER, to: null, timestamp: "2026-12-01T14:55:00Z", hash: "oOffer", marketplace: "objktcom" },
 ];
 const transfers = [
   { timestamp: "2026-12-01T14:00:00Z", from: null, to: COLLECTION, amount: 10, hash: "oregister0" },
@@ -59,6 +59,7 @@ describe("buildHistory", () => {
     expect(rows.map(historyLabel)).toEqual([
       "Edition closed",
       "Burned",
+      "Offer made on objkt",
       "Sold on objkt",
       "Listed on objkt",
       "Sent",
@@ -83,7 +84,9 @@ describe("buildHistory", () => {
     // The hand-over (part of the purchase) and the move inside the objkt sale aren't rows of their own; offers aren't shown.
     expect(rows.filter((row) => row.hash === "oSale")).toHaveLength(1);
     expect(rows.some((row) => row.hash === "obuy5" && row.event !== "collected")).toBe(false);
-    expect(rows.some((row) => row.hash === "oOffer")).toBe(false);
+    // An offer made on objkt (NFT3k), in its wrapped tez.
+    expect(rows.find((row) => row.hash === "oOffer")).toMatchObject({ event: "resale-offer-made", who: BUYER, priceMutez: 5_000_000, wrapped: true });
+    expect(rows.find((row) => row.event === "resale-sold")).not.toHaveProperty("wrapped");
   });
 
   test("the collection's own copies are never rows of their own: created at registration, handed over, destroyed by a close", () => {

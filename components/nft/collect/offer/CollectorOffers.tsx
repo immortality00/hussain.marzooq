@@ -18,6 +18,7 @@ import { MoveResult } from "../move/MoveResult";
 import { TezPrice } from "../TezPrice";
 import { WalletLink } from "../WalletLink";
 import { AcceptPanel } from "./AcceptPanel";
+import { OnObjkt } from "./OnObjkt";
 
 /**
  * Offers, at the end of the NFT page's search bar beside the cart: shown while the connected wallet has offers out, or
@@ -62,10 +63,10 @@ function OfferLine({ on, now, children }: { on: OfferOn; now: Date; children: Re
           {item.title || "An artwork"}
         </Link>
         <p className="text-sm">
-          <TezPrice mutez={offer.amountMutez} />
+          <TezPrice mutez={offer.amountMutez} currency={offer.currency} /> {offer.on === "objkt" ? <OnObjkt /> : null}
         </p>
         <p className="text-xs text-muted-foreground">
-          {isExpired(offer, now) ? "Expired" : "Until"} {localDateTime(offer.expiry)}
+          {offer.expiry ? `${isExpired(offer, now) ? "Expired" : "Until"} ${localDateTime(offer.expiry)}` : "No end"}
         </p>
       </div>
       {children}
@@ -79,8 +80,8 @@ const HEADING = "pt-4 text-xs font-semibold uppercase tracking-[0.14em] text-mut
  * Accept: one wallet approval at a time, its steps and how it went in the footer. */
 function OffersSheet({ collect, offers, now, onClose }: { collect: Collect; offers: ReturnType<typeof collectorOffers>; now: Date; onClose: () => void }) {
   const { moves, busy, collector } = collect;
-  const [acceptingId, setAcceptingId] = useState<number | null>(null);
-  const accepting = offers.received.find((on) => on.offer.id === acceptingId) ?? null;
+  const [acceptingKey, setAcceptingKey] = useState<string | null>(null);
+  const accepting = offers.received.find((on) => on.offer.key === acceptingKey) ?? null;
   const current = moves.current && moves.current.phase.kind !== "idle" ? { id: moves.current.id, phase: moves.current.phase } : null;
   const close = () => {
     if (current && current.phase.kind !== "busy") moves.reset(current.id);
@@ -98,7 +99,7 @@ function OffersSheet({ collect, offers, now, onClose }: { collect: Collect; offe
         onAgain={() => moves.reset(current.id)}
         onDone={() => {
           moves.reset(current.id);
-          setAcceptingId(null);
+          setAcceptingKey(null);
         }}
       />
     );
@@ -107,13 +108,12 @@ function OffersSheet({ collect, offers, now, onClose }: { collect: Collect; offe
     const holder = collector.address;
     footer = (
       <AcceptPanel
-        key={offer.id}
+        key={offer.key}
         offers={[offer]}
-        royalty={item.token?.facts?.offersRoyalty ?? 0}
         commercial={item.token?.commercialRights === "sold"}
         disabled={busy}
-        onAccept={(chosen, restMutez) => void moves.start(item, { kind: "accept", offerId: chosen.id, maker: chosen.maker, restMutez }, holder)}
-        onCancel={() => setAcceptingId(null)}
+        onAccept={(chosen) => void moves.start(item, { kind: "accept", offer: chosen }, holder)}
+        onCancel={() => setAcceptingKey(null)}
       />
     );
   }
@@ -125,9 +125,9 @@ function OffersSheet({ collect, offers, now, onClose }: { collect: Collect; offe
           <h3 className={HEADING}>On your artworks</h3>
           <ul>
             {offers.received.map((on) => (
-              <OfferLine key={on.offer.id} on={on} now={now}>
+              <OfferLine key={on.offer.key} on={on} now={now}>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <Button variant="solid" className="disabled:opacity-60" disabled={busy || current !== null} onClick={() => setAcceptingId(on.offer.id)}>
+                  <Button variant="solid" className="disabled:opacity-60" disabled={busy || current !== null} onClick={() => setAcceptingKey(on.offer.key)}>
                     Accept
                   </Button>
                   <span className="text-xs text-muted-foreground">
@@ -144,7 +144,7 @@ function OffersSheet({ collect, offers, now, onClose }: { collect: Collect; offe
           <h3 className={HEADING}>Your offers</h3>
           <ul>
             {offers.made.map((on) => (
-              <OfferLine key={on.offer.id} on={on} now={now}>
+              <OfferLine key={on.offer.key} on={on} now={now}>
                 <Button className="shrink-0 disabled:opacity-60" disabled={busy || current !== null} onClick={() => takeBack(on)}>
                   {isExpired(on.offer, now) ? "Get your tez back" : "Withdraw"}
                 </Button>

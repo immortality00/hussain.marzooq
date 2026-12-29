@@ -1,3 +1,5 @@
+import { TEZOS_CONTRACTS } from "./tezos-contracts";
+
 // The contracts' refusal codes (hussain-nft-contracts, tezos/contracts) in plain words.
 // A wallet or Taquito error carries the code somewhere in its data; the first known one wins.
 
@@ -69,7 +71,17 @@ const WORDS: Record<string, string> = {
   ROYALTY_SET: "Its royalty for offers is already recorded.",
   BAD_ROYALTY: "A royalty can be at most 25%.",
   NOT_OURS: "That purchase isn't the offers contract's.",
+  // An offer made on objkt, accepted here (NFT3k): its marketplace's codes, and its wrapped tez's.
+  M_ITEM_NO_EXIST: "That offer has already ended.",
+  M_EXPIRED: "That offer has expired.",
+  M_NO_SELF_FULFILL: "That's this wallet's own offer.",
+  M_ONLY_TARGET: "That offer is for another wallet.",
+  "FA1\\.2_InsufficientBalance": "The wallet that made the offer no longer has the oXTZ for it.",
+  "FA1\\.2_NotAllowed": "The wallet that made the offer no longer lets objkt take the oXTZ for it.",
 };
+// The marketplace fails with the bare number 417 when `fulfill_offer` names an offer it doesn't hold (simulated on
+// Shadownet, 2026-12-29). His own contracts can fail with bare numbers too: only read so when objkt's contract said it.
+const NO_SUCH_OFFER = /"int":"417"/;
 
 // What a collector reads instead, where the admin's words name an admin's task.
 const COLLECTOR_WORDS: Record<string, string> = {
@@ -183,6 +195,7 @@ export function chainFailure(error: unknown, audience: FailureAudience = "admin"
     }
     if (NO_SUCH_ASK.test(all)) return { cancelled: false, text: RESALE_WORDS.M_ITEM_NO_EXIST };
   }
+  if (NO_SUCH_OFFER.test(all) && all.includes(TEZOS_CONTRACTS.objktMarketplace)) return { cancelled: false, text: WORDS.M_ITEM_NO_EXIST! };
   for (const [code, words] of Object.entries(WORDS)) {
     if (new RegExp(`\\b${code}\\b`).test(all)) {
       return { cancelled: false, text: (audience !== "admin" && COLLECTOR_WORDS[code]) || words };

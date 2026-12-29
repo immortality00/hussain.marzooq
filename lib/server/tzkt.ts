@@ -10,7 +10,7 @@ import { firstAnswer, noAnswerReason } from "@/lib/server/first-answer";
 const TIMEOUT_MS = 10_000;
 
 /** A TzKT answer, with the chain level TzKT says it had indexed when it answered (its `tzkt-level` header). */
-async function request(path: string): Promise<{ body: unknown; level: number | null }> {
+export async function tzktRequest(path: string): Promise<{ body: unknown; level: number | null }> {
   let response: Response;
   try {
     response = await firstAnswer(
@@ -32,7 +32,7 @@ async function request(path: string): Promise<{ body: unknown; level: number | n
 }
 
 async function get(path: string): Promise<unknown> {
-  return (await request(path)).body;
+  return (await tzktRequest(path)).body;
 }
 
 const enc = encodeURIComponent;
@@ -60,15 +60,23 @@ export async function tzktBigMapEntries(contract: string, map: string): Promise<
 /**
  * Several keys of a big map in one request each 100 keys: the active ones, by key. TzKT refuses a `key.in` list of
  * one ("must contain at least two items", 400), so a lone key — one minted artwork, or the last of a batch — is
- * asked for with `key=`.
+ * asked for with `key=`. `strict`: an answer that isn't a list throws, where a missing key means something has ended.
  */
-export async function tzktBigMapValues(contract: string, map: string, keys: string[]): Promise<Map<string, unknown>> {
+export async function tzktBigMapValues(
+  contract: string,
+  map: string,
+  keys: string[],
+  { strict = false }: { strict?: boolean } = {}
+): Promise<Map<string, unknown>> {
   const out = new Map<string, unknown>();
   for (let start = 0; start < keys.length; start += 100) {
     const batch = keys.slice(start, start + 100).map(enc);
     const filter = batch.length === 1 ? `key=${batch[0]}` : `key.in=${batch.join(",")}`;
     const body = await get(`/v1/contracts/${enc(contract)}/bigmaps/${enc(map)}/keys?active=true&limit=10000&select=key,value&${filter}`);
-    if (!Array.isArray(body)) continue;
+    if (!Array.isArray(body)) {
+      if (strict) throw new Error(`TzKT doesn't know the ${map} of ${contract}.`);
+      continue;
+    }
     for (const entry of body as { key?: unknown; value?: unknown }[]) {
       if (typeof entry.key === "string") out.set(entry.key, entry.value);
     }
@@ -392,7 +400,7 @@ export async function tzktContractEvents(
   limit: number
 ): Promise<{ events: TzktEvent[]; head: number }> {
   const query = new URLSearchParams({ "contract.in": contracts.join(","), "id.gt": String(afterId), "sort.asc": "id", limit: String(limit) });
-  const { body, level } = await request(`/v1/contracts/events?${query}`);
+  const { body, level } = await tzktRequest(`/v1/contracts/events?${query}`);
   const events = (Array.isArray(body) ? (body as Record<string, unknown>[]) : []).map(eventOf).filter((event): event is TzktEvent => event !== null);
   return { events, head: level ?? (await tzktHeadLevel()) };
 }

@@ -13,8 +13,9 @@ export function TopOfferRow({ item }: { item: PublicNftItem }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-t border-white/10 pt-3.5">
       <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/50">Highest offer</dt>
-      <dd className="font-semibold">
-        <TezPrice mutez={offer.amountMutez} />
+      <dd className="text-right font-semibold">
+        <TezPrice mutez={offer.amountMutez} currency={offer.currency} />
+        {offer.on === "objkt" ? <span className="font-normal text-white/60"> on objkt</span> : null}
       </dd>
     </div>
   );

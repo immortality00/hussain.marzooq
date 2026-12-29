@@ -1,38 +1,41 @@
 import type { PublicNftItem } from "@/lib/server/public-nfts";
-import { highestFirst, isExpired, type OpenOffer } from "./offers";
+import { acceptableOffers, listedOffers, siteOffer, type ListedOffer } from "./market-offers";
+import { isExpired } from "./offers";
 
 // The offers that concern a connected collector, across every artwork on the NFT page (Hussain, NFT3i Gate 2: "there is
-// no option for them to see any offer unless the open the same nft page again"), from the facts the page already has.
+// no option for them to see any offer unless the open the same nft page again"), from the facts the page already has:
+// those on Hussain's own offers contract, and those made on objkt (NFT3k).
 
-export type OfferOn = { item: PublicNftItem; offer: OpenOffer };
+export type OfferOn = { item: PublicNftItem; offer: ListedOffer };
 export type CollectorOffers = {
-  /** Offers this wallet made, still holding its tez: open, or expired and waiting to be taken back. */
+  /** Offers this wallet made here, still holding its tez: open, or expired and waiting to be taken back. (One it made on
+   * objkt is taken back there.) */
   made: OfferOn[];
-  /** Offers it can accept, on artworks it holds: open, not its own, with a royalty recorded. */
+  /** Offers it can accept, on artworks it holds, the one that pays it most first. */
   received: OfferOn[];
 };
 
-const offersOn = (item: PublicNftItem) => item.token?.facts?.offers ?? [];
+/** Every offer on an artwork, of both kinds, highest first. */
+export const offersOn = ({ token }: PublicNftItem): ListedOffer[] =>
+  token ? listedOffers(token.facts?.offers ?? [], token.facts?.offersRoyalty ?? null, token.marketOffers ?? []) : [];
 
 export function collectorOffers(items: PublicNftItem[], wallet: string | null, owned: Record<string, number> | null, now: Date): CollectorOffers {
   if (!wallet) return { made: [], received: [] };
-  const all = items.filter((item) => item.token?.collectHere).flatMap((item) => offersOn(item).map((offer) => ({ item, offer })));
+  const here = items.filter((item) => item.token?.collectHere);
   return {
-    made: all.filter(({ offer }) => offer.maker === wallet).sort((a, b) => b.offer.id - a.offer.id),
-    received: all
-      .filter(
-        ({ item, offer }) =>
-          offer.maker !== wallet &&
-          !isExpired(offer, now) &&
-          item.token?.facts?.salesPaused === false &&
-          item.token.facts.offersRoyalty != null &&
-          (owned?.[String(item.token.tokenId)] ?? 0) > 0
+    made: here
+      .flatMap((item) => (item.token?.facts?.offers ?? []).filter((offer) => offer.maker === wallet).map((offer) => ({ item, offer: siteOffer(offer, null) })))
+      .sort((a, b) => b.offer.id - a.offer.id),
+    received: here
+      .filter((item) => (owned?.[String(item.token!.tokenId)] ?? 0) > 0)
+      .flatMap((item) =>
+        acceptableOffers(offersOn(item), wallet, { salesPaused: item.token?.facts?.salesPaused !== false }, now).map((offer) => ({ item, offer }))
       )
-      .sort((a, b) => b.offer.amountMutez - a.offer.amountMutez || a.offer.id - b.offer.id),
+      .sort((a, b) => b.offer.share!.restMutez - a.offer.share!.restMutez),
   };
 }
 
 /** The highest offer open on an artwork now; null when there is none. */
-export function topOffer(item: PublicNftItem, now: Date): OpenOffer | null {
-  return highestFirst(offersOn(item).filter((offer) => !isExpired(offer, now)))[0] ?? null;
+export function topOffer(item: PublicNftItem, now: Date): ListedOffer | null {
+  return offersOn(item).find((offer) => !isExpired(offer, now)) ?? null;
 }

@@ -13,6 +13,7 @@ import {
   type TokenChainState,
   type TokenStatus,
 } from "@/lib/nft/token-state";
+import { keptMarketOffers, type MarketOffer } from "@/lib/nft/market-offers";
 import { mintingOpen } from "@/lib/server/nft-collection";
 
 // What a collector sees of an artwork minted from this site: its token on the chain, read from what the site
@@ -50,6 +51,8 @@ export type PublicNftToken = {
   /** Collectors' resale listings as last read (the cheapest price, how many, the cheapest few): shown on the card
    * when the artist's own sale is closed, and offered at once in the window until it has read them live. */
   resale: ResaleSummary | null;
+  /** Collectors' offers on it made on objkt (NFT3k), as last read; his own offers contract's are in `facts`. */
+  marketOffers: MarketOffer[];
 };
 
 const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
@@ -124,5 +127,6 @@ export function publicNftToken(doc: Document, live?: { chain: TokenChainState; n
     holders: typeof chain.holders === "number" && Number.isSafeInteger(chain.holders) && chain.holders >= 0 ? chain.holders : null,
     burned: typeof chain.burned === "number" && Number.isSafeInteger(chain.burned) && chain.burned > 0 ? chain.burned : 0,
     resale: resaleOf(nft.resale),
+    marketOffers: keptMarketOffers(nft.marketOffers),
   };
 }

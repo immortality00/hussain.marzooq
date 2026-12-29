@@ -34,6 +34,12 @@ vi.mock("@/lib/server/request-guards", () => ({
 vi.mock("@/lib/server/public-profile-links", () => ({ publicProfileSlugs: async () => new Map() }));
 vi.mock("next/cache", () => ({ revalidatePath: (path: string, type?: string) => revalidated.push(`${path}:${type ?? ""}`) }));
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
+// No offer is left open on objkt.
+vi.mock("@/lib/server/tzkt-market", () => ({
+  tzktMarketOfferCalls: async () => ({ calls: [], head: 1000 }),
+  tzktMarketOffers: async () => new Map(),
+  tzktWrappedFunds: async () => new Map(),
+}));
 vi.mock("@/lib/server/tzkt", () => {
   const up = () => {
     if (chain.down) throw new Error("TzKT did not answer: timeout");
@@ -360,6 +366,21 @@ describe("a purchase's confirmation", () => {
       { ...buy("applied"), sender: TEZOS_CONTRACTS.offers, target: TEZOS_CONTRACTS.collection, entrypoint: "transfer", value: [{ from_: holder, txs: [{ to_: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP", token_id: "4", amount: "1" }] }] },
     ];
     expect((await (await post(String(ARTWORK), { hash: HASH })).json()).state).toBe("confirmed");
+  });
+
+  test("an offer made on objkt, accepted here: confirmed by the transfer inside it, and the offer leaves the card", async () => {
+    const holder = "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq";
+    const maker = "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP";
+    const kept = { id: 119, maker, amountMutez: 5_000_000, currency: "oXTZ", expiry: null, royalty: 1000, fee: 500 };
+    resetMemoryDb({ media: [minted(ARTWORK, { nft: { ...minted(ARTWORK).nft, marketOffers: [kept] } })], nft_chain: [] });
+    chain.group = [
+      { ...buy("applied"), sender: holder, target: TEZOS_CONTRACTS.collection, entrypoint: "update_operators", value: [] },
+      { ...buy("applied"), sender: holder, target: TEZOS_CONTRACTS.objktMarketplace, entrypoint: "fulfill_offer", value: { offer_id: "119", token_id: "4", condition_extra: null } },
+      { ...buy("applied"), sender: TEZOS_CONTRACTS.objktMarketplace, target: TEZOS_CONTRACTS.collection, entrypoint: "transfer", value: [{ from_: holder, txs: [{ to_: maker, token_id: "4", amount: "1" }] }] },
+    ];
+    const body = await (await post(String(ARTWORK), { hash: HASH })).json();
+    expect(body).toMatchObject({ state: "confirmed", item: { token: { marketOffers: [] } } });
+    expect(stored().marketOffers).toEqual([]);
   });
 
   test("a collector's listing bought on objkt is confirmed by the transfer inside it, and the card's resale follows", async () => {

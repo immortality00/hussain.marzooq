@@ -2,6 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { MoveWhat } from "@/components/nft/collect/useMoveStore";
+import { objktOffer, siteOffer, type MarketOffer } from "@/lib/nft/market-offers";
 import type { ContractCall } from "@/lib/nft/contract-calls";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
@@ -17,11 +18,29 @@ const { offers, collection } = TEZOS_CONTRACTS;
 
 const { site, wallet, kept } = vi.hoisted(() => ({
   kept: [] as string[],
-  site: { follow: null as unknown },
+  site: { follow: null as unknown, market: null as unknown, asked: [] as unknown[] },
   wallet: { remembered: null as string | null, next: "", signsAs: null as string | null, sent: [] as ContractCall[][], sendError: null as unknown, gone: false },
 }));
 
-vi.mock("@/lib/client/nft-public-api", () => ({ followOperation: async () => site.follow }));
+vi.mock("@/lib/client/nft-public-api", () => {
+  class ListingRefused extends Error {
+    constructor(
+      message: string,
+      readonly item: unknown
+    ) {
+      super(message);
+    }
+  }
+  return {
+    ListingRefused,
+    followOperation: async () => site.follow,
+    readMarketOffer: async (...asked: unknown[]) => {
+      site.asked.push(asked);
+      if (typeof site.market === "string") throw new ListingRefused(site.market, { id: "refreshed" });
+      return site.market;
+    },
+  };
+});
 vi.mock("@/lib/client/collector-wallet", () => ({ rememberCollector: (address: string) => kept.push(address) }));
 vi.mock("@/lib/client/tezos-wallet", () => ({
   onWalletAccount: () => {},
@@ -60,7 +79,7 @@ async function run(what: MoveWhat, signer: string | null) {
 beforeEach(() => {
   vi.setSystemTime(new Date(NOW));
   kept.length = 0;
-  site.follow = { state: "confirmed", item: fresh };
+  Object.assign(site, { follow: { state: "confirmed", item: fresh }, market: null, asked: [] });
   Object.assign(wallet, { remembered: HOLDER, next: "", signsAs: null, sent: [], sendError: null, gone: false });
 });
 
@@ -130,7 +149,8 @@ describe("taking an offer back", () => {
 
 describe("accepting an offer", () => {
   test("the holder signs once for all three calls, and is told what arrived", async () => {
-    const { phase } = await run({ kind: "accept", offerId: 7, maker: OTHER, restMutez: 2_250_000 }, HOLDER);
+    const { phase } = await run({ kind: "accept", offer: siteOffer({ id: 7, maker: OTHER, amountMutez: 2_500_000, expiry: "2027-01-01T00:00:00Z" }, 1000) }, HOLDER);
+    expect(site.asked).toEqual([]);
     expect(wallet.sent).toHaveLength(1);
     expect(wallet.sent[0].map((call) => [call.contract, call.entrypoint])).toEqual([
       [collection, "update_operators"],
@@ -138,5 +158,40 @@ describe("accepting an offer", () => {
       [collection, "update_operators"],
     ]);
     expect((phase as { text: string }).text).toMatch(/^Sold to tz1YQY.*\. 2\.25 XTZ is in your wallet\.$/);
+  });
+});
+
+describe("accepting an offer made on objkt (NFT3k)", () => {
+  const { objktMarketplace } = TEZOS_CONTRACTS;
+  const market: MarketOffer = { id: 119, maker: OTHER, amountMutez: 5_000_000, currency: "oXTZ", expiry: null, royalty: 1000, fee: 500 };
+
+  test("read again first, then one approval through objkt's marketplace, and what arrived is said in its currency", async () => {
+    site.market = market;
+    const { phase } = await run({ kind: "accept", offer: objktOffer(market) }, HOLDER);
+    expect(site.asked).toEqual([[item.id, 119]]);
+    expect(wallet.sent).toHaveLength(1);
+    expect(wallet.sent[0].map((call) => [call.contract, call.entrypoint])).toEqual([
+      [collection, "update_operators"],
+      [objktMarketplace, "fulfill_offer"],
+      [collection, "update_operators"],
+    ]);
+    expect((phase as { text: string }).text).toMatch(/^Sold to tz1YQY.*\. 4\.25 oXTZ is in your wallet\.$/);
+  });
+
+  test("ended meanwhile: said so, the page takes the artwork it came back with, and no wallet opens", async () => {
+    site.market = "This offer has already ended.";
+    const { phase, onFresh } = await run({ kind: "accept", offer: objktOffer(market) }, HOLDER);
+    expect(phase).toMatchObject({ kind: "error", text: "Not accepted: This offer has already ended." });
+    expect(onFresh).toHaveBeenCalledWith({ id: "refreshed" });
+    expect(wallet.sent).toEqual([]);
+  });
+
+  test("paying less than the panel said, or in something else: nothing is sent", async () => {
+    for (const change of [{ amountMutez: 4_000_000 }, { fee: 1000 }, { currency: "XTZ" }]) {
+      site.market = { ...market, ...change };
+      const { phase } = await run({ kind: "accept", offer: objktOffer(market) }, HOLDER);
+      expect(phase).toMatchObject({ kind: "error", text: "Not accepted: What the offer pays has changed. Close this and open it again." });
+    }
+    expect(wallet.sent).toEqual([]);
   });
 });

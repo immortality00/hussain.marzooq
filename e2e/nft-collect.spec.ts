@@ -184,6 +184,7 @@ function listed(priceMutez: number) {
         priceMutez,
         holders: 2,
         resale: null,
+        marketOffers: [],
       },
     },
   };
@@ -576,10 +577,17 @@ const OTHER_MAKER = "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb";
 const DAY = 86_400_000;
 const from = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
-async function withOffers(page: Page, offers: { id: number; maker: string; amountMutez: number; expiry: string }[], royalty: number | null, owned: Record<string, number>) {
+type MarketOfferSeed = { id: number; maker: string; amountMutez: number; currency: "XTZ" | "oXTZ"; expiry: string | null; royalty: number; fee: number };
+async function withOffers(
+  page: Page,
+  offers: { id: number; maker: string; amountMutez: number; expiry: string }[],
+  royalty: number | null,
+  owned: Record<string, number>,
+  marketOffers: MarketOfferSeed[] = []
+) {
   await page.addInitScript((address) => window.localStorage.setItem("hm.nft.wallet", address), MAKER);
   await page.route("**/api/nft/holdings", (route) => route.fulfill({ json: { ok: true, owned, bought: {} } }));
-  await page.route("**/api/nft/*/activity", (route) => route.fulfill({ json: { ok: true, history: [], resale: [], offers, offersRoyalty: royalty } }));
+  await page.route("**/api/nft/*/activity", (route) => route.fulfill({ json: { ok: true, history: [], resale: [], offers, offersRoyalty: royalty, marketOffers } }));
 }
 
 test("an offer can be made on an artwork that isn't for sale: under its floor it is refused in words, and nothing reaches a wallet", async ({ page }) => {
@@ -686,7 +694,7 @@ test("with no royalty recorded for offers, a holder can't accept one yet", async
 
 test("the flipped card's Make an offer opens the offer's own pop-up, on an artwork for sale and one that isn't", async ({ page }) => {
   const wallet = walletRequests(page);
-  await page.route("**/api/nft/*/activity", (route) => route.fulfill({ json: { ok: true, history: [], resale: [], offers: [], offersRoyalty: null } }));
+  await page.route("**/api/nft/*/activity", (route) => route.fulfill({ json: { ok: true, history: [], resale: [], offers: [], offersRoyalty: null, marketOffers: [] } }));
   for (const [name, title] of [[NAME, TITLE], [SOLD_NAME, SOLD_TITLE]] as const) {
     await page.goto(`/nft/${name}`);
     const popup = page.getByRole("dialog", { name: title });
@@ -717,14 +725,15 @@ test("the flipped card's Make an offer opens the offer's own pop-up, on an artwo
 async function withKeptOffers(
   kept: { name: string; id: string },
   offers: { id: number; maker: string; amountMutez: number; expiry: string }[],
-  run: (kept: { name: string; title: string; id: string }) => Promise<void>
+  run: (kept: { name: string; title: string; id: string }) => Promise<void>,
+  marketOffers: MarketOfferSeed[] = []
 ) {
   const db = await e2eDb();
   const id = new ObjectId(kept.id);
   const base = await db.collection("media").findOne({ _id: SOLD_ID });
   await db.collection("media").deleteOne({ _id: id });
   const facts = { ...base!.nft.chain.facts, offers, offersRoyalty: 1000 };
-  const nft = { ...base!.nft, resale: null, onchain: { ...base!.nft.onchain, tokenId: TOKEN_ID - 4 }, chain: { ...base!.nft.chain, facts } };
+  const nft = { ...base!.nft, resale: null, marketOffers, onchain: { ...base!.nft.onchain, tokenId: TOKEN_ID - 4 }, chain: { ...base!.nft.chain, facts } };
   await db.collection("media").insertOne({ ...base, _id: id, slug: kept.name, title: "E2E Minted Offered", description: "A test.", nft });
   try {
     await run({ ...kept, title: "E2E Minted Offered" });
@@ -776,4 +785,39 @@ test("a collector's offers are in one place: their own to take back, those on wh
     await expect(sheet.getByText("You receive")).toHaveCount(0);
     expect(wallet).toEqual([]);
   });
+});
+
+// Offers made on objkt (NFT3k), beside those made here.
+test("a holder accepts an offer made on objkt: marked, what it pays after the royalty and objkt's fee; and the card's highest offer", async ({ page }) => {
+  const wallet = walletRequests(page);
+  const market = [
+    { id: 119, maker: OTHER_MAKER, amountMutez: 5_000_000, currency: "oXTZ" as const, expiry: null, royalty: 1000, fee: 500 },
+    { id: 120, maker: MAKER, amountMutez: 7_000_000, currency: "XTZ" as const, expiry: from(2), royalty: 1000, fee: 500 },
+  ];
+  const artwork = { name: "e2e-minted-objkt-offer", id: "64b0000000000000000c0119" };
+  await withKeptOffers(artwork, [], async ({ name, title }) => {
+    await withOffers(page, [], null, { [String(TOKEN_ID - 4)]: 1 }, market);
+    await page.goto(`/nft/${name}`);
+    const dialog = page.getByRole("dialog", { name: title });
+    const rows = dialog.getByRole("listitem").filter({ hasText: /on objkt/ });
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).getByRole("link", { name: "Open on objkt" })).toBeVisible();
+    await expect(rows.nth(1)).toContainText("5 oXTZ on objkt");
+    await expect(rows.nth(1)).toContainText("No end");
+    await expect(rows.getByRole("button")).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: "Accept the offer" }).click();
+    await expect(dialog.getByText("You receive").locator("..")).toContainText("4.25 oXTZ");
+    await expect(dialog.getByText("Royalty to the artist").locator("..")).toContainText("0.5 oXTZ");
+    await expect(dialog.getByText("objkt's fee").locator("..")).toContainText("0.25 oXTZ");
+    await expect(dialog.getByText("1 oXTZ is worth 1 XTZ")).toBeVisible();
+    expect(wallet).toEqual([]);
+
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const card = page.locator("article").filter({ has: page.getByRole("button", { name: `View ${title}` }) });
+    await card.hover();
+    await expect(card.getByText("Highest offer").locator("..")).toContainText("7");
+    await expect(card.getByText("Highest offer").locator("..")).toContainText("on objkt");
+  }, market);
 });

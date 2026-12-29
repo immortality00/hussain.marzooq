@@ -1,5 +1,7 @@
 import SmartImage from "@/components/shared/SmartImage";
 import { mutezToTez } from "@/lib/nft/mint-fields";
+import { isExpired } from "@/lib/nft/offers";
+import { localDateTime } from "@/lib/nft/time-left";
 import { TOKEN_STATUS_LABEL } from "@/lib/nft/token-state";
 import { cn } from "@/lib/utils";
 import type { OfferedArtwork } from "@/lib/server/nft-offers";
@@ -12,6 +14,10 @@ export function OfferPicture({ artwork, sizes, className }: { artwork: OfferedAr
     </span>
   );
 }
+
+/** "until 5 Jan 2027, 14:00", "expired …", or "no end" for one made on objkt without any. */
+export const untilText = (offer: { expiry: string | null }, now: Date) =>
+  offer.expiry ? `${isExpired(offer, now) ? "expired" : "until"} ${localDateTime(offer.expiry)}` : "no end";
 
 export const editionType = ({ cap }: OfferedArtwork) => (cap === 1 ? "Unique edition" : cap === null ? "Open edition" : "Limited edition");
 

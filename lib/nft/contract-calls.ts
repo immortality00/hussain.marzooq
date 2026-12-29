@@ -176,6 +176,24 @@ export function acceptOfferCalls(holder: string, tokenId: number, offerId: numbe
   ];
 }
 
+/**
+ * A holder accepts an offer made on objkt (NFT3k), in one approval: objkt's marketplace becomes their operator for that
+ * token only, takes the copy to the offer's maker and pays them (with its fee and the artist's royalty), and stops being
+ * their operator (objkt's own site leaves it one).
+ */
+export function acceptMarketOfferCalls(holder: string, tokenId: number, offerId: number): ContractCall[] {
+  const operator = { owner: holder, operator: TEZOS_CONTRACTS.objktMarketplace, token_id: String(tokenId) };
+  return [
+    { contract: collection, entrypoint: "update_operators", args: [{ add_operator: operator }] },
+    {
+      contract: TEZOS_CONTRACTS.objktMarketplace,
+      entrypoint: "fulfill_offer",
+      args: { offer_id: String(offerId), token_id: String(tokenId), condition_extra: null },
+    },
+    { contract: collection, entrypoint: "update_operators", args: [{ remove_operator: operator }] },
+  ];
+}
+
 /** The artwork's royalty for offers a holder accepts, recorded once (basis points, at most 2,500). */
 export const setRoyaltyCall = (tokenId: number, royaltyBps: number): ContractCall => ({
   contract: offers,

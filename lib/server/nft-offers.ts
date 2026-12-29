@@ -2,11 +2,13 @@ import type { Db, Document } from "mongodb";
 import { VIDEO_COVER_TRANSFORM, videoFrameUrl } from "@/lib/cloudinary-delivery";
 import { mediaAssetPath } from "@/lib/media-asset-path";
 import type { HistoryRow } from "@/lib/nft/history";
+import type { MarketOffer } from "@/lib/nft/market-offers";
 import { canAcceptHeld, highestFirst, newestFirst, type OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { priceShown, storedChainState, tokenStatus, type TokenChainState, type TokenStatus } from "@/lib/nft/token-state";
 import { readTokenStates } from "./nft-chain";
 import { readKeptHistories } from "./nft-kept";
+import { marketOffersOf } from "./nft-market-sync";
 import { artworkTitles, libraryTitle, unnamedArtwork } from "./nft-names";
 import { tzktAllOffers, tzktOfferRoyalty, tzktOffersFor, tzktWalletTokens } from "./tzkt";
 
@@ -58,6 +60,8 @@ export type OfferedArtwork = {
   commercial: boolean;
   /** Highest first. */
   offers: OpenOffer[];
+  /** Those made on objkt: accepted for a copy the wallet holds itself, ended only by their maker. */
+  marketOffers: MarketOffer[];
   /** Its history as last read (the pop-up reads the chain behind it). */
   history: HistoryRow[];
 };
@@ -74,7 +78,7 @@ function offeredArtwork(
   title: string,
   state: TokenChainState,
   now: Date,
-  extra: { owned: number; history: HistoryRow[] }
+  extra: { owned: number; history: HistoryRow[]; marketOffers: MarketOffer[] }
 ): OfferedArtwork | null {
   const { edition, sale, tokenId } = state;
   if (!edition) return null;
@@ -97,12 +101,15 @@ function offeredArtwork(
 }
 
 const PICTURE_FIELDS = { title: 1, type: 1, secureUrl: 1, deliveryType: 1, nft: 1 };
-const newestOffer = (artwork: OfferedArtwork) => Math.max(...artwork.offers.map((offer) => offer.id));
-const lastOfferedFirst = (artworks: OfferedArtwork[]) => artworks.sort((a, b) => newestOffer(b) - newestOffer(a));
+// The two kinds are numbered apart, so an artwork with his own contract's offers comes before one with objkt's alone.
+const newestOf = (offers: { id: number }[]) => Math.max(-1, ...offers.map((offer) => offer.id));
+const lastOfferedFirst = (artworks: OfferedArtwork[]) =>
+  artworks.sort((a, b) => newestOf(b.offers) - newestOf(a.offers) || newestOf(b.marketOffers) - newestOf(a.marketOffers));
 
-/** Every offer still holding tez, by artwork, the one offered on last first; read fresh from the chain. */
-export async function offeredArtworks(db: Db, wallet: string | null): Promise<OfferedArtwork[]> {
-  const ids = [...(await tzktAllOffers()).keys()];
+/** Every offer still holding tez, by artwork, the one offered on last first; read fresh from the chain. `market`: those
+ * made on objkt, as just read (readMarketOffers). */
+export async function offeredArtworks(db: Db, wallet: string | null, market: Map<number, MarketOffer[]> = new Map()): Promise<OfferedArtwork[]> {
+  const ids = [...new Set([...(await tzktAllOffers()).keys(), ...market.keys()])];
   if (!ids.length) return [];
   const [states, owned, docs, kept] = await Promise.all([
     readTokenStates(ids),
@@ -119,21 +126,21 @@ export async function offeredArtworks(db: Db, wallet: string | null): Promise<Of
   const now = new Date();
   const artworks = ids.map((tokenId) => {
     const state = states.get(tokenId);
-    const extra = { owned: owned.get(String(tokenId)) ?? 0, history: kept.get(tokenId)?.history ?? [] };
+    const extra = { owned: owned.get(String(tokenId)) ?? 0, history: kept.get(tokenId)?.history ?? [], marketOffers: highestFirst(market.get(tokenId) ?? []) };
     const artwork = state ? offeredArtwork(byToken.get(tokenId), titles.get(tokenId)!, state, now, extra) : null;
     // A partial answer would hide Accept: say so instead.
     if (!artwork) throw new Error("TzKT answered without an artwork's edition.");
     return artwork;
   });
   // An offer that ended between the two reads leaves its artwork with none.
-  return lastOfferedFirst(artworks.filter((artwork) => artwork.offers.length > 0));
+  return lastOfferedFirst(artworks.filter((artwork) => artwork.offers.length + artwork.marketOffers.length > 0));
 }
 
 /** The same from what the site keeps, with no read of the chain: what the Collections page shows as it opens. */
 export async function keptOfferedArtworks(db: Db): Promise<OfferedArtwork[]> {
   const docs = await db
     .collection("media")
-    .find({ "nft.onchain.contract": TEZOS_CONTRACTS.collection, "nft.chain.facts.offers.0": { $exists: true } })
+    .find({ "nft.onchain.contract": TEZOS_CONTRACTS.collection, $or: [{ "nft.chain.facts.offers.0": { $exists: true } }, { "nft.marketOffers.0": { $exists: true } }] })
     .project(PICTURE_FIELDS)
     .toArray();
   const states = docs.flatMap((doc) => {
@@ -145,7 +152,11 @@ export async function keptOfferedArtworks(db: Db): Promise<OfferedArtwork[]> {
   return lastOfferedFirst(
     states.flatMap(({ doc, state }) => {
       const title = libraryTitle(doc) ?? unnamedArtwork(state.tokenId);
-      const artwork = offeredArtwork(doc, title, state, now, { owned: 0, history: histories.get(state.tokenId)?.history ?? [] });
+      const artwork = offeredArtwork(doc, title, state, now, {
+        owned: 0,
+        history: histories.get(state.tokenId)?.history ?? [],
+        marketOffers: highestFirst(marketOffersOf(doc)),
+      });
       return artwork ? [artwork] : [];
     })
   );

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useKeptHistory } from "@/lib/client/nft-histories";
 import { readActivity, readPatiently, type ArtworkActivityReply } from "@/lib/client/nft-public-api";
 import { resaleSummary, type HistoryRow, type ResaleListing } from "@/lib/nft/history";
+import type { MarketOffer } from "@/lib/nft/market-offers";
 import type { OpenOffer } from "@/lib/nft/offers";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCollect } from "./CollectProvider";
@@ -16,6 +17,8 @@ export type ArtworkActivity = {
   offers: OpenOffer[];
   /** What a holder accepting an offer pays, in basis points; null when none is recorded. */
   offersRoyalty: number | null;
+  /** Offers made on objkt. */
+  marketOffers: MarketOffer[];
   /** The listings are the chain's own, read for this copy of the artwork. */
   live: boolean;
 };
@@ -71,6 +74,7 @@ export function useArtworkActivity(item: PublicNftItem): ArtworkActivity | null 
     resale: data?.resale ?? item.token.resale?.offers ?? [],
     offers: data?.offers ?? item.token.facts?.offers ?? [],
     offersRoyalty: data?.offersRoyalty ?? item.token.facts?.offersRoyalty ?? null,
+    marketOffers: data?.marketOffers ?? item.token.marketOffers,
     live: data !== null,
   };
 }

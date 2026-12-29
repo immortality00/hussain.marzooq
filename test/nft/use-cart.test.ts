@@ -95,6 +95,7 @@ function artwork(tokenId: number, over: { priceMutez?: number; sold?: number; ca
       holders: 0,
       burned: 0,
       resale: null,
+      marketOffers: [],
       facts: {
         edition: { cap, minted: cap, sold, closed: false, mintEnd: null, floorMutez: 1_000_000, retired: false, historyCount: 0, commercialFloorMutez: commercialPriceMutez ? 1_000_000 : null, commercial: false },
         sale: { priceMutez, start: "2026-12-11T10:00:00Z", end: null, maxPerWallet: 3, paused: false },

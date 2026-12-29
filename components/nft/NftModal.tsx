@@ -154,6 +154,7 @@ export default function NftModal({
                 listings={activity?.resale ?? []}
                 offers={activity?.offers ?? []}
                 offersRoyalty={activity?.offersRoyalty ?? null}
+                marketOffers={activity?.marketOffers ?? []}
                 inquiryHref={buildInquiryHref(item)}
                 onViewCart={viewCart}
               />

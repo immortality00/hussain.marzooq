@@ -11,6 +11,7 @@ import type { AskConfirm } from "@/components/admin/choice-dialog/ConfirmDialog"
 import { useConfirmIdentity } from "@/components/admin/security/useConfirmIdentity";
 import { useAdminSlice } from "@/hooks/useAdminData";
 import { useNow } from "@/hooks/useNow";
+import { listedOffers } from "@/lib/nft/market-offers";
 import { wayToAccept, type ChosenOffer } from "@/lib/nft/offer-answers";
 import type { ContractsState } from "@/lib/server/nft-contracts-state";
 import type { ChainAction } from "../useChainAction";
@@ -30,13 +31,14 @@ type Props = {
   onAnswered: () => void;
 };
 
-const idOf = (chosen: ChosenOffer) => String(chosen.offer.id);
+const idOf = (chosen: ChosenOffer) => chosen.offer.key;
 
 /**
  * Every offer collectors have made, on any artwork, in one place (Hussain, NFT3i Gate 2: "why i have to open the media to
  * accept or check offers ?"): the artwork's picture and name, the amount, who made it and until when. A row opens the
  * offer's pop-up; one offer or several ticked are accepted or declined in one wallet approval. Shown at once from what
- * the site keeps, then as the chain holds them.
+ * the site keeps, then as the chain holds them. Offers made on objkt are among them (NFT3k), accepted for a copy in the
+ * connected wallet; only their maker can end them.
  */
 export function OffersSection({ contracts, me, action, ask, setFeedback, onAnswered }: Props) {
   const [nft] = useAdminSlice("nft");
@@ -46,9 +48,12 @@ export function OffersSection({ contracts, me, action, ask, setFeedback, onAnswe
   const [asking, setAsking] = useState(false);
   const now = useNow();
 
-  const all: ChosenOffer[] = artworks.flatMap((artwork) => artwork.offers.map((offer) => ({ artwork, offer })));
+  const all: ChosenOffer[] = artworks.flatMap((artwork) =>
+    listedOffers(artwork.offers, artwork.royalty, artwork.marketOffers).map((offer) => ({ artwork, offer }))
+  );
   const selection = useBulkSelection(all.map(idOf));
   const chosen = all.filter((entry) => selection.isSelected(idOf(entry)));
+  const declinable = chosen.filter(({ offer }) => offer.on === "site");
   const opened = all.find((entry) => idOf(entry) === openId) ?? null;
 
   const admin = contracts?.offers.administrator;
@@ -105,8 +110,8 @@ export function OffersSection({ contracts, me, action, ask, setFeedback, onAnswe
         busy={busy}
         onClear={selection.clear}
         actions={[
-          ...(paused ? [] : [{ label: `Accept ${selection.count}`, onRun: () => answer("accept", chosen) }]),
-          { label: `Decline ${selection.count}`, tone: "danger" as const, onRun: () => answer("decline", chosen) },
+          ...(paused && declinable.length ? [] : [{ label: `Accept ${selection.count}`, onRun: () => answer("accept", chosen) }]),
+          ...(declinable.length ? [{ label: `Decline ${declinable.length}`, tone: "danger" as const, onRun: () => answer("decline", declinable) }] : []),
         ]}
       />
       {error ? <p className="px-5 py-3 text-sm text-destructive">{error}</p> : null}

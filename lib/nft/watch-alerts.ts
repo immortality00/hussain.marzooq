@@ -103,9 +103,9 @@ export function otherTokens(events: ContractEvent[]): { contract: string; tokenI
 export const offerAlertKey = (offerId: string | number) => `offer:${TEZOS_CONTRACTS.offers}:${offerId}`;
 
 // While the site is on the test network, each email says its money isn't real.
-const TEST_NOTE =
+export const TEST_NOTE =
   TEZOS_CONTRACTS.network === "mainnet" ? "" : ` This is ${NETWORK_LABEL[TEZOS_CONTRACTS.network]}, the test network: its money isn't real.`;
-const timeLine = (timestamp: string) => `${dubaiTime(timestamp)}.${TEST_NOTE}`;
+export const timeLine = (timestamp: string) => `${dubaiTime(timestamp)}.${TEST_NOTE}`;
 
 /** Who signed an operation and when, for its email. */
 function signedLine(ctx: WatchAlertContext, signer: string | null, timestamp: string): string {
@@ -115,12 +115,14 @@ function signedLine(ctx: WatchAlertContext, signer: string | null, timestamp: st
 }
 const operationLink = (hash: string): WatchLink[] => (hash.startsWith("event-") ? [] : [{ lead: "The operation on TzKT:", href: explorerUrl(hash) }]);
 
-/** Several new offers in one message, when a check finds more than MAX_OFFER_ALERTS; each keeps its own alert. */
-export function moreOffersMessage(offers: string[]): WatchMessage {
+/** Several new offers in one message, when a check finds more than MAX_OFFER_ALERTS; each keeps its own alert. `made`:
+ * "on objkt" for those made there, most of which only a collector can answer. */
+export function moreOffersMessage(offers: string[], made?: "on objkt"): WatchMessage {
+  const where = made ? "See them in Collections → Offers." : "Answer them in Collections → Offers.";
   return {
-    title: `${offers.length} more offers`,
-    body: cut(`${offers.join(" ")} Answer them in Collections → Offers.`, PUSH_BODY_MAX),
-    lines: [...offers, "Answer them in Collections → Offers."],
+    title: `${offers.length} more offers${made ? ` ${made}` : ""}`,
+    body: cut(`${offers.join(" ")} ${where}`, PUSH_BODY_MAX),
+    lines: [...offers, where],
     url: adminNftHref("offers"),
   };
 }

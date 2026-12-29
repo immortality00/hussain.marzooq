@@ -48,6 +48,8 @@ vi.mock("@/lib/server/tzkt", () => {
     tzktStorage: async () => ({}),
   };
 });
+// objkt's offers and sales have their own test (watch-market.test.ts).
+vi.mock("@/lib/server/watch/market", () => ({ checkMarket: async () => {} }));
 vi.mock("@/lib/server/watch/deliver", () => ({
   deliverWatchAlert: async (message: { title: string }) => {
     sent.push(message.title);

@@ -19,7 +19,7 @@ function Row({ entry }: { entry: HistoryRow }) {
         {entry.priceMutez !== null ? (
           <span className="shrink-0 font-semibold">
             {/* Several copies of a free artwork (1 mutez each) are Free too, as its listing is. */}
-            <TezPrice mutez={entry.priceMutez} free={entry.priceMutez <= (entry.quantity ?? 1) * FREE_MUTEZ} />
+            <TezPrice mutez={entry.priceMutez} currency={entry.wrapped ? "oXTZ" : "XTZ"} free={entry.priceMutez <= (entry.quantity ?? 1) * FREE_MUTEZ} />
           </span>
         ) : null}
       </div>

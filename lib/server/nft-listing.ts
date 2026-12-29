@@ -52,9 +52,9 @@ export type OperationCheck =
   | { state: "unrelated" }
   /**
    * Applied; `wallets` are the addresses whose copies it changed (to forget what was kept of them). `resale`: it
-   * bought a collector's listing on objkt's marketplace.
+   * bought a collector's listing on objkt's marketplace. `marketOffer`: it accepted an offer made there.
    */
-  | { state: "confirmed"; wallets: string[]; resale: boolean };
+  | { state: "confirmed"; wallets: string[]; resale: boolean; marketOffer: boolean };
 
 const isTokenId = (raw: unknown): raw is string => typeof raw === "string" && /^\d{1,18}$/.test(raw);
 const records = (value: unknown) =>
@@ -114,7 +114,7 @@ async function offerTokens(entrypoint: string, value: unknown): Promise<number[]
 
 /**
  * What TzKT shows of an operation a browser says bought (the collection's `buy`, the sale's `buy_commercial_rights`, or
- * a collector's listing on objkt — the collection's transfer inside it names the token), sent or burned copies of these
+ * a collector's listing, or accepted an offer, on objkt — the collection's transfer inside it names the token), sent or burned copies of these
  * artworks, or made, withdrew, returned or accepted an offer on them (the offers contract): not indexed yet, refused
  * (an operation group is all-or-nothing: anything in it not applied means nothing happened), not about every one of them (a cart's group buys each of its artworks), or applied.
  */
@@ -125,8 +125,10 @@ export async function checkTokensOperation(hash: string, tokenIds: number[]): Pr
   const wallets = new Set<string>();
   const touched = new Set<number>();
   let resale = false;
+  let marketOffer = false;
   for (const call of group) {
     if (call.target === TEZOS_CONTRACTS.objktMarketplace && call.entrypoint === "fulfill_ask") resale = true;
+    if (call.target === TEZOS_CONTRACTS.objktMarketplace && call.entrypoint === "fulfill_offer") marketOffer = true;
     if (call.target === TEZOS_CONTRACTS.sale && call.entrypoint === "buy_commercial_rights") {
       const tokenId = tokenOf(call.value);
       if (tokenId === null || !ids.has(tokenId)) continue;
@@ -150,7 +152,7 @@ export async function checkTokensOperation(hash: string, tokenIds: number[]): Pr
   wallets.delete(TEZOS_CONTRACTS.collection);
   if (!ids.size || touched.size !== ids.size) return { state: "unrelated" };
   if (group.some((call) => call.status !== "applied")) return { state: "failed" };
-  return { state: "confirmed", wallets: [...wallets], resale };
+  return { state: "confirmed", wallets: [...wallets], resale, marketOffer };
 }
 
 /** The same for one artwork: a purchase, a send or a burn from its window. */

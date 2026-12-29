@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
+import { ADMIN, makeOffer, newMarketChain, offerValue, type MarketChain } from "@/test/support/market-chain";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 // The NFT window's history and resale listings, and a connected wallet's holdings: public, read-only routes.
@@ -8,7 +9,7 @@ import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 const { limits, chain, later } = vi.hoisted(() => ({
   later: [] as (() => unknown)[],
   limits: { limited: new Set<string>() },
-  chain: { failing: false, objktFailing: false, calls: [] as Record<string, string>[] },
+  chain: { failing: false, objktFailing: false, calls: [] as Record<string, string>[], market: null as unknown },
 }));
 
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
@@ -17,6 +18,7 @@ vi.mock("@/lib/server/db", async () => ({ getDb: async () => (await import("@/te
 vi.mock("@/lib/server/request-guards", () => ({
   consumeFixedWindowRateLimit: async ({ bucket }: { bucket: string }) => ({ limited: limits.limited.has(bucket) }),
 }));
+vi.mock("@/lib/server/tzkt-market", async () => (await import("@/test/support/market-chain")).marketReads(() => chain.market as MarketChain));
 vi.mock("@/lib/server/tzkt", () => ({
   tzktAppliedCalls: async (query: Record<string, string>) => {
     if (chain.failing) throw new Error("TzKT did not answer: timeout");
@@ -44,6 +46,10 @@ vi.mock("@/lib/server/tzkt", () => ({
     { timestamp: "2026-12-01T14:05:06Z", from: TEZOS_CONTRACTS.collection, to: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", amount: 2, hash: "oBuy" },
     { timestamp: "2026-12-01T13:55:30Z", from: null, to: TEZOS_CONTRACTS.collection, amount: 10, hash: "oReg" },
   ],
+  // What the finder of objkt's offers and their alerts read.
+  tzktBigMapValues: async (_contract: string, map: string, keys: string[]) =>
+    new Map(keys.map((key) => [key, map === "royalties" ? "1000" : { cap: "5", minted: "5", sold: "2", closed: false, mint_end: null, floor: "1000000", retired: false, history_count: "0", commercial_floor: null, commercial: false }])),
+  tzktStorage: async () => ({ administrator: ADMIN }),
   tzktWalletTokens: async () => {
     if (chain.failing) throw new Error("TzKT answered 500.");
     return new Map([["4", 2]]);
@@ -87,6 +93,7 @@ import { POST as activity } from "@/app/api/nft/[id]/activity/route";
 import { POST as holdings } from "@/app/api/nft/holdings/route";
 import { forgetActivity } from "@/lib/server/nft-activity";
 import { readPublicHistories } from "@/lib/server/nft-histories";
+import { forgetMarketSync } from "@/lib/server/nft-market-sync";
 import { keepHistory, readKeptHistories } from "@/lib/server/nft-kept";
 
 const ID = new ObjectId("64b0000000000000000c0113");
@@ -104,7 +111,8 @@ beforeEach(() => {
   forgetActivity();
   later.length = 0;
   limits.limited.clear();
-  Object.assign(chain, { failing: false, objktFailing: false, calls: [] });
+  Object.assign(chain, { failing: false, objktFailing: false, calls: [], market: newMarketChain() });
+  forgetMarketSync();
   resetMemoryDb({
     media: [
     {
@@ -119,6 +127,23 @@ beforeEach(() => {
 });
 
 describe("POST /api/nft/[id]/activity", () => {
+  test("an offer made on objkt shows in the window that finds it, and has its alert before any admin screen looks", async () => {
+    const market = chain.market as MarketChain;
+    makeOffer(market, 120, offerValue(3));
+    const body = await (await askActivity()).json();
+    expect(body.marketOffers).toMatchObject([{ id: 120, amountMutez: 3_000_000, currency: "XTZ" }]);
+    for (const task of later.splice(0)) await task();
+    const alerts = () => (memory.collections.admin_alerts ?? []) as { title: string; normalAt: Date | null }[];
+    expect(alerts()).toMatchObject([{ title: "New offer on objkt: 3 XTZ for “test1”", normalAt: null }]);
+    // Accepted on objkt meanwhile: the next look ends it.
+    market.open.clear();
+    forgetMarketSync();
+    expect((await (await askActivity()).json()).marketOffers).toEqual([]);
+    for (const task of later.splice(0)) await task();
+    expect(alerts()).toHaveLength(1);
+    expect(alerts()[0]!.normalAt).not.toBeNull();
+  });
+
   test("the artwork's history from the chain and its valid resale listings", async () => {
     const response = await askActivity();
     expect(response.status).toBe(200);
@@ -126,6 +151,8 @@ describe("POST /api/nft/[id]/activity", () => {
     expect(body.history.map((row: { event: string }) => row.event)).toEqual(["offer-made", "collected", "listed", "created"]);
     expect(body.offers).toEqual([{ id: 0, maker: "tz1cFy3ZB4Dnw8PaSNHjDbrCwbFbeiVKkJwb", amountMutez: 5_000_000, expiry: "2026-12-08T14:10:00Z" }]);
     expect(body.offersRoyalty).toBe(1000);
+    // None made on objkt (their own tests: nft-market-offers.test.ts).
+    expect(body.marketOffers).toEqual([]);
     expect(body.resale).toEqual([{ seller: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", priceMutez: 9_000_000, editions: 1, marketplace: "objktcom" }]);
     // The sale contract's listings, and the collection's purchases, retirement and close.
     expect(chain.calls.filter((query) => query.target === TEZOS_CONTRACTS.sale)).toHaveLength(2);
@@ -142,7 +169,8 @@ describe("POST /api/nft/[id]/activity", () => {
     expect(body.resale).toEqual([]);
     // Without its marketplace rows it isn't kept for the next window.
     for (const task of later.splice(0)) await task();
-    expect(memory.collections.nft_chain ?? []).toEqual([]);
+    expect(await readKeptHistories(memoryDb as never, [4])).toEqual(new Map());
+    expect((memory.collections.nft_chain ?? []).filter((doc) => !String(doc._id).startsWith("market-offers:"))).toEqual([]);
   });
 
   test("the history read is kept, and the page's kept histories hold it — a hidden artwork's never", async () => {

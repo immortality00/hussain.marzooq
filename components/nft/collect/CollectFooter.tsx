@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/shared/Button";
 import { useNow } from "@/hooks/useNow";
 import type { ResaleListing } from "@/lib/nft/history";
-import { isExpired, offersHoldingText, type OpenOffer } from "@/lib/nft/offers";
+import { acceptableOffers, listedOffers, type MarketOffer } from "@/lib/nft/market-offers";
+import { offersHoldingText, type OpenOffer } from "@/lib/nft/offers";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import { useCollect, useOwnership } from "./CollectProvider";
@@ -19,10 +20,6 @@ import { inFlight } from "./purchase-phase";
 
 type Open = "send" | "burn" | "offer" | "accept";
 
-/** Offers the connected holder could accept now: open, not their own, highest first. */
-const acceptable = (offers: OpenOffer[], holder: string, now: Date) =>
-  offers.filter((offer) => offer.maker !== holder && !isExpired(offer, now)).sort((a, b) => b.amountMutez - a.amountMutez || a.id - b.id);
-
 /**
  * The NFT window's footer for an artwork minted and sold here: the purchase panel, Make an offer (NFT3i: listed or
  * not) and, for the connected wallet's own copies, Send, Burn and Accept an offer (Hussain, NFT3f: "the goal is to
@@ -34,6 +31,7 @@ export function CollectFooter({
   listings,
   offers,
   offersRoyalty,
+  marketOffers,
   inquiryHref,
   onViewCart,
 }: {
@@ -44,6 +42,8 @@ export function CollectFooter({
   offers: OpenOffer[];
   /** Its royalty for offers a holder accepts, in basis points; null when none is recorded (holders can't accept yet). */
   offersRoyalty: number | null;
+  /** Offers on it made on objkt, which a holder accepts here too. */
+  marketOffers: MarketOffer[];
   inquiryHref: string;
   onViewCart?: () => void;
 }) {
@@ -72,8 +72,11 @@ export function CollectFooter({
     return <MoveResult phase={phase} onAgain={() => moves.reset(item.id)} onDone={close} />;
   }
   const edition = item.token?.facts?.edition ?? null;
-  const toAccept = holder && owned > 0 && now ? acceptable(offers, holder, new Date(now)) : [];
-  // Hussain's own copies aren't burned while an offer on the artwork holds its maker's tez, here as in the admin.
+  // A pause of all sales stops the offers contract, never objkt.
+  const salesPaused = item.token?.facts?.salesPaused === true;
+  const toAccept =
+    holder && owned > 0 && now ? acceptableOffers(listedOffers(offers, offersRoyalty, marketOffers), holder, { salesPaused }, new Date(now)) : [];
+  // Hussain's own copies aren't burned while an offer on his offers contract holds its maker's tez, here as in the admin.
   const burnBlock = holder === TEZOS_CONTRACTS.creator ? offersHoldingText(offers.length) : null;
 
   if (open === "offer" && canOffer && edition) {
@@ -88,14 +91,13 @@ export function CollectFooter({
       />
     );
   }
-  if (open === "accept" && holder && toAccept.length && offersRoyalty !== null) {
+  if (open === "accept" && holder && toAccept.length) {
     return (
       <AcceptPanel
         offers={toAccept}
-        royalty={offersRoyalty}
         commercial={commercial}
         disabled={waiting}
-        onAccept={(offer, restMutez) => void moves.start(item, { kind: "accept", offerId: offer.id, maker: offer.maker, restMutez }, holder)}
+        onAccept={(offer) => void moves.start(item, { kind: "accept", offer }, holder)}
         onCancel={close}
       />
     );
@@ -135,7 +137,7 @@ export function CollectFooter({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <span className="text-sm text-muted-foreground max-sm:sr-only">{single ? "Your copy" : "Your copies"}</span>
           <div className="flex flex-wrap gap-2">
-            {toAccept.length && offersRoyalty !== null ? (
+            {toAccept.length ? (
               <Button variant="solid" disabled={waiting} className="disabled:opacity-60" onClick={() => setOpen("accept")}>
                 {toAccept.length === 1 ? "Accept the offer" : `Accept an offer (${toAccept.length})`}
               </Button>

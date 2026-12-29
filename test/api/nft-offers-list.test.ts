@@ -44,6 +44,10 @@ vi.mock("@/lib/server/tzkt", () => ({
     if (chain.down) throw new Error("TzKT did not answer: timeout");
     return chain.offers;
   },
+  // Each artwork's edition and royalty, as the finder of objkt's offers reads them.
+  tzktBigMapValues: async (_contract: string, map: string, keys: string[]) =>
+    new Map(keys.map((key) => [key, map === "royalties" ? "1000" : { cap: "2", minted: "2", sold: "1", closed: false, mint_end: null, floor: "1000000", retired: false, history_count: "0", commercial_floor: null, commercial: false }])),
+  tzktStorage: async () => ({ administrator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP" }),
   tzktWalletTokens: async (wallet: string) => {
     chain.wallets.push(wallet);
     return chain.owned;
@@ -51,6 +55,18 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktTokenFacts: async (_contract: string, ids: string[]) =>
     new Map(ids.flatMap((id) => (chain.names.has(id) ? [[id, { name: chain.names.get(id)!, symbol: null, decimals: 0 }]] : []))),
 }));
+
+// Offers made on objkt have their own tests (nft-market-offers.test.ts); here, those its marketplace holds.
+const market = vi.hoisted(() => ({ calls: [] as unknown[], values: new Map<number, unknown>(), down: false }));
+vi.mock("@/lib/server/tzkt-market", () => ({
+  tzktMarketOfferCalls: async () => {
+    if (market.down) throw new Error("TzKT did not answer: timeout");
+    return { calls: market.calls, head: 1000 };
+  },
+  tzktMarketOffers: async (ids: number[]) => new Map(ids.flatMap((id) => (market.values.has(id) ? [[id, market.values.get(id)]] : []))),
+  tzktWrappedFunds: async () => new Map(),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 
 const later = vi.hoisted(() => [] as (() => unknown)[]);
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void later.push(task) }));
@@ -91,6 +107,31 @@ describe("GET /api/admin/nft/offers", () => {
     expect(chain.wallets).toEqual([]);
   });
 
+  test("offers made on objkt come with them, on artworks with none of his own contract's too; objkt's late, the kept ones", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { TEZOS_CONTRACTS } = await import("@/lib/nft/tezos-contracts");
+    const value = {
+      token: { address: TEZOS_CONTRACTS.collection, token_id: "4" },
+      amount: "5000000",
+      shares: { [TEZOS_CONTRACTS.payout]: "1000" },
+      creator: MAKER,
+      currency: { tez: {} },
+      condition: null,
+      target: null,
+      referrers: {},
+      expiry_time: null,
+      platform_fee: "500",
+    };
+    market.calls = [{ id: 10, level: 900, key: "1", value }];
+    market.values = new Map([[1, value]]);
+    chain.editions = new Map([[4, edition()]]);
+    const found = [{ id: 1, maker: MAKER, amountMutez: 5_000_000, currency: "XTZ", expiry: null, royalty: 1000, fee: 500 }];
+    expect((await read(`?wallet=${ADMIN}`)).body.artworks).toMatchObject([{ tokenId: 4, title: "Muse", offers: [], marketOffers: found }]);
+    market.down = true;
+    expect((await read(`?wallet=${ADMIN}`)).body.artworks).toMatchObject([{ tokenId: 4, marketOffers: found }]);
+    Object.assign(market, { calls: [], values: new Map(), down: false });
+  });
+
   test("by artwork, the last offered on first, highest offer first, with who can hand a copy over", async () => {
     chain.offers = new Map([
       [4, [offer(1, 2_000_000), offer(3, 5_000_000)]],
@@ -117,6 +158,7 @@ describe("GET /api/admin/nft/offers", () => {
         royalty: 1000,
         commercial: true,
         offers: [offer(9, 1_000_000)],
+        marketOffers: [],
         history: [],
       },
       {
@@ -133,6 +175,7 @@ describe("GET /api/admin/nft/offers", () => {
         royalty: null,
         commercial: false,
         offers: [offer(3, 5_000_000), offer(1, 2_000_000)],
+        marketOffers: [],
         history: [],
       },
     ]);

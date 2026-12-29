@@ -4,6 +4,7 @@ import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
 import { AppearanceEntries, DetailRows, PeopleChips, TagChips } from "@/components/media/DetailParts";
 import { tagChipsOf, tagDisciplineOf } from "@/components/media/utils";
+import { listedOffers } from "@/lib/nft/market-offers";
 import { editionLabel } from "./lib";
 import { NftPrice } from "./NftPrice";
 import { NftHistoryRows, NftTokenRows } from "./NftTokenDetails";
@@ -43,7 +44,7 @@ export function NftDetails({ item, tagLinks, activity }: { item: PublicNftItem; 
         </NftBox>
       </div>
 
-      {activity ? <OffersBox item={item} offers={activity.offers} /> : null}
+      {activity ? <OffersBox item={item} offers={listedOffers(activity.offers, activity.offersRoyalty, activity.marketOffers)} /> : null}
 
       {activity?.resale.length ? (
         <NftBox title="In secondary">

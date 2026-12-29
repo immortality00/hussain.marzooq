@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import { connectNewWallet, rememberedWallet, sendFromWallet, useTezosWallet } from "@/hooks/useTezosWallet";
 import { rememberCollector } from "@/lib/client/collector-wallet";
-import { followOperation } from "@/lib/client/nft-public-api";
+import { followOperation, ListingRefused, readMarketOffer } from "@/lib/client/nft-public-api";
 import {
+  acceptMarketOfferCalls,
   acceptOfferCalls,
   burnCall,
   offerCall,
@@ -13,8 +14,9 @@ import {
   withdrawOfferCall,
   type ContractCall,
 } from "@/lib/nft/contract-calls";
-import { chainFailure } from "@/lib/nft/contract-errors";
+import { chainFailure, SiteRefusal } from "@/lib/nft/contract-errors";
 import { mutezToTez } from "@/lib/nft/mint-fields";
+import { objktOffer, type ListedOffer } from "@/lib/nft/market-offers";
 import { offerExpiry } from "@/lib/nft/offers";
 import { newProgressSeed } from "@/lib/nft/progress-lines";
 import { shortWallet } from "@/lib/nft/tezos-contracts";
@@ -23,7 +25,7 @@ import type { PublicNftItem } from "@/lib/server/public-nfts";
 /**
  * What a collector does with an artwork beyond buying it, one wallet approval each: copies sent to an address (already
  * checked: verifyRecipient) or burned (NFT3f); an offer made, withdrawn by its maker, returned once expired, or
- * accepted by a holder for their own copy (NFT3i).
+ * accepted by a holder for their own copy (NFT3i), one made on objkt included (NFT3k).
  */
 export type MoveWhat =
   | { kind: "send"; to: string; amount: number }
@@ -31,7 +33,7 @@ export type MoveWhat =
   | { kind: "offer"; amountMutez: number; days: number }
   | { kind: "withdraw"; offerId: number }
   | { kind: "return"; offerIds: number[] }
-  | { kind: "accept"; offerId: number; maker: string; restMutez: number };
+  | { kind: "accept"; offer: ListedOffer };
 
 export type MoveStep = "wallet" | "chain";
 
@@ -82,7 +84,7 @@ function doneText(what: MoveWhat): string {
     case "return":
       return "The tez is back in your wallet.";
     case "accept":
-      return `Sold to ${shortWallet(what.maker)}. ${mutezToTez(what.restMutez)} XTZ is in your wallet.`;
+      return `Sold to ${shortWallet(what.offer.maker)}. ${mutezToTez(what.offer.share?.restMutez ?? 0)} ${what.offer.currency} is in your wallet.`;
   }
 }
 
@@ -120,7 +122,16 @@ function callsFor(what: MoveWhat, tokenId: number, sender: string): ContractCall
     case "return":
       return [returnExpiredCall(what.offerIds)];
     case "accept":
-      return acceptOfferCalls(sender, tokenId, what.offerId);
+      return (what.offer.on === "objkt" ? acceptMarketOfferCalls : acceptOfferCalls)(sender, tokenId, what.offer.id);
+  }
+}
+
+/** An offer made on objkt is read again from its marketplace before the wallet opens: it can have ended, or its maker's
+ * oXTZ be gone, and what it pays must be what the panel said. */
+async function checkMarketOffer(itemId: string, offer: ListedOffer) {
+  const now = objktOffer(await readMarketOffer(itemId, offer.id));
+  if (now.currency !== offer.currency || now.share?.restMutez !== offer.share?.restMutez) {
+    throw new SiteRefusal("What the offer pays has changed. Close this and open it again.");
   }
 }
 
@@ -147,6 +158,7 @@ export function useMoveStore(onFresh: (item: PublicNftItem) => void, onMoved?: (
     const step = (next: MoveStep, head: number | null = null) => set(item.id, { kind: "busy", what: what.kind, step: next, seed, head });
     try {
       step("wallet");
+      if (what.kind === "accept" && what.offer.on === "objkt") await checkMarketOffer(item.id, what.offer);
       await signingWallet(wallet.address, signer, what.kind);
       let signed = "";
       const sent = await sendFromWallet((sender) => {
@@ -166,6 +178,8 @@ export function useMoveStore(onFresh: (item: PublicNftItem) => void, onMoved?: (
       if (follow.state === "timeout") return set(item.id, { kind: "slow", what: what.kind, hash: sent.hash });
       set(item.id, { kind: "error", what: what.kind, text: `${NOT_DONE[what.kind]}: the chain refused it. Only the network fee was spent.` });
     } catch (error) {
+      // It comes with the artwork's offers as they stand now: the one that ended leaves the page.
+      if (error instanceof ListingRefused) onFresh(error.item);
       const failure = chainFailure(error, "collector");
       set(item.id, failure.cancelled ? IDLE : { kind: "error", what: what.kind, text: `${NOT_DONE[what.kind]}: ${failure.text}` });
     } finally {

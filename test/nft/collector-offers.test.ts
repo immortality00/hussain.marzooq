@@ -37,6 +37,18 @@ describe("collectorOffers", () => {
     expect(collectorOffers(items, null, held, NOW)).toEqual({ made: [], received: [] });
   });
 
+  test("offers made on objkt count too, by what they pay the holder; its own there are taken back there", () => {
+    const market = (id: number, tez: number, maker: string) => ({ id, maker, amountMutez: tez * 1_000_000, currency: "oXTZ", expiry: null, royalty: 1000, fee: 500 });
+    const both = item(1, [offer(7, 4.8, OTHER)], { marketOffers: [market(7, 5, OTHER), market(8, 6, ME)] });
+    const { made, received } = collectorOffers([both], ME, { "1": 1 }, NOW);
+    expect(made).toEqual([]);
+    expect(received.map(({ offer }) => offer.key)).toEqual(["site:7", "objkt:7"]);
+    expect(topOffer(both, NOW)).toMatchObject({ key: "objkt:8", currency: "oXTZ" });
+    // A pause of all sales stops his own contract, never objkt.
+    const paused = item(1, [offer(7, 4.8, OTHER)], { marketOffers: [market(7, 5, OTHER)] }, { salesPaused: true });
+    expect(collectorOffers([paused], ME, { "1": 1 }, NOW).received.map(({ offer }) => offer.key)).toEqual(["objkt:7"]);
+  });
+
   test("the card's highest offer leaves out expired ones", () => {
     expect(topOffer(items[1]!, NOW)?.id).toBe(3);
     expect(topOffer(item(3, []), NOW)).toBeNull();

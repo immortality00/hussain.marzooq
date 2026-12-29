@@ -45,12 +45,13 @@ export function storedOffers(value: unknown): OpenOffer[] | undefined {
 export const offerTokenOf = (value: unknown) => natural(record(value)?.token_id);
 
 /** Highest first, the earlier of two equal ones first: how offers are listed and answered. */
-export const highestFirst = (offers: OpenOffer[]) => [...offers].sort((a, b) => b.amountMutez - a.amountMutez || a.id - b.id);
+export const highestFirst = <T extends { amountMutez: number; id: number }>(offers: T[]): T[] => [...offers].sort((a, b) => b.amountMutez - a.amountMutez || a.id - b.id);
 
 /** Newest first: the contract numbers offers in the order they are made. */
 export const newestFirst = (offers: OpenOffer[]) => [...offers].sort((a, b) => b.id - a.id);
 
-export const isExpired = (offer: OpenOffer, now: Date) => Date.parse(offer.expiry) <= now.getTime();
+/** `expiry` null: an offer made on objkt with no end. */
+export const isExpired = (offer: { expiry: string | null }, now: Date) => offer.expiry !== null && Date.parse(offer.expiry) <= now.getTime();
 
 /** When an offer made now for `days` ends, as the contract's timestamp (whole seconds). */
 export function offerExpiry(days: number, now: Date): string {

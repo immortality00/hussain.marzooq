@@ -11,6 +11,8 @@ import { readTokenState, readTokenStates } from "./nft-chain";
 import { tzktOperationIndexed, tzktStorage } from "./tzkt";
 import { revalidateNftHistory, revalidatePublicTree } from "@/app/api/_lib/revalidate";
 import { chainOffersOn, keepOfferAlerts } from "./alerts/offers";
+import { keepMarketOfferAlerts } from "./alerts/market-offers";
+import { syncMarketOffers } from "./nft-market-sync";
 import { refreshKeptHistories } from "./nft-history-refresh";
 
 // Every artwork minted here, kept in step with the chain. The site keeps each token's chain facts (its listing
@@ -151,6 +153,13 @@ export async function syncNftChainIfDue() {
       console.info(`[nft-sync] ${changed} minted artwork(s) updated from the chain`);
       refreshPages(() => revalidatePublicTree("/nft"));
     }
+    // Offers collectors made on objkt; TzKT answering them late never holds back the rest.
+    const market = await syncMarketOffers(db).catch((error: unknown) => {
+      console.error("[nft-sync] objkt's offers", error instanceof Error ? error.message : error);
+      return null;
+    });
+    if (market?.changed) refreshPages(() => revalidatePublicTree("/nft"));
+    if (market) await keepMarketOfferAlerts(db, market, new Date());
     const readAt = new Date();
     await keepOfferAlerts(db, await chainOffersOn(db), new Date(), { readAt });
     if (await refreshKeptHistories(db)) refreshPages(revalidateNftHistory);

@@ -46,7 +46,7 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
       "When you connect a wallet, its public address and which of these artworks it held are kept in your browser, so the page can show what you own at once; Disconnect removes both. To find them, the site asks the blockchain about that address from its own server and keeps nothing. An artwork's history and its resale listings come from TzKT and from objkt's public index of Tezos marketplaces, read by the site's server.",
       "Before you send a copy to someone, the site checks their address against the blockchain from its own server, to catch a mistyped address or a lookalike of one you have sent to. Both addresses are public on the chain; nothing is kept.",
       "Your cart (which artworks, how many copies, with or without commercial rights) is kept in this browser only. At checkout the site reads those artworks' current sale from the blockchain from its own server; nothing about the cart is kept.",
-      "Buying a collector's listing here goes through objkt's own marketplace contract: your wallet pays the listed price to it, and it pays the seller, objkt's fee and the artist's royalty. Before your wallet opens, the site reads the listing from the blockchain from its own server; nothing is kept.",
+      "Buying a collector's listing here goes through objkt's own marketplace contract: your wallet pays the listed price to it, and it pays the seller, objkt's fee and the artist's royalty. Accepting an offer someone made on objkt works the same way: its contract takes your copy, sends it to them and pays you. Before your wallet opens, the site reads the listing or the offer from the blockchain from its own server; nothing is kept.",
       "An offer is a transaction too: your tez waits on the artist's own offers contract until the offer is accepted, declined or withdrawn, or you take it back once it expires. Your wallet address, the amount and when it ends are public on the blockchain, like a purchase. The offers on an artwork, and its history, are read from the blockchain by the site's server, which keeps a copy so the pages can show them at once: nothing in it that isn't already public on the blockchain.",
     ],
   },
@@ -133,8 +133,8 @@ export const PROCESSORS: Processor[] = [
   {
     name: "objkt",
     purpose:
-      "Its index of Tezos marketplaces: the resale listings and marketplace history of NFTs minted on this site. Its marketplace contract, when a collector's listing is bought here.",
-    data: "Your wallet's public address, on the blockchain, when you buy a collector's listing here. Its index is asked only by the site's server.",
+      "Its index of Tezos marketplaces: the resale listings and marketplace history of NFTs minted on this site. Its marketplace contract, when a collector's listing is bought, or an offer made there is accepted, here.",
+    data: "Your wallet's public address, on the blockchain, when you buy a collector's listing or accept an offer made on objkt here. Its index is asked only by the site's server.",
   },
   {
     name: "Pinata (IPFS)",

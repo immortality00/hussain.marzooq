@@ -10,11 +10,12 @@ import { adminMediaStepHref } from "@/lib/admin-links";
 import { readTokenHistory } from "@/lib/client/nft-admin-api";
 import { readPatiently } from "@/lib/client/nft-public-api";
 import type { HistoryRow } from "@/lib/nft/history";
-import { mutezToTez } from "@/lib/nft/mint-fields";
-import { holderShare, isExpired } from "@/lib/nft/offers";
+import { listedOffers } from "@/lib/nft/market-offers";
+import { amountText } from "@/lib/nft/offer-answers";
+import { isExpired } from "@/lib/nft/offers";
 import { localDateTime } from "@/lib/nft/time-left";
 import type { OfferedArtwork } from "@/lib/server/nft-offers";
-import { editionCount, editionType, listingText, OfferPicture } from "./offer-view";
+import { editionCount, editionType, listingText, OfferPicture, untilText } from "./offer-view";
 import { OfferButtons, offerNote, type OfferActions } from "./OfferRow";
 
 type Props = OfferActions & { closeOnEscape: boolean; onClose: () => void };
@@ -49,8 +50,9 @@ export function OfferDialog({ closeOnEscape, onClose, ...actions }: Props) {
   const { artwork, offer } = actions.entry;
   const history = useHistory(artwork);
   const expired = isExpired(offer, actions.now);
-  const share = actions.way === "own" && artwork.royalty !== null ? holderShare(offer.amountMutez, artwork.royalty) : null;
-  const others = artwork.offers.filter((other) => other.id !== offer.id);
+  const share = actions.way === "own" ? offer.share : null;
+  const others = listedOffers(artwork.offers, artwork.royalty, artwork.marketOffers).filter((other) => other.key !== offer.key);
+  const money = (mutez: number) => amountText(mutez, offer.currency);
   const note = offerNote(actions);
 
   return (
@@ -88,13 +90,15 @@ export function OfferDialog({ closeOnEscape, onClose, ...actions }: Props) {
             <section className="space-y-2">
               <h3 className={HEADING}>Offer</h3>
               <dl className="grid gap-2 text-sm">
-                <WizardSummaryRow label="Amount" value={`${mutezToTez(offer.amountMutez)} tez`} />
+                <WizardSummaryRow label="Amount" value={money(offer.amountMutez)} />
+                {offer.on === "objkt" ? <WizardSummaryRow label="Made on" value="objkt" /> : null}
                 <WizardSummaryRow label="From" value={<WalletLink address={offer.maker} />} />
-                <WizardSummaryRow label={expired ? "Expired" : "Until"} value={localDateTime(offer.expiry)} />
+                <WizardSummaryRow label={expired ? "Expired" : "Until"} value={offer.expiry ? localDateTime(offer.expiry) : "No end"} />
                 {share ? (
                   <>
-                    <WizardSummaryRow label="You receive" value={`${mutezToTez(share.restMutez)} tez`} />
-                    <WizardSummaryRow label="Royalty" value={`${mutezToTez(share.royaltyMutez)} tez`} />
+                    <WizardSummaryRow label="You receive" value={money(share.restMutez)} />
+                    <WizardSummaryRow label="Royalty" value={money(share.royaltyMutez)} />
+                    {share.feeMutez ? <WizardSummaryRow label="objkt's fee" value={money(share.feeMutez)} /> : null}
                   </>
                 ) : null}
                 {note ? <WizardSummaryRow label="Accepting" value={note[0]!.toUpperCase() + note.slice(1)} /> : null}
@@ -105,10 +109,10 @@ export function OfferDialog({ closeOnEscape, onClose, ...actions }: Props) {
                 <h3 className={HEADING}>Other offers on it</h3>
                 <ul className="space-y-1.5 text-sm">
                   {others.map((other) => (
-                    <li key={other.id} className="flex flex-wrap items-baseline justify-between gap-x-3">
-                      <span className="font-medium">{mutezToTez(other.amountMutez)} tez</span>
+                    <li key={other.key} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className="font-medium">{amountText(other.amountMutez, other.currency)}{other.on === "objkt" ? " on objkt" : ""}</span>
                       <span className="text-xs text-muted-foreground">
-                        <WalletLink address={other.maker} /> · {isExpired(other, actions.now) ? "expired" : "until"} {localDateTime(other.expiry)}
+                        <WalletLink address={other.maker} /> · {untilText(other, actions.now)}
                       </span>
                     </li>
                   ))}

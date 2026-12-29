@@ -39,6 +39,8 @@ type Deployment = {
   offers: string;
   /** The collection's admin wallet: the creator written into every token's metadata. */
   creator: string;
+  /** From when offers on it can have been made on objkt: a moment before the collection was deployed. */
+  since: string;
 };
 
 export type TezosContracts = { network: TezosNetwork } & NetworkServices & Deployment;
@@ -77,6 +79,7 @@ const DEPLOYED: Record<TezosNetwork, Deployment | null> = {
     sale: "KT1HjKRSG1RHakNzZctea8GCmB3m6LxHqKnX",
     offers: "KT1KvahtJiMQ4rYiex9n8tcLfVurdMVKPR44",
     creator: "tz1YQYn8X4XbLVwA8rtSXahJrej8Gd6dEsAP",
+    since: "2026-12-25T00:00:00Z",
   },
 };
 

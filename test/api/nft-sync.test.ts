@@ -42,6 +42,11 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktAllOffers: async () => chain.offers,
 }));
 
+vi.mock("@/lib/server/tzkt-market", () => ({
+  tzktMarketOfferCalls: async () => ({ calls: [], head: 1000 }),
+  tzktMarketOffers: async () => new Map(),
+  tzktWrappedFunds: async () => new Map(),
+}));
 vi.mock("@/lib/server/objkt", () => ({
   objktActiveListings: async (ids: string[]) => {
     if (chain.listings === "fail") throw new Error("objkt did not answer: timeout");

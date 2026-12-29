@@ -3,11 +3,9 @@
 import { AdminButton } from "@/components/admin/AdminButton";
 import { BulkCheckbox } from "@/components/admin/bulk/BulkCheckbox";
 import { WalletName } from "@/components/nft/collect/WalletLink";
-import { mutezToTez } from "@/lib/nft/mint-fields";
-import type { Acceptance, ChosenOffer } from "@/lib/nft/offer-answers";
+import { amountText, type Acceptance, type ChosenOffer } from "@/lib/nft/offer-answers";
 import { isExpired } from "@/lib/nft/offers";
-import { localDateTime } from "@/lib/nft/time-left";
-import { OfferPicture } from "./offer-view";
+import { OfferPicture, untilText } from "./offer-view";
 
 export type OfferActions = {
   entry: ChosenOffer;
@@ -20,19 +18,21 @@ export type OfferActions = {
   onDecline: () => void;
 };
 
-/** Accept and Decline, or Return once it has expired. */
+/** Accept and Decline, or Return once it has expired. Only its maker can end an offer made on objkt. */
 export function OfferButtons({ entry, now, way, busy, paused, onAccept, onDecline, size }: OfferActions & { size: "xs" | "sm" }) {
   const expired = isExpired(entry.offer, now);
   return (
     <div className="flex shrink-0 gap-2">
       {way && !expired ? (
-        <AdminButton size={size} variant="solid" disabled={busy || paused} onClick={onAccept}>
+        <AdminButton size={size} variant="solid" disabled={busy || (paused && entry.offer.on === "site")} onClick={onAccept}>
           Accept
         </AdminButton>
       ) : null}
-      <AdminButton size={size} variant="danger" disabled={busy} onClick={onDecline}>
-        {expired ? "Return" : "Decline"}
-      </AdminButton>
+      {entry.offer.on === "site" ? (
+        <AdminButton size={size} variant="danger" disabled={busy} onClick={onDecline}>
+          {expired ? "Return" : "Decline"}
+        </AdminButton>
+      ) : null}
     </div>
   );
 }
@@ -41,14 +41,14 @@ export function OfferButtons({ entry, now, way, busy, paused, onAccept, onDeclin
 export function offerNote({ entry, now, way, paused }: Pick<OfferActions, "entry" | "now" | "way" | "paused">): string | null {
   if (way === undefined || isExpired(entry.offer, now)) return null;
   if (way === null) return "only a holder can accept";
-  if (paused) return "all sales are paused";
+  if (paused && entry.offer.on === "site") return "all sales are paused";
   return way === "own" ? "for your copy" : null;
 }
 
 /** One offer: its artwork's picture and name, the amount, its maker and its end. Pressing it opens its pop-up. */
 export function OfferRow({ selected, onSelect, onOpen, ...actions }: OfferActions & { selected: boolean; onSelect: () => void; onOpen: () => void }) {
   const { artwork, offer } = actions.entry;
-  const amount = `${mutezToTez(offer.amountMutez)} tez`;
+  const amount = amountText(offer.amountMutez, offer.currency);
   const note = offerNote(actions);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-2.5">
@@ -62,9 +62,11 @@ export function OfferRow({ selected, onSelect, onOpen, ...actions }: OfferAction
         <OfferPicture artwork={artwork} sizes="56px" className="size-14 rounded-xl" />
         <span className="min-w-0">
           <span className="block text-sm font-medium wrap-anywhere">{artwork.title}</span>
-          <span className="block text-sm font-semibold">{amount}</span>
+          <span className="block text-sm font-semibold">
+            {amount} {offer.on === "objkt" ? <span className="font-normal text-muted-foreground">on objkt</span> : null}
+          </span>
           <span className="block text-xs text-muted-foreground">
-            <WalletName address={offer.maker} /> · {isExpired(offer, actions.now) ? "expired" : "until"} {localDateTime(offer.expiry)}
+            <WalletName address={offer.maker} /> · {untilText(offer, actions.now)}
             {note ? ` · ${note}` : ""}
           </span>
         </span>

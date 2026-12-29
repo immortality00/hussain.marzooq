@@ -4,7 +4,17 @@ import type { AskConfirm, ConfirmQuestion } from "@/components/admin/choice-dial
 import { refreshMintedToken } from "@/lib/client/nft-admin-api";
 import { declineOffersCall } from "@/lib/nft/contract-calls";
 import { mutezToTez } from "@/lib/nft/mint-fields";
-import { acceptCalls, OFFERS_PER_ANSWER, offersInWords, ownShare, planAccepts, totalMutez, type Acceptance, type ChosenOffer } from "@/lib/nft/offer-answers";
+import {
+  acceptCalls,
+  amountText,
+  OFFERS_PER_ANSWER,
+  offersInWords,
+  ownShare,
+  planAccepts,
+  totalText,
+  type Acceptance,
+  type ChosenOffer,
+} from "@/lib/nft/offer-answers";
 import { isExpired } from "@/lib/nft/offers";
 import { shortWallet } from "@/lib/nft/tezos-contracts";
 import { ADMIN_REQUEST_LIMIT, settleLimited } from "@/lib/settle-limited";
@@ -25,11 +35,14 @@ type Deps = {
 function acceptQuestion(accepts: Acceptance[]): ConfirmQuestion {
   const one = accepts.length === 1 ? accepts[0]! : null;
   const share = ownShare(accepts);
-  const received = share ? `You receive ${mutezToTez(share.restMutez)} tez; the royalty, ${mutezToTez(share.royaltyMutez)} tez, goes to the payout wallet.` : "";
+  const wrapped = accepts.some((entry) => entry.offer.currency === "oXTZ");
+  // A royalty in oXTZ waits in the payout contract until it is sent on; one in tez goes straight through.
+  const royalty = share ? `the royalty, ${share.royalty}, goes to the payout ${wrapped ? "contract" : "wallet"}` : "";
+  const received = share ? `You receive ${share.received}; ${royalty}${share.fee ? `, and objkt keeps ${share.fee}` : ""}.` : "";
   if (one) {
     const maker = shortWallet(one.offer.maker);
     return {
-      heading: `Accept ${mutezToTez(one.offer.amountMutez)} tez for ${one.way === "own" ? "your copy of " : ""}“${one.artwork.title}”?`,
+      heading: `Accept ${amountText(one.offer.amountMutez, one.offer.currency)} for ${one.way === "own" ? "your copy of " : ""}“${one.artwork.title}”?`,
       detail:
         one.way === "own"
           ? `${received} Your copy goes to ${maker}${one.artwork.commercial ? " with its commercial rights" : ""}.`
@@ -39,7 +52,7 @@ function acceptQuestion(accepts: Acceptance[]): ConfirmQuestion {
     };
   }
   return {
-    heading: `Accept ${accepts.length} offers for ${mutezToTez(totalMutez(accepts))} tez in all?`,
+    heading: `Accept ${accepts.length} offers for ${totalText(accepts.map(({ offer }) => ({ mutez: offer.amountMutez, currency: offer.currency })))} in all?`,
     detail: `${offersInWords(accepts)}. ${received ? `${received} ` : ""}One approval: if one can't go through, none does.`,
     action: `Accept ${accepts.length} offers`,
     variant: "solid",
@@ -67,7 +80,11 @@ function declineQuestion(chosen: ChosenOffer[], allExpired: boolean): ConfirmQue
 export function useOfferAnswers({ action, ask, confirmIdentity, showError, me, admin, minimumMutez }: Deps) {
   const follow = (chosen: ChosenOffer[]) => async (hash: string) => {
     const byItem = new Map<string, number[]>();
-    for (const { artwork, offer } of chosen) if (artwork.mediaId) byItem.set(artwork.mediaId, [...(byItem.get(artwork.mediaId) ?? []), offer.id]);
+    for (const { artwork, offer } of chosen) {
+      // Only his own contract's offers are named: one made on objkt has its number there, and its alert ends by itself.
+      const answered = offer.on === "site" ? [offer.id] : [];
+      if (artwork.mediaId) byItem.set(artwork.mediaId, [...(byItem.get(artwork.mediaId) ?? []), ...answered]);
+    }
     const results = await settleLimited([...byItem], ADMIN_REQUEST_LIMIT, ([mediaId, offers]) => refreshMintedToken(mediaId, hash, offers));
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;

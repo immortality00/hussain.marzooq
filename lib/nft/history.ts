@@ -22,6 +22,8 @@ export type MarketEvent = {
   hash: string;
   /** The marketplace's group in objkt's indexer: "objktcom", "teia", "fxhash"… */
   marketplace: string;
+  /** Paid, or offered, in oXTZ (objkt's wrapped tez, worth the same) instead of tez. */
+  wrapped?: true;
 };
 
 /**
@@ -52,6 +54,8 @@ export type HistoryEvent =
   | "resale-listed"
   | "resale-sold"
   | "resale-cancelled"
+  | "resale-offer-made"
+  | "resale-offer-cancelled"
   | "offer-made"
   | "offer-withdrawn"
   | "offer-declined"
@@ -65,6 +69,8 @@ export type HistoryRow = {
   /** The other side: who a copy was sent to, or who sold it on a marketplace. */
   other: string | null;
   priceMutez: number | null;
+  /** The price is in oXTZ. */
+  wrapped?: true;
   quantity: number | null;
   commercial: boolean;
   marketplace: string | null;
@@ -91,7 +97,7 @@ function row(event: HistoryEvent, call: { hash: string; timestamp: string }, fie
   };
 }
 
-const SALES = new Set(["list_buy", "offer_accept", "offer_floor_accept", "dutch_auction_buy", "english_auction_settle"]);
+export const MARKET_SALES = new Set(["list_buy", "offer_accept", "offer_floor_accept", "dutch_auction_buy", "english_auction_settle"]);
 
 const OFFER_ROWS: Record<string, HistoryEvent> = {
   offer_made: "offer-made",
@@ -206,10 +212,13 @@ export function buildHistory(input: {
   }
 
   for (const event of input.market) {
-    const where = { marketplace: event.marketplace, priceMutez: event.priceMutez, quantity: event.amount };
+    const wrapped = event.wrapped ? { wrapped: event.wrapped } : {};
+    const where = { marketplace: event.marketplace, priceMutez: event.priceMutez, quantity: event.amount, ...wrapped };
     if (event.type === "list_create") rows.push(row("resale-listed", event, { ...where, who: event.from }));
+    else if (event.type === "offer_create") rows.push(row("resale-offer-made", event, { ...where, who: event.from }));
+    else if (event.type === "offer_cancel") rows.push(row("resale-offer-cancelled", event, { ...where, who: event.from }));
     else if (event.type === "list_cancel") rows.push(row("resale-cancelled", event, { ...where, who: event.from, priceMutez: null }));
-    else if (SALES.has(event.type)) rows.push(row("resale-sold", event, { ...where, who: event.to, other: event.from }));
+    else if (MARKET_SALES.has(event.type)) rows.push(row("resale-sold", event, { ...where, who: event.to, other: event.from }));
   }
 
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 100);
@@ -251,6 +260,8 @@ const LABELS: Record<HistoryEvent, string> = {
   "resale-listed": "Listed",
   "resale-sold": "Sold",
   "resale-cancelled": "Listing cancelled",
+  "resale-offer-made": "Offer made",
+  "resale-offer-cancelled": "Offer cancelled",
   "offer-made": "Offer made",
   "offer-withdrawn": "Offer withdrawn",
   "offer-declined": "Offer declined",

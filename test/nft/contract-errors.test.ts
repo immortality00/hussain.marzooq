@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { chainFailure, isBalanceShort, isContractRefusal } from "@/lib/nft/contract-errors";
+import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 
 describe("chainFailure", () => {
   test("names a contract refusal found anywhere in the error", () => {
@@ -12,6 +13,14 @@ describe("chainFailure", () => {
 
   test("a code inside a longer one is not mistaken for it", () => {
     expect(chainFailure(new Error("NOT_ADMIN_OR_GUARDIAN")).text).toBe("This wallet is neither the admin nor the guardian.");
+  });
+
+  test("objkt's marketplace, accepting an offer: its bare 417 is an offer that ended, and only there", () => {
+    const refused = (contract: string) => Object.assign(new Error("(temporary) proto.script_rejected"), { errors: [{ contract_handle: contract }, { with: { int: "417" } }] });
+    expect(chainFailure(refused(TEZOS_CONTRACTS.objktMarketplace)).text).toBe("That offer has already ended.");
+    expect(chainFailure(refused(TEZOS_CONTRACTS.collection)).text).not.toBe("That offer has already ended.");
+    const short = Object.assign(new Error("x"), { errors: [{ with: { string: "FA1.2_InsufficientBalance" } }] });
+    expect(chainFailure(short).text).toMatch(/oXTZ/);
   });
 
   test("a refusal in the wallet reads as cancelled", () => {
