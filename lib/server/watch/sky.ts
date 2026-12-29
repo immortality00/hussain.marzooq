@@ -16,6 +16,8 @@ import { watchStates } from "./state";
 const TIMEOUT_MS = 15_000;
 /** The site's reports are used until they are two hours old; this says so a little before. */
 const OLD_AFTER_MS = 90 * 60_000;
+/** Her address may be this far behind the file just written: it keeps what it read for 4 minutes. */
+const BEHIND_MINUTES = 40;
 const HOURS_KEPT = 35 * 24;
 const MOST_MARKS = 1_000;
 const DELETES_AT_ONCE = 10;
@@ -37,13 +39,16 @@ export async function countAsks(hours: PaceState["hours"], now: number): Promise
   return Object.fromEntries(Object.entries(counted).filter(([hour]) => hour >= oldest));
 }
 
-/** What is wrong with the answer at her address, or null. */
-async function askAddress(): Promise<string | null> {
+/** What is wrong with the answer at her address, or null. `writtenMinutes`: how old the site's own file is. */
+async function askAddress(writtenMinutes: number): Promise<string | null> {
   try {
     const response = await fetch(`${SKY_ADDRESS}?z=Asia%2FDubai&o=240&n=9`, { headers: { "user-agent": SKY_AGENT }, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return `${SKY_ADDRESS} answered ${response.status}.`;
     if (!(response.headers.get("content-type") ?? "").startsWith("image/svg+xml")) return `${SKY_ADDRESS} didn't answer with a picture.`;
-    return readSkyPicture(await response.text()) ? null : `${SKY_ADDRESS} answered with a picture she can't read.`;
+    if (!readSkyPicture(await response.text())) return `${SKY_ADDRESS} answered with a picture she can't read.`;
+    const minutes = response.headers.get("x-sky-file-minutes");
+    if (minutes === null || Number(minutes) <= writtenMinutes + BEHIND_MINUTES) return null;
+    return `${SKY_ADDRESS} doesn't see the airports' reports the site has (${minutes === "none" ? "it finds none" : `its copy is ${minutes} minutes old`}).`;
   } catch (error) {
     return `${SKY_ADDRESS} didn't answer: ${error instanceof Error ? error.message : String(error)}.`;
   }
@@ -61,7 +66,7 @@ export async function checkSky(db: Db, now: Date): Promise<SourceResult> {
   await records.updateOne({ _id: "sky" }, { $set: { hours, pace, paceSince: pace === last.pace ? last.paceSince : time } }, { upsert: true });
 
   const { failed, readAt } = await writeWorld(pace, time);
-  const problem = await askAddress();
+  const problem = await askAddress(readAt === null ? Infinity : (time - readAt) / 60_000);
 
   const findings: Finding[] = [];
   const old = readAt === null || time - readAt > OLD_AFTER_MS;

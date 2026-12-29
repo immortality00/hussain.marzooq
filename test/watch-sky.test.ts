@@ -94,9 +94,28 @@ describe("her address", () => {
     expect(await run()).toEqual([{ ...LOST, detail: `https://hussain.art/sky/now.svg ${said}` }]);
   });
 
+  const seen = (minutes: string) => {
+    const answer = picture();
+    answer.headers.set("x-sky-file-minutes", minutes);
+    vi.mocked(fetch).mockResolvedValue(answer);
+  };
+
+  test.each([
+    ["none", "it finds none"],
+    ["95", "its copy is 95 minutes old"],
+  ])("that doesn't see the airports' reports the site has is an alert (%s)", async (minutes, said) => {
+    seen(minutes);
+    expect(await run()).toEqual([{ ...LOST, detail: `https://hussain.art/sky/now.svg doesn't see the airports' reports the site has (${said}).` }]);
+  });
+
+  test("a few minutes behind is fine", async () => {
+    seen("12");
+    expect(await run()).toEqual([]);
+  });
+
   test("its alert needs a look and opens the log of what she was told", () => {
     expect(findingSeverity("sky:weather")).toBe("warning");
-    expect(findingLinks("sky:weather")).toEqual([{ label: "Open her weather's log in Netlify", href: "https://app.netlify.com/projects/hussain-marzooq/logs/edge-functions" }]);
+    expect(findingLinks("sky:weather")).toEqual([{ label: "Open her weather's log in Netlify", href: "https://app.netlify.com/projects/hussain-marzooq/edge-functions" }]);
   });
 });
 

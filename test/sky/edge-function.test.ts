@@ -58,6 +58,8 @@ describe("the sky picture", () => {
       "content-security-policy": "default-src 'none'",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
+      "x-sky-from": "airport",
+      "x-sky-file-minutes": "0",
     });
     expect(fetch).not.toHaveBeenCalled();
     expect([...blobs.files.keys()]).toEqual(["sky/world.json"]);
@@ -73,6 +75,37 @@ describe("the sky picture", () => {
     blobs.down = new Error("no store");
     vi.setSystemTime(NOW.getTime() + 10 * MIN);
     expect((await ask()).sky?.kind).toBe("haze");
+  });
+
+  test("a file that isn't there yet is found within half a minute", async () => {
+    expect((await ask()).sky?.kind).toBe("drizzle");
+    saveWorld();
+    vi.setSystemTime(NOW.getTime() + 10_000);
+    expect((await ask()).sky?.kind).toBe("drizzle");
+    vi.setSystemTime(NOW.getTime() + 21_000);
+    expect((await ask()).sky?.kind).toBe("haze");
+  });
+
+  test("a copy near the visitor that is missing or old is passed over for the store's own file", async () => {
+    saveWorld(NOW.getTime() - 5 * MIN);
+    blobs.copies.set("sky/world.json", null);
+    const missing = await ask();
+    expect(missing.sky?.kind).toBe("haze");
+    expect([missing.response.headers.get("x-sky-from"), missing.response.headers.get("x-sky-file-minutes")]).toEqual(["airport", "5"]);
+    expect(fetch).not.toHaveBeenCalled();
+
+    vi.setSystemTime(NOW.getTime() + 40 * MIN);
+    blobs.copies.set("sky/world.json", blobs.files.get("sky/world.json")!);
+    saveWorld(NOW.getTime() + 38 * MIN);
+    expect((await ask()).response.headers.get("x-sky-file-minutes")).toBe("2");
+  });
+
+  test("an old copy never replaces a newer file it already read", async () => {
+    saveWorld();
+    await ask();
+    vi.setSystemTime(NOW.getTime() + 5 * MIN);
+    saveWorld(NOW.getTime() - 60 * MIN);
+    expect((await ask()).response.headers.get("x-sky-file-minutes")).toBe("5");
   });
 
   test("with nothing to read it is a calm sky at the right place, never an error, and not kept", async () => {

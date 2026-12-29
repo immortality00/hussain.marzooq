@@ -12,6 +12,10 @@ import { isWorld, SKY_STORE, WORLD_KEY, type World } from "../../lib/sky/world.t
 // calm sky, never an error. Runs on Deno: imports name their files with the extension.
 
 const WORLD_KEPT_MS = 4 * 60_000;
+/** No file is looked for again sooner. */
+const MISSING_KEPT_MS = 20_000;
+/** The watch writes it every 10 minutes: an older one here is a copy this place of Netlify's kept too long. */
+const WORLD_FRESH_MS = 15 * 60_000;
 const FORECAST_TIMEOUT_MS = 2_500;
 /** Under the shortest usual wait, so a reload asks nothing and the next question is always answered afresh. */
 const ANSWER_KEPT_S = 14 * 60;
@@ -27,15 +31,25 @@ type Later = (work: () => Promise<unknown>) => void;
 const store = () => getStore(SKY_STORE);
 let kept: { world: World | null; readAt: number } = { world: null, readAt: 0 };
 
-/** The world's file, read again after a few minutes; the last good one while it can't be. */
-async function readWorld(now: number): Promise<World | null> {
-  if (now - kept.readAt < WORLD_KEPT_MS) return kept.world;
+async function readFile(consistency: "eventual" | "strong"): Promise<World | null> {
   try {
-    const file: unknown = await store().get(WORLD_KEY, { type: "json" });
-    kept = { world: isWorld(file) ? file : kept.world, readAt: now };
+    const file: unknown = await store().get(WORLD_KEY, { type: "json", consistency });
+    return isWorld(file) ? file : null;
   } catch (error) {
-    console.error("[sky] the world's file can't be read:", error);
+    console.error(`[sky] the world's file can't be read (${consistency}):`, error);
+    return null;
   }
+}
+
+const newer = (a: World | null, b: World | null) => (a && b ? (b.at > a.at ? b : a) : (a ?? b));
+
+/** The world's file, read again after a few minutes; the last good one while it can't be. The quick read comes from a
+ * copy near the visitor, which can be old or missing: then the store itself is asked. */
+async function readWorld(now: number): Promise<World | null> {
+  if (now - kept.readAt < (kept.world ? WORLD_KEPT_MS : MISSING_KEPT_MS)) return kept.world;
+  const near = await readFile("eventual");
+  const file = near && now - near.at < WORLD_FRESH_MS ? near : newer(near, await readFile("strong"));
+  kept = { world: newer(kept.world, file), readAt: now };
   return kept.world;
 }
 
@@ -68,7 +82,7 @@ export default async function sky(request: Request, context: EdgeContext): Promi
     context.waitUntil?.(quiet);
   };
 
-  const { sky: answer, known } = await answerSky(
+  const { sky: answer, known, from } = await answerSky(
     { geo: context.geo, zone: asked.get("z"), offset: asked.get("o"), count: asked.get("n") },
     { world: () => readWorld(now), forecast: (place) => readPlace(place, now, later) },
     now
@@ -85,6 +99,9 @@ export default async function sky(request: Request, context: EdgeContext): Promi
       "content-security-policy": "default-src 'none'",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
+      // For whoever looks after her (the watch reads it): where this weather came from, and how old the world's file is.
+      "x-sky-from": from,
+      "x-sky-file-minutes": kept.world ? String(Math.round((now - kept.world.at) / 60_000)) : "none",
     },
   });
 }

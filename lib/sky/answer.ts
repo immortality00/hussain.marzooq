@@ -25,6 +25,8 @@ export type SkyAnswer = {
   sky: Sky;
   /** Whether the place's weather is known; without it she dances under a calm sky and asks again soon. */
   known: boolean;
+  /** "clock": the device's clock alone says where it is, so its weather isn't looked for. */
+  from: "airport" | "forecast" | "far airport" | "clock" | "nothing";
 };
 
 const NEAR_KM = 75;
@@ -53,17 +55,23 @@ export function nextQuestion(count: number, pace: number, known: boolean): numbe
   return count <= FIRST_HOUR ? 15 : pace;
 }
 
-async function weatherAt(place: Place, world: World | null, sources: SkySources, now: number): Promise<Weather | null> {
+type Found = { weather: Weather | null; from: SkyAnswer["from"] };
+
+async function weatherAt(place: Place, world: World | null, sources: SkySources, now: number): Promise<Found> {
+  const found = (weather: Weather, from: Found["from"]): Found => ({ weather: world ? withLightning(weather, lightningAt(world, place, now)) : weather, from });
   const near = world && nearestReport(world, place, NEAR_KM, now);
-  const weather = near ?? (await sources.forecast(place)) ?? (world && nearestReport(world, place, FAR_KM, now));
-  return weather && (world ? withLightning(weather, lightningAt(world, place, now)) : weather);
+  if (near) return found(near, "airport");
+  const forecast = await sources.forecast(place);
+  if (forecast) return found(forecast, "forecast");
+  const far = world && nearestReport(world, place, FAR_KM, now);
+  return far ? found(far, "far airport") : { weather: null, from: "nothing" };
 }
 
 export async function answerSky(question: Question, sources: SkySources, now: number): Promise<SkyAnswer> {
   const { sure, lat, lon } = placeOf(question);
   const count = /^\d{1,6}$/.test(question.count ?? "") ? Math.max(1, Number(question.count)) : 1;
   const world = await sources.world();
-  const weather = sure ? await weatherAt({ lat, lon }, world, sources, now) : null;
+  const { weather, from }: Found = sure ? await weatherAt({ lat, lon }, world, sources, now) : { weather: null, from: "clock" };
   const known = weather !== null || !sure;
-  return { sky: { lat, lon, ...(weather ?? CALM), next: nextQuestion(count, world?.pace ?? USUAL_PACE, known) }, known };
+  return { sky: { lat, lon, ...(weather ?? CALM), next: nextQuestion(count, world?.pace ?? USUAL_PACE, known) }, known, from };
 }
