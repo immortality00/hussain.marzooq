@@ -189,7 +189,7 @@ describe("each alert opens the place that shows it", () => {
     return [...alerts.security, ...alerts.routine].map(({ message }) => message.url);
   };
 
-  test("a wallet's vote opens that wallet's row; who may sell, the Minters row; all sales, the Sale contract", () => {
+  test("a wallet's vote opens that wallet's row; who may sell, the Sellers row; all sales, the Sale contract", () => {
     expect(urlOf([event(collection, "admin_vote", { candidate: COLLECTOR, by_admin: false, approved: false })])).toEqual(["/admin/nft?chain=tezos&focus=admin"]);
     expect(urlOf([event(sale, "guardian_objection", true)])).toEqual(["/admin/nft?chain=tezos&focus=guardian"]);
     expect(urlOf([event(collection, "minter_added", sale)])).toEqual(["/admin/nft?chain=tezos&focus=minters"]);

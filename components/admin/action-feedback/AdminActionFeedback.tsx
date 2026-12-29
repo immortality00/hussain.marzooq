@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { HoverLabel } from "@/components/admin/HoverLabel";
 import { X } from "lucide-react";
 import { AdminStickyPortal } from "@/components/admin/AdminStickyStack";
@@ -41,9 +41,12 @@ export function AdminProcessingPill({ text = "Processing" }: { text?: string }) 
 
 export function AdminActionFeedback({
   feedback,
+  action,
   className = "",
 }: {
   feedback: AdminActionFeedbackState;
+  /** A button beside the message, for the step it speaks of. */
+  action?: ReactNode;
   className?: string;
 }) {
   const [dismissed, setDismissed] = useState<AdminActionFeedbackState>(null);
@@ -71,6 +74,7 @@ export function AdminActionFeedback({
           ) : null}
           {feedback.drawn ? <SuccessCheck className="size-5 text-green-600 dark:text-green-400" /> : null}
           <span className="min-w-0 flex-1">{feedback.text}</span>
+          {action}
           <HoverLabel label="Dismiss message" side="left" className="shrink-0">
             <button
               type="button"

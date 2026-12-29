@@ -73,7 +73,7 @@ export const joined = (parts: string[]) => (parts.length <= 1 ? (parts[0] ?? "")
 export const who = (ctx: WatchAlertContext, address: string) => ctx.names.get(address) ?? shortWallet(address);
 
 /** Where he lets a contract sell or stops it, and where all sales are resumed. */
-export const SELLERS = "Collections → Contracts → Minters";
+export const SELLERS = "Collections → Contracts → Sellers";
 export const SALE_ROW = "Collections → Contracts → Sale";
 
 /** What must happen first before one of the site's contracts can sell, to end a sentence saying it can; else "". */

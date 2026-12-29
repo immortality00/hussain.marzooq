@@ -278,7 +278,7 @@ describe("who controls the contracts", () => {
 
 describe("nobody is told collectors can buy while they can't", () => {
   const RESUMED = "once your admin wallet resumes all sales in Collections → Contracts → Sale.";
-  const VOTED = "once your sale contract is voted in again in Collections → Contracts → Minters.";
+  const VOTED = "once your sale contract is voted in again in Collections → Contracts → Sellers.";
   const says = (state: Pick<WatchAlertContext, "paused" | "sellers">, ...events: ContractEvent[]) => {
     const [message, ...more] = messages(events, { ...alertContext(), ...state });
     expect(more).toEqual([]);
@@ -327,11 +327,11 @@ describe("a contract outside the site: what it is, who made it, what to do", () 
   test("a vote to let it in, and letting it in", () => {
     expect(told(event(collection, "minter_vote", { by_admin: true, minter: OUTSIDE, approved: false }))).toEqual([
       "Vote for an outside contract",
-      `Your admin wallet voted to let a contract outside your site sell your art, from ${HELD_UNTIL} unless your guardian wallet objects. Not you? Object now in Collections → Contracts → Minters with your guardian wallet. ${FACTS}`,
+      `Your admin wallet voted to let a contract outside your site sell your art, from ${HELD_UNTIL} unless your guardian wallet objects. Not you? Object now in Collections → Contracts → Sellers with your guardian wallet. ${FACTS}`,
     ]);
     expect(told(event(collection, "minter_added", OUTSIDE))).toEqual([
       "An outside contract can sell your art",
-      `One of your wallets voted for it, and the other didn't object for 48 hours. Didn't add it yourself? Remove it now in Collections → Contracts → Minters. ${FACTS}`,
+      `One of your wallets voted for it, and the other didn't object for 48 hours. Didn't add it yourself? Remove it now in Collections → Contracts → Sellers. ${FACTS}`,
     ]);
     expect(told(event(collection, "minter_objection", { by_admin: false, minter: OUTSIDE }))[0]).toBe("Outside contract refused");
     expect(told(event(collection, "minter_removed", OUTSIDE))[0]).toBe("An outside contract was removed");
@@ -341,7 +341,7 @@ describe("a contract outside the site: what it is, who made it, what to do", () 
     const [message] = messages([event(collection, "bought", { seller: OUTSIDE, buyer: COLLECTOR, token_id: "2", quantity: "2", created: "0", recipient: COLLECTOR, commercial: false, paid: "4000000" })]);
     expect(message!.title).toBe("“Dune” sold by an outside contract");
     expect(message!.body).toBe(
-      `tz1cmeU…RgLWq got 2 copies for 4 XTZ. The money is in your payout wallet. Didn't let this contract in yourself? Remove it now in Collections → Contracts → Minters. ${FACTS}`
+      `tz1cmeU…RgLWq got 2 copies for 4 XTZ. The money is in your payout wallet. Didn't let this contract in yourself? Remove it now in Collections → Contracts → Sellers. ${FACTS}`
     );
     expect(message!.lines).toContain(`Its full address: ${OUTSIDE}`);
     expect(message!.links).toEqual([
@@ -374,7 +374,7 @@ describe("a contract outside the site: what it is, who made it, what to do", () 
   test("commercial rights it gave", () => {
     expect(told(event(collection, "commercial_rights_added", { token_id: "2", holder: COLLECTOR, paid: "5000000" }))).toEqual([
       "Rights of “Dune” sold outside your site",
-      "tz1cmeU…RgLWq got its commercial rights for 5 XTZ through a contract outside your site. The money is in your payout wallet. Didn't let one in yourself? Remove it now in Collections → Contracts → Minters.",
+      "tz1cmeU…RgLWq got its commercial rights for 5 XTZ through a contract outside your site. The money is in your payout wallet. Didn't let one in yourself? Remove it now in Collections → Contracts → Sellers.",
     ]);
   });
 });
@@ -426,7 +426,7 @@ describe("every event of the contracts has its own words", () => {
     const [title, text] = told(event(contract, tag, payload));
     expect(title).not.toContain("did something new");
     // Nothing a contract would say: only what happened, in his words.
-    expect(`${title} ${text}`).not.toMatch(/\bregister|\btoken #|\bminter\b|\bemit|\bfloor\b|\btez\b|undefined|null|NaN/i);
+    expect(`${title} ${text}`).not.toMatch(/\bregister|\btoken #|\bminters?\b|\bemit|\bfloor\b|\btez\b|undefined|null|NaN/i);
     expect(text.length).toBeGreaterThan(10);
   });
 

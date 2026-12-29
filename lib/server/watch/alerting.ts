@@ -67,7 +67,14 @@ export async function keepWatchNews(db: Db, key: string, message: WatchMessage, 
   return record ? { ...message, url: adminAlertHref(record.id) } : message;
 }
 
-const ALERT_SOURCES: Record<CheckSource, AlertSource> = { registry: "domains", dns: "domains", web: "domains", balances: "wallets", backup: "watch" };
+const ALERT_SOURCES: Record<CheckSource, AlertSource> = {
+  registry: "domains",
+  dns: "domains",
+  web: "domains",
+  balances: "wallets",
+  backup: "watch",
+  keys: "watch",
+};
 
 function findingInput(source: CheckSource, finding: FindingRecord): AlertInput {
   return {

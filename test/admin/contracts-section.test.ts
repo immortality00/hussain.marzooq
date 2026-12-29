@@ -41,12 +41,12 @@ function show(contracts: ContractsState, me: string | null = null) {
 
 afterEach(cleanup);
 
-test("each contract's address, the minters as their own row, and no line added under an address", () => {
+test("each contract's address, the contracts that may sell in their own row, and no line added under an address", () => {
   show(base);
-  for (const title of ["Collection", "Minters", "Sale", "Payout"]) expect(screen.getByText(title)).toBeTruthy();
+  for (const title of ["Collection", "Sellers", "Sale", "Payout"]) expect(screen.getByText(title)).toBeTruthy();
   expect(screen.getByRole("link", { name: /Sale contract$/ }).textContent).toBe(`${TEZOS_CONTRACTS.sale} · Sale contract`);
   expect(screen.getByText("7 minted")).toBeTruthy();
-  for (const added of ["Holds the artworks", "Sells copies at the prices listed", "Passes every sale and royalty on to the payout wallet", "Minter"]) {
+  for (const added of ["Holds the artworks", "Sells copies at the prices listed", "Passes every sale and royalty on to the payout wallet", "Minters"]) {
     expect(screen.queryByText(added)).toBeNull();
   }
 });

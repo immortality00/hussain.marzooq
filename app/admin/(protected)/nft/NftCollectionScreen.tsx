@@ -1,10 +1,10 @@
 "use client";
 
-import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { ConfirmDialog, useConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { CountBadge } from "@/components/admin/CountBadge";
 import { FilterPills } from "@/components/admin/FilterPills";
+import { WalletFeedback } from "@/components/admin/nft/WalletFeedback";
 import { useAddressValues } from "@/hooks/useAddressValues";
 import { useAdminAction } from "@/hooks/useAdminAction";
 import { useAdminPreview } from "@/hooks/useAdminData";
@@ -37,7 +37,7 @@ export function NftCollectionScreen() {
   return (
     <main>
       <AdminPageHeader title="Collections and contracts" />
-      <AdminActionFeedback feedback={feedback} />
+      <WalletFeedback feedback={feedback} />
       <div className="mt-4">
         {chain === "tezos" ? (
           <TezosChain

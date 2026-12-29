@@ -322,7 +322,7 @@ describe("what collectors can do is read with the events", () => {
     emit("all_paused", false, 991);
     await checkContracts(db, minutes(4));
     expect(bodies()).toEqual([
-      "Your admin wallet resumed them. Collectors can buy again once your sale contract is voted in again in Collections → Contracts → Minters.",
+      "Your admin wallet resumed them. Collectors can buy again once your sale contract is voted in again in Collections → Contracts → Sellers.",
       "Your admin wallet resumed them. Collectors can buy again.",
     ]);
   });

@@ -15,11 +15,11 @@ import type { ChainAction } from "./useChainAction";
 type Props = { contracts: ContractsState; me: string | null; now: number; action: ChainAction };
 type Step = MinterStep | { kind: "change" } | { kind: "remove" };
 
-/** The site's own minters by name; any other shows its address alone. */
+/** The site's own two by name; any other shows its address alone. */
 const MINTER_NAMES: Record<string, string> = { [TEZOS_CONTRACTS.sale]: "Sale contract", [TEZOS_CONTRACTS.offers]: "Offers contract" };
 
-/** The contracts allowed to mint on the Collection contract: removed at once by either wallet, added by vote. A vote
- * under way is red. */
+/** The contracts allowed to sell his art (the Collection contract calls them minters; none can mint an artwork): removed
+ * at once by either wallet, added by vote. A vote under way is red. */
 export function MintersRow({ contracts, me, now, action }: Props) {
   const [adding, setAdding] = useState(false);
   const { collection } = contracts;
@@ -37,7 +37,7 @@ export function MintersRow({ contracts, me, now, action }: Props) {
   }
 
   return (
-    <ChainRow title="Minters" focusId="minters">
+    <ChainRow title="Sellers" focusId="minters">
       {collection.minters.length ? (
         <ul className="space-y-1">
           {collection.minters.map((minter) => (
@@ -82,12 +82,12 @@ export function MintersRow({ contracts, me, now, action }: Props) {
       })}
       {voter && !adding ? (
         <AdminButton size="xs" disabled={action.busy} onClick={() => setAdding(true)}>
-          Add a minter
+          Add a seller
         </AdminButton>
       ) : null}
       {adding ? (
         <AddressForm
-          label="New minter"
+          label="New seller"
           placeholder="KT1…"
           submitLabel="Vote for this contract"
           busy={action.busy}

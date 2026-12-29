@@ -155,8 +155,8 @@ describe("addresses are checked the way the contracts check them", () => {
 
   test("a minter is a contract that isn't a minter yet", () => {
     expect(minterError(contracts(), MINTER)).toBeNull();
-    expect(minterError(contracts(), TEZOS_CONTRACTS.sale)).toBe("That contract is already a minter.");
-    expect(minterError(contracts(), NEW)).toBe("A minter is a contract address (KT1…).");
+    expect(minterError(contracts(), TEZOS_CONTRACTS.sale)).toBe("That contract is already one of your sellers.");
+    expect(minterError(contracts(), NEW)).toBe("A seller is a contract address (KT1…).");
   });
 });
 

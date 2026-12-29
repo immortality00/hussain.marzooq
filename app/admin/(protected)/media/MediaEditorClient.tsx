@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AdminActionFeedback } from "@/components/admin/action-feedback/AdminActionFeedback";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { BackToList } from "@/components/admin/BackToList";
 import { ConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { useConfirmDiscard } from "@/components/admin/choice-dialog/useDiscardChanges";
 import { MediaUsageDialog } from "@/components/admin/media-usage/MediaUsageDialog";
+import { WalletFeedback } from "@/components/admin/nft/WalletFeedback";
 import { RecordChangedDialog } from "@/components/admin/record-changed/RecordChangedDialog";
 import { MintProgressWindow } from "./components/nft/MintProgressWindow";
 import { useBackToList } from "@/hooks/useBackToList";
@@ -94,7 +94,7 @@ export default function MediaEditorClient({
         }
       />
 
-      <AdminActionFeedback feedback={banner} />
+      <WalletFeedback feedback={banner} />
 
       <MediaWizard
         editor={editor}

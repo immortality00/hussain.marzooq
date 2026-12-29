@@ -167,7 +167,7 @@ export function minterSteps(change: MinterChange, voter: Voter | null, now: numb
 
 export function minterError(contracts: ContractsState, minter: string): string | null {
   if (!minter) return "Enter the contract's address (KT1…).";
-  if (!isContractAddress(minter)) return "A minter is a contract address (KT1…).";
-  if (contracts.collection.minters.includes(minter)) return "That contract is already a minter.";
+  if (!isContractAddress(minter)) return "A seller is a contract address (KT1…).";
+  if (contracts.collection.minters.includes(minter)) return "That contract is already one of your sellers.";
   return null;
 }

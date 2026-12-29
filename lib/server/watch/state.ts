@@ -6,7 +6,7 @@ import type { SourceState } from "@/lib/watch-findings";
 // check got to, what the domain, balance and backup checks found, and the email that waits in case the watch stops. Its alerts are kept on the Alerts screen ("admin_alerts",
 // lib/server/alerts). Nothing in it is an asset; the daily backup keeps it.
 
-export type CheckSource = "registry" | "dns" | "web" | "balances" | "backup";
+export type CheckSource = "registry" | "dns" | "web" | "balances" | "backup" | "keys";
 
 export type LeaseDoc = { _id: "lease"; until: Date };
 
@@ -87,6 +87,7 @@ export const SOURCE_SUBJECTS: Record<CheckSource, string> = {
   web: "your site's addresses",
   balances: "your wallets' balances",
   backup: "your daily backup",
+  keys: "when your Pinata key ends",
 };
 
 /**

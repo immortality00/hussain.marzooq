@@ -4,12 +4,12 @@ import { memory, memoryDb, resetMemoryDb } from "@/test/support/memory-db";
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import type { SourceResult } from "@/lib/watch-findings";
 
-// The checks every 10 minutes: balances under 1 XTZ, one alert per area (the domains; the wallets; the backup), an alert
+// The checks every 10 minutes: balances under 1 XTZ, one alert per area (the domains; the wallets; the backup; the key), an alert
 // only on a finding's second run, and one that reached nobody sent again on the next run.
 
 const { results, sent, balances, royalties, delivery, outcome } = vi.hoisted(() => {
-  type Mocked = "registry" | "dns" | "web" | "backup";
-  const results = { registry: null, dns: null, web: null, backup: null } as Record<Mocked, SourceResult | Error | null>;
+  type Mocked = "registry" | "dns" | "web" | "backup" | "keys";
+  const results = { registry: null, dns: null, web: null, backup: null, keys: null } as Record<Mocked, SourceResult | Error | null>;
   return {
     results,
     sent: [] as { title: string; lines: string[]; url: string }[],
@@ -26,6 +26,7 @@ const { results, sent, balances, royalties, delivery, outcome } = vi.hoisted(() 
 
 vi.mock("@/lib/server/watch/domains", () => ({ checkRegistry: outcome("registry"), checkDns: outcome("dns"), checkWeb: outcome("web") }));
 vi.mock("@/lib/server/watch/backup", () => ({ checkBackup: outcome("backup") }));
+vi.mock("@/lib/server/watch/keys", () => ({ checkKeys: outcome("keys") }));
 vi.mock("@/lib/server/tzkt", () => ({
   tzktStorage: async (contract: string) =>
     contract === TEZOS_CONTRACTS.payout
@@ -54,7 +55,7 @@ const lockOff: SourceResult = { ok: true, findings: [{ key: "registry:hussain.ar
 
 beforeEach(() => {
   resetMemoryDb();
-  results.registry = results.dns = results.web = results.backup = null;
+  results.registry = results.dns = results.web = results.backup = results.keys = null;
   sent.length = 0;
   delivery.next = [];
   royalties.waiting = 0;

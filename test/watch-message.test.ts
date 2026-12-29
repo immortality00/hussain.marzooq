@@ -5,7 +5,7 @@ import { cut, dubaiDay, PUSH_BODY_MAX, several, wholeSentences } from "@/lib/wat
 // several things lost behind another.
 
 const FIRST = "One of your wallets voted for it, and the other didn't object for 48 hours.";
-const SECOND = "Didn't add it yourself? Remove it now in Collections → Contracts → Minters.";
+const SECOND = "Didn't add it yourself? Remove it now in Collections → Contracts → Sellers.";
 const THIRD = "The contract is KT1RJ6P…dxton, which calls itself “Old offers” and was made by your admin wallet on 23 Nov 2026.";
 
 describe("an alert's line", () => {
