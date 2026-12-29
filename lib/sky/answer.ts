@@ -1,0 +1,69 @@
+// What one question gets: the viewer's place, its weather, and when to ask again. Pure but for the two reads it is
+// given, so the edge function (netlify/edge-functions/sky.ts) stays a few lines. Relative imports with extensions (Deno).
+
+import type { Place, Sky, Weather } from "./message.ts";
+import { USUAL_PACE } from "./pace.ts";
+import { lightningAt, nearestReport, withLightning, type World } from "./world.ts";
+import { placeOfZone } from "./zones.ts";
+
+export type Question = {
+  /** Where the visitor's connection is, as Netlify works it out. */
+  geo: { latitude?: unknown; longitude?: unknown } | undefined;
+  zone: string | null;
+  /** Minutes east of UTC. */
+  offset: string | null;
+  /** Which question of this sitting it is: 1, 2, 3… */
+  count: string | null;
+};
+
+export type SkySources = {
+  world: () => Promise<World | null>;
+  forecast: (place: Place) => Promise<Weather | null>;
+};
+
+export type SkyAnswer = {
+  sky: Sky;
+  /** Whether the place's weather is known; without it she dances under a calm sky and asks again soon. */
+  known: boolean;
+};
+
+const NEAR_KM = 75;
+const FAR_KM = 250;
+const FIRST_HOUR = 4;
+const CALM: Weather = { kind: "sky", cloud: 0.15, wind: 3, windFrom: 300, flashes: 0 };
+
+const isWithin = (value: unknown, most: number): value is number => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= most;
+
+/** Where the viewer is: by the connection, else by the device's time zone. `sure` is false for a guess from the clock
+ * alone, whose weather would be someone else's. */
+export function placeOf({ geo, zone, offset }: Omit<Question, "count">): Place & { sure: boolean } {
+  const lat = Number(geo?.latitude ?? NaN);
+  const lon = Number(geo?.longitude ?? NaN);
+  if (isWithin(lat, 90) && isWithin(lon, 180) && (lat !== 0 || lon !== 0)) return { lat, lon, sure: true };
+  const named = placeOfZone(zone);
+  if (named) return { ...named, sure: true };
+  const minutes = /^-?\d{1,3}$/.test(offset ?? "") ? Number(offset) : 0;
+  return { lat: 30, lon: Math.max(-180, Math.min(180, minutes / 4)), sure: false };
+}
+
+/** Minutes until the next question: often in the first hour, then at the site's pace; soon when there was no weather. */
+export function nextQuestion(count: number, pace: number, known: boolean): number {
+  if (pace > USUAL_PACE) return pace;
+  if (!known) return count <= 3 ? 5 : 15;
+  return count <= FIRST_HOUR ? 15 : pace;
+}
+
+async function weatherAt(place: Place, world: World | null, sources: SkySources, now: number): Promise<Weather | null> {
+  const near = world && nearestReport(world, place, NEAR_KM, now);
+  const weather = near ?? (await sources.forecast(place)) ?? (world && nearestReport(world, place, FAR_KM, now));
+  return weather && (world ? withLightning(weather, lightningAt(world, place, now)) : weather);
+}
+
+export async function answerSky(question: Question, sources: SkySources, now: number): Promise<SkyAnswer> {
+  const { sure, lat, lon } = placeOf(question);
+  const count = /^\d{1,6}$/.test(question.count ?? "") ? Math.max(1, Number(question.count)) : 1;
+  const world = await sources.world();
+  const weather = sure ? await weatherAt({ lat, lon }, world, sources, now) : null;
+  const known = weather !== null || !sure;
+  return { sky: { lat, lon, ...(weather ?? CALM), next: nextQuestion(count, world?.pace ?? USUAL_PACE, known) }, known };
+}

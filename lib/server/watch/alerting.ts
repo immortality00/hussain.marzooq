@@ -74,6 +74,7 @@ const ALERT_SOURCES: Record<CheckSource, AlertSource> = {
   balances: "wallets",
   backup: "watch",
   keys: "watch",
+  sky: "watch",
 };
 
 function findingInput(source: CheckSource, finding: FindingRecord): AlertInput {

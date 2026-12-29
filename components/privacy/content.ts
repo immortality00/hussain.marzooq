@@ -51,6 +51,15 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
     ],
   },
   {
+    heading: "The Dancer of Your Sky",
+    body: [
+      "This artwork shows each viewer their own sky. Wherever she is shown — here, on a marketplace, on a screen in a gallery — her page asks this site for the weather, every half hour or so while she is on screen, and sends the device's time zone. The site works out roughly where you are from your connection, to the nearest town, as every website can, and answers with the weather there. It keeps nothing about you and sets no cookie.",
+      "The weather comes from airports' public reports and from a satellite that sees lightning, read for the whole world at once, so nobody is told where you are. Where no airport is near, the site asks MET Norway for the forecast of a square about 50 km wide, and never says who it is for.",
+      "Your hour, the sun and the moon are worked out on your own device, and your touch never leaves it.",
+      "Weather data: the US National Weather Service; MET Norway (CC BY 4.0); contains modified EUMETSAT Meteosat data (CC BY 4.0).",
+    ],
+  },
+  {
     heading: "Your choices",
     body: [
       `You can ask for your enquiry or review to be corrected or deleted, ask for a published review to be taken down, or ask what is held about you. Write to ${SITE_EMAIL.privacy} and it will be handled.`,
@@ -72,7 +81,7 @@ export const PROCESSORS: Processor[] = [
   },
   {
     name: "Netlify",
-    purpose: "Web hosting and delivery.",
+    purpose: "Web hosting and delivery. Works out roughly where a viewer of “The Dancer of Your Sky” is, for her weather.",
     data: "Standard server logs, including your IP address.",
   },
   {
@@ -140,5 +149,10 @@ export const PROCESSORS: Processor[] = [
     name: "Pinata (IPFS)",
     purpose: "Keeps the files of NFTs minted on this site on IPFS, a public network.",
     data: "The artworks' files and descriptions, which are public. Your IP address, if you open one through its link.",
+  },
+  {
+    name: "MET Norway, EUMETSAT and the US National Weather Service",
+    purpose: "The weather in “The Dancer of Your Sky”.",
+    data: "Nothing about you: only the site's server asks them. MET Norway is asked about a square about 50 km wide.",
   },
 ];

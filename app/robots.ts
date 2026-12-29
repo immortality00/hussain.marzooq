@@ -11,6 +11,9 @@ const FILTERED_PAGES = ["/contact?", "/services?", "/blog?"];
 // requests on 2026-12-05 (IDX1). No page needs it to render; its own data is in its HTML.
 const PREFETCH_DATA = ["/*?_rsc=", "/*&_rsc="];
 
+// The weather address of "The Dancer of Your Sky" (netlify/edge-functions/sky.ts): a question to be answered, not a page.
+const SKY = "/sky/";
+
 // Crawlers that collect pages to train AI models (Hussain, IDX1 2026-12-20 — his collector
 // licence already forbids AI training). Each vendor's search and answer crawlers are separate
 // and stay under `*`: OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot,
@@ -23,7 +26,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin/", "/g/", "/api/", ...FILTERED_PAGES, ...PREFETCH_DATA],
+        disallow: ["/admin/", "/g/", "/api/", SKY, ...FILTERED_PAGES, ...PREFETCH_DATA],
       },
       { userAgent: AI_TRAINING_CRAWLERS, disallow: "/" },
     ],
