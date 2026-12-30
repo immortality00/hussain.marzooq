@@ -26,13 +26,21 @@ export const MINT_FILE_RULES: Record<MintFileKind, { maxBytes: number; mimeTypes
   thumbnail: { maxBytes: MB, mimeTypes: ["image/jpeg"] },
 };
 
+/** An interactive artwork: a folder holding its page and its cover, as objkt and Teia play it. */
+export const FOLDER_MIME = "application/x-directory";
+/** Both files go through the site's server, which takes requests of up to 4.5 MB. */
+export const FOLDER_MAX_BYTES = 4 * MB;
+export const FOLDER_PAGE = "index.html";
+export const FOLDER_COVERS: Record<string, string> = { "cover.jpg": "image/jpeg", "cover.png": "image/png" };
+
 export type MintFile = {
   id: string;
   cid: string;
   mimeType: string;
   size: number;
-  width: number;
-  height: number;
+  /** Null for an interactive artwork: it takes the size of whatever shows it. */
+  width: number | null;
+  height: number | null;
   name: string;
 };
 
@@ -137,15 +145,20 @@ export function mintChoicesForSave(input: unknown, singleCopy: boolean): Result<
 const dimension = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 100_000 ? value : null;
 
-export type MintFileClaim = { id: string; width: number; height: number; size: number | null };
+export type MintFileClaim = { id: string; width: number | null; height: number | null; size: number | null; folder?: true };
 
-/** The three files the browser says it pinned: ids and pixel sizes only. Everything else is read from Pinata. */
+/** The three files the browser says it pinned: ids and pixel sizes only. Everything else is read from Pinata. The
+ * original may be a folder (an interactive artwork), which has no pixel size. */
 export function mintFileClaims(input: unknown): Result<Record<MintFileKind, MintFileClaim>> {
   const source = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   const claims = {} as Record<MintFileKind, MintFileClaim>;
   for (const kind of MINT_FILE_KINDS) {
     const entry = source[kind];
     const file = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    if (kind === "artifact" && file.folder === true && isPinataFileId(file.id)) {
+      claims[kind] = { id: file.id, width: null, height: null, size: null, folder: true };
+      continue;
+    }
     const width = dimension(file.width);
     const height = dimension(file.height);
     if (!isPinataFileId(file.id) || width === null || height === null) {
@@ -159,10 +172,15 @@ export function mintFileClaims(input: unknown): Result<Record<MintFileKind, Mint
 
 // Pinata reports a large file a little bigger than it is (IPFS splits it into blocks and counts their wrapping).
 // The browser knows the exact size, so its number is used when it is at most 1% + 1 KB under Pinata's.
+const isCountedSize = (reported: number, claimed: number) => claimed <= reported && reported - claimed <= reported * 0.01 + 1024;
+
 export function exactFileSize(reported: number, claimed: number | null): number {
-  if (claimed === null || claimed > reported) return reported;
-  return reported - claimed <= reported * 0.01 + 1024 ? claimed : reported;
+  return claimed !== null && isCountedSize(reported, claimed) ? claimed : reported;
 }
+
+/** Whether a record's size can be that of the file the browser sent. */
+export const couldBeFile = (reported: number, claimed: number | null) =>
+  claimed === null || claimed === reported || isCountedSize(reported, claimed);
 
 /** Reads a stored record back; a broken one reads as "not built". */
 export function storedMintRecord(value: unknown): MintRecord | null {

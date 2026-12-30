@@ -255,9 +255,9 @@ describe("POST /api/admin/nft/tokens/sync", () => {
   test("refreshes the NFT page and every artwork page under it, only when something shown changed", async () => {
     const first = await (await post({ salesPaused: false })).json();
     expect(first).toEqual({ ok: true, checked: 2, changed: 2 });
-    expect(revalidated).toEqual(["/(site)/nft"]);
+    expect(revalidated).toEqual(["/(site)/nft", "/(play)/nft", "/play"]);
     expect(await (await post({})).json()).toEqual({ ok: true, checked: 2, changed: 0 });
-    expect(revalidated).toEqual(["/(site)/nft"]);
+    expect(revalidated).toEqual(["/(site)/nft", "/(play)/nft", "/play"]);
   });
 });
 

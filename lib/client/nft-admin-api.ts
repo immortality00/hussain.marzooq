@@ -43,6 +43,20 @@ export async function buildMintMetadata(body: Record<string, unknown>) {
   return { metadataUri: String(reply.metadataUri), registration: reply.registration as Registration };
 }
 
+/** Pins an interactive artwork's folder (its page and its cover) through the site, which keeps the page to play it. */
+export async function pinArtworkFolder(input: { draftId: string; page: File; cover: File }): Promise<string> {
+  const form = new FormData();
+  form.append("draftId", input.draftId);
+  form.append("page", input.page, input.page.name);
+  form.append("cover", input.cover, input.cover.name);
+  const res = await adminWrite(`${NFT_API}/folder`, { method: "POST", body: form }, []);
+  const body = ((await res.json().catch(() => null)) ?? {}) as Reply;
+  if (!res.ok || typeof body.id !== "string") {
+    throw new Error(typeof body.error === "string" ? body.error : `The artwork could not be stored (${res.status}).`);
+  }
+  return body.id;
+}
+
 /** `level` / `head` while pending: the block the registration landed in and the chain's latest. */
 export type DraftCheck = { state: string; tokenId?: number | null; error?: string; level?: number | null; head?: number | null };
 

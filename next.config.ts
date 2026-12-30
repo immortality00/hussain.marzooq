@@ -41,6 +41,8 @@ if (problem) throw new Error(problem);
  *   connect to, never sources of script. Every page carries them: a browser keeps
  *   the policy of the page a visit started on, and the site's in-app navigation
  *   never reloads it.
+ * - Interactive artworks: an NFT's own page, framed from play.hussain.art (frame-src; connect-src asks
+ *   whether it is there first). On a test site it comes from the site itself.
  * - Fonts are self-hosted (geist via next/font) — no external font origin.
  *
  * `script-src` keeps 'unsafe-inline': Next's App Router injects inline hydration
@@ -100,7 +102,8 @@ const nextConfig: NextConfig = {
     return [
       {
         // One policy for every page, the admin's included (lib/content-security.ts says why).
-        source: "/:path*",
+        // An interactive artwork's page (/play/…) is the one exception: it sends its own (lib/nft/play-address.ts).
+        source: "/:path((?!play/).*)",
         headers: [...securityHeaders, { key: "Content-Security-Policy", value: contentSecurityPolicy({ isDev }) }],
       },
       {

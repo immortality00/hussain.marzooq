@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { createRenderer } from "@/lib/client/three-renderer";
 import { prefersReducedMotion } from "@/lib/reduced-motion";
 
 const COUNT = 180;
@@ -33,7 +34,9 @@ export function HeroBokeh() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false });
+    const created = createRenderer({ canvas, alpha: true, antialias: false });
+    if (!created) return;
+    const renderer: THREE.WebGLRenderer = created;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 
     const scene = new THREE.Scene();

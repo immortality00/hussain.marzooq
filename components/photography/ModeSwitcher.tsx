@@ -38,14 +38,18 @@ function ModeLabel({ label, Icon }: { label: string; Icon: typeof Box }) {
 export default function ModeSwitcher({
   mode,
   onChange,
+  flat = false,
   className = "",
 }: {
   mode: ViewerMode;
   onChange: (mode: ViewerMode) => void;
+  /** Without 3D graphics there is no Cylinder to choose. */
+  flat?: boolean;
   className?: string;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
+  const modes = flat ? MODES.filter((one) => one.mode !== "cylinder") : MODES;
 
   useLayoutEffect(() => {
     const row = rowRef.current;
@@ -63,14 +67,14 @@ export default function ModeSwitcher({
     const resize = new ResizeObserver(place);
     resize.observe(row);
     return () => resize.disconnect();
-  }, [mode]);
+  }, [mode, flat]);
 
   return (
     <div
       ref={rowRef}
       className={`group/modes relative inline-flex items-center gap-1 rounded-full border bg-background/60 p-1 ${className}`}
     >
-      {MODES.map(({ mode: m, label, Icon }) => {
+      {modes.map(({ mode: m, label, Icon }) => {
         const isActive = m === mode;
         return (
           <button
@@ -98,7 +102,7 @@ export default function ModeSwitcher({
         aria-hidden
         className="hm-mode-layer pointer-events-none absolute inset-0 flex items-center gap-1 rounded-full bg-foreground p-1 text-background"
       >
-        {MODES.map(({ mode: m, label, Icon }) => (
+        {modes.map(({ mode: m, label, Icon }) => (
           <span key={m} className={PILL}>
             <ModeLabel label={label} Icon={Icon} />
           </span>

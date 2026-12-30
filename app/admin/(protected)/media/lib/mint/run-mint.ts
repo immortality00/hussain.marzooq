@@ -1,6 +1,6 @@
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 import { uploadFileToCloudinary } from "@/lib/client/cloudinary-direct-upload";
-import { buildMintMetadata, discardMintDraft, finishMintDraft, newMintDraft } from "@/lib/client/nft-admin-api";
+import { buildMintMetadata, discardMintDraft, finishMintDraft, newMintDraft, pinArtworkFolder } from "@/lib/client/nft-admin-api";
 import { makeRenditions } from "@/lib/client/nft-renditions";
 import { uploadToPinata } from "@/lib/client/pinata-upload";
 import { royaltiesAlong } from "@/lib/client/royalties-along";
@@ -17,7 +17,10 @@ import { BEFORE_WALLET, MINT_STEP_NAME, type MintStep } from "./mint-steps";
 import { waitForRegistration } from "./wait-for-chain";
 
 export type MintRequest = {
+  /** The original; an interactive artwork's cover. */
   file: File;
+  /** An interactive artwork's page. */
+  page: File | null;
   /** The item's own fields (title, tags, people, place…), without the file. */
   media: Record<string, unknown>;
   edition: MintEdition;
@@ -69,13 +72,9 @@ export async function runMint(
     draftId = await newMintDraft();
 
     go("ipfs");
-    const artifact = await uploadToPinata({
-      draftId,
-      kind: "artifact",
-      file: request.file,
-      fileName: request.file.name,
-      onProgress: (sent, total) => onDetail?.({ kind: "upload", percent: Math.min(100, Math.floor((sent / total) * 100)) }),
-    });
+    const artifact = request.page
+      ? { id: await pinArtworkFolder({ draftId, page: request.page, cover: request.file }), folder: true }
+      : { ...(await uploadOriginal(draftId, request.file, onDetail)), ...renditions.original, size: request.file.size };
     const display = await uploadToPinata({ draftId, kind: "display", file: renditions.display.blob, fileName: "display.jpg" });
     const thumbnail = await uploadToPinata({ draftId, kind: "thumbnail", file: renditions.thumbnail.blob, fileName: "thumbnail.jpg" });
 
@@ -87,7 +86,7 @@ export async function runMint(
     const { metadataUri, registration } = await buildMintMetadata({
       draftId,
       files: {
-        artifact: { id: artifact.id, ...renditions.original, size: request.file.size },
+        artifact,
         display: { id: display.id, width: renditions.display.width, height: renditions.display.height, size: renditions.display.blob.size },
         thumbnail: { id: thumbnail.id, width: renditions.thumbnail.width, height: renditions.thumbnail.height, size: renditions.thumbnail.blob.size },
       },
@@ -148,6 +147,15 @@ export async function runMint(
     return { ok: false, error: `Not minted — ${MINT_STEP_NAME[step]}: ${stop.message.replace(/\.$/, "")}. Nothing was saved.`, registeredDraftId: null };
   }
 }
+
+const uploadOriginal = (draftId: string, file: File, onDetail?: (detail: MintDetail) => void) =>
+  uploadToPinata({
+    draftId,
+    kind: "artifact",
+    file,
+    fileName: file.name,
+    onProgress: (sent, total) => onDetail?.({ kind: "upload", percent: Math.min(100, Math.floor((sent / total) * 100)) }),
+  });
 
 // Deletes what a failed mint left: its pinned files (and, once built, its site copy) through the draft.
 async function undo(draftId: string | null, sitePublicId: string | null, notSent: boolean) {

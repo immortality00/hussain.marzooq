@@ -88,7 +88,14 @@ export function CustomCursor() {
     let visible = false;
     let rafId = 0;
 
+    const hide = () => {
+      visible = false;
+      dot.style.opacity = "0";
+      ring.style.opacity = "0";
+    };
+
     const onMove = (e: MouseEvent) => {
+      if (e.target instanceof HTMLIFrameElement) return hide();
       mouseX = e.clientX;
       mouseY = e.clientY;
 
@@ -105,6 +112,12 @@ export function CustomCursor() {
       const shown = target?.closest(TEXT_FIELDS) ? "0" : "1";
       dot.style.opacity = shown;
       ring.style.opacity = shown;
+    };
+
+    // An embedded page (a map, a player, an interactive artwork) keeps the mouse to itself and draws its own cursor: ours
+    // steps aside at its edge, and comes back where the mouse comes out.
+    const onOver = (e: MouseEvent) => {
+      if (e.target instanceof HTMLIFrameElement) hide();
     };
 
     const tick = () => {
@@ -152,11 +165,13 @@ export function CustomCursor() {
     };
 
     window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseover", onOver);
     rafId = requestAnimationFrame(tick);
 
     return () => {
       document.documentElement.classList.remove("cursor-none");
       window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseover", onOver);
       cancelAnimationFrame(rafId);
     };
   }, []);

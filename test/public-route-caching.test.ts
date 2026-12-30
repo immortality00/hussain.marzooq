@@ -49,6 +49,18 @@ describe("public dynamic routes", () => {
   );
 });
 
+describe("an interactive artwork", () => {
+  it.each([
+    ["alone on the screen", ["(play)", "nft", "[slug]", "play", "page.tsx"]],
+    ["its bare page", ["play", "[cid]", "route.ts"]],
+  ])("%s: cached for a day, no request data", (_name, file) => {
+    const source = readSource(fromRoot("app", ...file));
+    expect(source).toMatch(generatesParams);
+    expect(source).toMatch(ONE_DAY);
+    expect(source).not.toMatch(/from "next\/headers"/);
+  });
+});
+
 describe("public pages", () => {
   // Every page but those rendered per visit and the two that only redirect (no data to cache).
   const redirectOnly = (source: string) => /^\s*redirect\(/m.test(source) && !source.includes("@/lib/server/");

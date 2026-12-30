@@ -17,7 +17,8 @@ import { reserveDraftName } from "./media-names";
 import { verifiedMintFiles } from "./nft-mint-files";
 import { readCollectionSettings } from "./nft-collection";
 import { moveDraft, type NftDraftDoc } from "./nft-drafts";
-import { deletePinataFile, listPinataFilesFor, pinText } from "./pinata";
+import { deletePinnedFor } from "./nft-pinned";
+import { deletePinataFile, pinText } from "./pinata";
 
 // A token's metadata is final, so it never carries the address of whichever server built it (a dev server's localhost).
 const PUBLIC_SITE = `https://${SITE_EMAIL_DOMAIN}`;
@@ -42,10 +43,9 @@ async function publicPeopleNames(db: Db, peopleIds: string[]): Promise<string[]>
 
 // Files pinned for this draft that the new record doesn't use (an earlier build's metadata, a replaced
 // original). Pinata's Free plan holds 500 files. Never fails the build.
-async function removeUnused(draftId: string, keep: Set<string>) {
+async function removeUnused(db: Db, draftId: string, keep: Set<string>) {
   try {
-    const stale = (await listPinataFilesFor(draftId)).filter((file) => !keep.has(file.id));
-    await Promise.allSettled(stale.map((file) => deletePinataFile(file.id)));
+    await deletePinnedFor(db, draftId, keep);
   } catch (error) {
     console.error("[nft-metadata] could not remove unused files", error instanceof Error ? error.message : error);
   }
@@ -74,7 +74,7 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
   const claims = mintFileClaims(body.files);
   if (!claims.ok) return refuse(400, claims.error);
   const draftId = String(draft._id);
-  const files = await verifiedMintFiles(draftId, claims.value);
+  const files = await verifiedMintFiles(db, draftId, claims.value);
   if (typeof files === "string") return refuse(400, files);
 
   // The artwork's own address, reserved now: the metadata links to it and the save gives it to the artwork.
@@ -138,6 +138,6 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
     await deletePinataFile(pinned.id).catch(() => undefined);
     return refuse(409, "This mint moved on in another tab. Nothing was changed.");
   }
-  await removeUnused(draftId, new Set([pinned.id, ...MINT_FILE_KINDS.map((kind) => files[kind].id)]));
+  await removeUnused(db, draftId, new Set([pinned.id, ...MINT_FILE_KINDS.map((kind) => files[kind].id)]));
   return { ok: true, draft: built };
 }

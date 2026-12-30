@@ -1,5 +1,5 @@
 import { ARTIST_STATEMENT, LICENCE_NAME, rightsStatement } from "./licences";
-import { ipfsUri, isCidV1, MINT_FILE_KINDS, royaltyShare, type MintFields, type MintFiles } from "./mint-fields";
+import { FOLDER_MIME, ipfsUri, isCidV1, MINT_FILE_KINDS, royaltyShare, type MintFields, type MintFile, type MintFiles } from "./mint-fields";
 import { isContractAddress, isWalletAddress, TOKEN_SYMBOL, type TezosContracts } from "./tezos-contracts";
 
 // A token's metadata in the TZIP-21 format, as objkt and TzKT read it. Final once registered:
@@ -31,6 +31,10 @@ const editionLabel = (edition: ArtworkEdition) =>
       : "Open edition";
 
 export { royaltyShare };
+
+/** A picture's or a film's size in pixels; an interactive artwork has none, as every one on objkt. */
+const dimensionsOf = ({ width, height }: MintFile) =>
+  width === null || height === null ? {} : { dimensions: { value: `${width}x${height}`, unit: "px" } };
 
 export function buildTzip21(input: {
   artwork: ArtworkDetails;
@@ -72,7 +76,7 @@ export function buildTzip21(input: {
       mimeType: files[kind].mimeType,
       fileSize: files[kind].size,
       fileName: files[kind].name,
-      dimensions: { value: `${files[kind].width}x${files[kind].height}`, unit: "px" },
+      ...dimensionsOf(files[kind]),
     })),
     creators: [contracts.creator],
     minter: contracts.creator,
@@ -122,14 +126,15 @@ export function tzip21Problems(metadata: Tzip21, payout: string): string[] {
   need(formats.length === 3, "formats must list the three files");
   for (const format of formats) {
     const dimensions = format.dimensions as { value?: unknown; unit?: unknown } | undefined;
+    const interactive = format.mimeType === FOLDER_MIME && format.uri === metadata.artifactUri;
     need(
       isIpfsUri(format.uri) &&
         isText(format.mimeType) &&
         typeof format.fileSize === "number" &&
         format.fileSize > 0 &&
-        typeof dimensions?.value === "string" &&
-        /^\d+x\d+$/.test(dimensions.value) &&
-        dimensions.unit === "px",
+        (interactive
+          ? dimensions === undefined
+          : typeof dimensions?.value === "string" && /^\d+x\d+$/.test(dimensions.value) && dimensions.unit === "px"),
       "a format entry is incomplete"
     );
   }

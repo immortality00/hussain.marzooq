@@ -101,6 +101,7 @@ function artwork(over: { priceMutez?: number; sold?: number; commercialPriceMute
     mediaUrl: null,
     mediaType: "image",
     href: "/nft/edition",
+    play: null,
     nft: { price: priceMutez / 1e6, currency: "XTZ", editionType: cap === 1 ? "1/1" : "limited", editionsTotal: cap, editionsRemaining: cap - sold, openUntil: null, status: "available", marketplaceUrl: null },
     token: {
       network: "Tezos · Shadownet",

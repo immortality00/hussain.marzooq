@@ -25,6 +25,7 @@ function item(editionType: PublicNftItem["nft"]["editionType"], facts: Partial<C
     mediaUrl: null,
     mediaType: "image",
     href: "/nft/open",
+    play: null,
     nft: { price: null, currency: "XTZ", editionType, editionsTotal: null, editionsRemaining: null, openUntil, status: "available", marketplaceUrl: null },
     token: facts
       ? ({ facts: { edition: null, sale: null, commercialPriceMutez: null, salesPaused: false, ...facts } } as unknown as PublicNftItem["token"])

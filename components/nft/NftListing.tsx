@@ -1,3 +1,4 @@
+import { preconnect } from "react-dom";
 import NftCollection from "@/components/nft/NftCollection";
 import { StickyCta } from "@/components/site/StickyCta";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -16,6 +17,9 @@ export async function NftListing({ openWork = null }: { openWork?: PublicNftItem
     getPageSections("nft"),
     getTagLinks(),
   ]);
+  // Interactive artworks play from an address of their own on the live site: reached now, one starts sooner when pressed.
+  const played = items.find((item) => item.play?.startsWith("https://"))?.play;
+  if (played) preconnect(new URL(played).origin);
   if (openWork && openWork.mediaType !== "video") preloadPopupImage(openWork.mediaUrl, NFT_POPUP_IMAGE_SIZES);
 
   return (

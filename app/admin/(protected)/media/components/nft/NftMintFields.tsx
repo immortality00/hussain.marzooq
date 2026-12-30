@@ -58,7 +58,7 @@ export function NftMintFields({ editor }: { editor: Editor }) {
   return (
     <section className="space-y-5 rounded-3xl border p-5">
       <WalletBar />
-      <NftFileField file={mint.file} onFile={mint.setFile} />
+      <NftFileField file={mint.file} page={mint.page} onPick={mint.setOriginal} />
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <CurrencyMark currency="XTZ" /> Tezos · {mint.networkLabel}

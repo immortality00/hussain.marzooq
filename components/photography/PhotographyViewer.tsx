@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
 import { usePersistedChoice } from "@/hooks/usePersistedChoice";
 import { SearchInput } from "@/components/search/SearchInput";
@@ -49,11 +50,14 @@ export default function PhotographyViewer({
   openWork?: MediaItem | null;
   page?: PopupPage | null;
 }) {
-  const [mode, setMode] = usePersistedChoice<ViewerMode>(
+  const [chosen, setMode] = usePersistedChoice<ViewerMode>(
     VIEWER_MODE_STORAGE_KEY,
     "cylinder",
     isViewerMode
   );
+  // The Cylinder needs 3D graphics; a browser without them gets the Grid in its place.
+  const [flat, setFlat] = useState(false);
+  const mode = flat && chosen === "cylinder" ? "grid" : chosen;
   const {
     q,
     setQ,
@@ -85,7 +89,7 @@ export default function PhotographyViewer({
     <div className="mt-5">
       <StickyToolbar>
         <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-          <ModeSwitcher mode={mode} onChange={setMode} />
+          <ModeSwitcher mode={mode} onChange={setMode} flat={flat} />
           <div className="min-w-0 flex-1 sm:order-last sm:w-64 sm:flex-none">
             <SearchInput
               value={q}
@@ -104,7 +108,12 @@ export default function PhotographyViewer({
 
       <div className="mt-1">
         {mode === "cylinder" ? (
-          <PhotographyCylinder key={listGeneration} items={displayedItems} onSelect={popup.open} />
+          <PhotographyCylinder
+            key={listGeneration}
+            items={displayedItems}
+            onSelect={popup.open}
+            onUnavailable={() => setFlat(true)}
+          />
         ) : mode === "horizontal" ? (
           <PhotographyHorizontal
             key={listGeneration}

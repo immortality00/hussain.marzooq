@@ -27,6 +27,7 @@ function openEdition(status: PublicNftItem["nft"]["status"] = "available"): Publ
     mediaUrl: null,
     mediaType: "image",
     href: "/nft/open-test",
+    play: null,
     nft: { price: 3, currency: "XTZ", editionType: "open", editionsTotal: null, editionsRemaining: null, openUntil: END, status, marketplaceUrl: null },
     token: {
       collectHere: true,

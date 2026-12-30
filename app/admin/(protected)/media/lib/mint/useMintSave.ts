@@ -143,7 +143,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
       seed: newProgressSeed(),
     });
     const outcome = await runMint(
-      { file: plan.file, media, edition: plan.edition, choices: { royalty: mint.royalty, showPeople: mint.showPeople, free: mint.free, commercial: mint.commercial } },
+      { file: plan.file, page: mint.page, media, edition: plan.edition, choices: { royalty: mint.royalty, showPeople: mint.showPeople, free: mint.free, commercial: mint.commercial } },
       toStep,
       toDetail
     );

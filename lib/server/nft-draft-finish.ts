@@ -3,7 +3,8 @@ import { createMediaItem } from "@/app/api/media/create/_lib/create-media";
 import { findRegistration } from "./nft-chain";
 import { siteMintedNft } from "./nft-draft-chain";
 import { moveDraft, nftDrafts, type NftDraftDoc } from "./nft-drafts";
-import { deletePinataFile, listPinataFilesFor } from "./pinata";
+import { dropPagesOf } from "./nft-pages";
+import { deletePinnedFor } from "./nft-pinned";
 import { keepTokenState } from "./nft-sync";
 import { discardPendingUpload } from "./upload-ledger";
 
@@ -64,8 +65,8 @@ export async function discardDraft(db: Db, draft: NftDraftDoc, notSent: boolean)
 }
 
 export async function removeDraftFiles(db: Db, draft: NftDraftDoc) {
-  const files = await listPinataFilesFor(String(draft._id));
-  await Promise.allSettled(files.map((file) => deletePinataFile(file.id)));
+  await deletePinnedFor(db, String(draft._id));
+  await dropPagesOf(db, draft._id);
   const sitePublicId = draft.media?.asset?.publicId;
   // The draft is the copy's only owner; take it off the draft first so the ledger sees it as unused.
   if (sitePublicId) {

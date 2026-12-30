@@ -69,6 +69,8 @@ describe("robots.txt", () => {
     expect(blocked("/g/a-gallery")).toBe(true);
     expect(blocked("/api/media/list-public")).toBe(true);
     expect(blocked("/sky/now.svg?z=Asia%2FDubai&o=240&n=1")).toBe(true);
+    expect(blocked("/play/bafybei")).toBe(true);
+    expect(blocked("/nft/an-artwork/play")).toBe(false);
   });
 
   test("points at the sitemap on the site's own origin", () => {

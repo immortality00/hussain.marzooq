@@ -261,7 +261,7 @@ describe("checkWeb", () => {
   });
 
   test("a broken redirect, a site that doesn't answer, and a certificate near its end are findings", async () => {
-    override.http = { "hussain-marzooq.com": { status: 200 }, "www.hussain.art": { status: 301, location: "https://elsewhere.example/" }, "hussain.art": "fail" };
+    override.http = { "hussain-marzooq.com": { status: 200 }, "www.hussain.art": { status: 301, location: "https://elsewhere.example/" }, "play.hussain.art": "fail", "hussain.art": "fail" };
     certificate.validTo = "Dec 10 00:00:00 2026 GMT";
     certificate.names = "DNS:hussain.art, DNS:*.hussain.art";
     const result = await checkWeb(NOW);
@@ -269,6 +269,12 @@ describe("checkWeb", () => {
     expect(result.ok && result.findings.map((finding) => [finding.key, finding.title, finding.text, finding.detail])).toEqual([
       ["web:hussain.art", "hussain.art is down", "Visitors can't open your site. Look in Netlify for the reason.", "The check got no answer: fetch failed."],
       ["web:www.hussain.art", "www.hussain.art is broken", lands, "It sends visitors to https://elsewhere.example/."],
+      [
+        "web:play.hussain.art",
+        "play.hussain.art is broken",
+        "Your interactive artworks play from this address. Until it works, visitors see their cover instead. Look in Netlify → Domain management.",
+        "The check got no answer: fetch failed.",
+      ],
       ["web:hussain-marzooq.com", "hussain-marzooq.com is broken", lands, "The check got answer 200, where 301 is right."],
       [
         "web:certificate:expiry",

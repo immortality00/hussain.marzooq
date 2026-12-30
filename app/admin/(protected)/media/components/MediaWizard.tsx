@@ -207,7 +207,7 @@ export default function MediaWizard({
               {siteMint ? (
                 <>
                   <WizardSummaryRow label="Minted on" value={`hussain.art · Tezos ${editor.mint.networkLabel}`} />
-                  <WizardSummaryRow label="Original" value={editor.mint.file?.name ?? "None"} />
+                  <WizardSummaryRow label="Original" value={editor.mint.page ? "Interactive" : (editor.mint.file?.name ?? "None")} />
                   <WizardSummaryRow
                     label="Price"
                     value={editor.mint.free ? "Free" : editor.nftPrice.trim() ? `${editor.nftPrice.trim()} tez` : "Not listed yet"}

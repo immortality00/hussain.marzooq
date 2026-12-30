@@ -13,6 +13,7 @@ const { pinata, limited, dbDown } = vi.hoisted(() => ({
     pinned: [] as { name: string; text: string; keyvalues: Record<string, string> }[],
     deleted: [] as string[],
     listed: [] as Record<string, unknown>[],
+    labelled: [] as [string, Record<string, string>][],
     links: [] as Record<string, unknown>[],
     fail: "",
     wrongCid: false,
@@ -53,6 +54,9 @@ vi.mock("@/lib/server/pinata", () => ({
   listPinataFilesFor: async () => pinata.listed,
   deletePinataFile: async (id: string) => {
     pinata.deleted.push(id);
+  },
+  labelPinataFile: async (id: string, labels: Record<string, string>) => {
+    pinata.labelled.push([id, labels]);
   },
 }));
 
@@ -121,7 +125,7 @@ beforeEach(() => {
       { _id: HIDDEN_PERSON, name: "Hidden Person", isPublic: false },
     ],
   });
-  Object.assign(pinata, { ready: true, pinned: [], deleted: [], listed: [], links: [], fail: "", wrongCid: false });
+  Object.assign(pinata, { ready: true, pinned: [], deleted: [], listed: [], labelled: [], links: [], fail: "", wrongCid: false });
   pinata.files.clear();
   for (const kind of ["artifact", "display", "thumbnail"]) seedFile(kind);
   limited.on = false;
@@ -240,8 +244,8 @@ describe("POST /api/admin/nft/metadata", () => {
     ["commercial rights on an edition", () => undefined, 400, { edition: { type: "limited", total: 5 }, choices: { royalty: "10", showPeople: false, free: false, commercial: true } }],
     ["a royalty over 25%", () => undefined, 400, { choices: { royalty: "30", showPeople: false, free: false, commercial: false } }],
     ["no files", () => undefined, 400, { files: {} }],
-    ["a file uploaded for another draft", () => seedFile("display", { keyvalues: { draft: String(new ObjectId()), kind: "display" } }), 400],
-    ["a file of another kind", () => seedFile("display", { keyvalues: { draft: String(DRAFT), kind: "thumbnail" } }), 400],
+    ["a file that isn't the size the browser sent", () => seedFile("artifact", { size: 90_000 }), 400],
+    ["a folder this site didn't pin", () => seedFile("artifact", { mimeType: "directory" }), 400, { files: files({ artifact: { id: IDS.artifact, folder: true } }) }],
     ["a type its kind doesn't allow", () => seedFile("display", { mimeType: "image/png" }), 400],
     ["an oversized thumbnail", () => seedFile("thumbnail", { size: 2 * 1024 * 1024 }), 400],
   ])("refuses %s", async (_name, setup, status, over: Record<string, unknown> = {}) => {

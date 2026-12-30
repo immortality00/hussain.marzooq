@@ -13,6 +13,8 @@ export function useNftMintState(initial: MediaItem | null) {
 
   const [where, setWhere] = useState<NftWhere>(startWhere);
   const [file, setFile] = useState<File | null>(null);
+  /** An interactive artwork's page; `file` is then its cover. */
+  const [page, setPage] = useState<File | null>(null);
   const [free, setFree] = useState(false);
   const [maxPerWallet, setMaxPerWallet] = useState("1");
   const [commercial, setCommercial] = useState(false);
@@ -22,9 +24,14 @@ export function useNftMintState(initial: MediaItem | null) {
   /** A mint whose registration is final but whose save failed: Save only finishes it. */
   const [registeredDraftId, setRegisteredDraftId] = useState<string | null>(null);
 
+  function setOriginal(next: File | null, nextPage: File | null = null) {
+    setFile(next);
+    setPage(nextPage);
+  }
+
   function resetMint() {
     setWhere(nft.mintingOpen ? "site" : "elsewhere");
-    setFile(null);
+    setOriginal(null);
     setFree(false);
     setMaxPerWallet("1");
     setCommercial(false);
@@ -41,7 +48,8 @@ export function useNftMintState(initial: MediaItem | null) {
     where,
     setWhere,
     file,
-    setFile,
+    page,
+    setOriginal,
     free,
     setFree,
     maxPerWallet,

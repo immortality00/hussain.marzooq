@@ -216,7 +216,7 @@ describe("the artwork as the chain holds it now", () => {
       },
     });
     expect(stored()).toMatchObject({ status: "available", chain: { sold: 2, holders: 2 } });
-    expect(revalidated).toEqual(["/(site)/nft:layout"]);
+    expect(revalidated).toEqual(["/(site)/nft:layout", "/(play)/nft:layout", "/play:layout"]);
   });
 
   test("with a wallet: how many copies it has bought of this artwork (0 when none), for its limit per wallet", async () => {

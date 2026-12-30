@@ -4,12 +4,16 @@ import { TRANSITION_IMAGES_TAG } from "@/lib/transition-images";
 
 const PUBLIC_ROUTE_GROUP = "/(site)";
 
+// What belongs to a page but sits outside the group: an interactive artwork alone on the screen, and its bare page.
+const OUTSIDE_THE_GROUP: Record<string, string[]> = { "/nft": ["/(play)/nft", "/play"] };
+
 function publicRoutePath(path: string) {
   return path === "/" ? "/" : `${PUBLIC_ROUTE_GROUP}${path}`;
 }
 
 export function revalidatePublicTree(path: string) {
   revalidatePath(publicRoutePath(path), "layout");
+  for (const other of OUTSIDE_THE_GROUP[path] ?? []) revalidatePath(other, "layout");
 }
 
 export function revalidatePublicPattern(pattern: string) {

@@ -4,12 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import MediaLightbox from "@/components/media/MediaLightbox";
 import { LoadingScreen } from "@/components/shared/LoadingScreen";
+import { WithoutCrash } from "@/components/shared/WithoutCrash";
 import type { MediaItem, TagLinks } from "@/components/media/types";
 import { useModalNavbarLock } from "@/components/media/useModalNavbarLock";
 import { usePopupSequence } from "@/components/shared/popup-sequence/usePopupSequence";
 import { preloadMediaPopup } from "@/lib/client/preload-popup-image";
 import { exhibitionTitle, isExhibitionAddress } from "@/lib/exhibition-address";
 import type { ExhibitionCity } from "@/lib/server/public-media";
+import { cn } from "@/lib/utils";
 import { ExhibitionCityIndex } from "./exhibition/ExhibitionCityIndex";
 import { ExhibitionCityModal } from "./exhibition/ExhibitionCityModal";
 
@@ -39,6 +41,8 @@ export function HomeExhibitionGlobe({
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const [inView, setInView] = useState(false);
+  // The globe needs 3D graphics; without them the cities stand on their own.
+  const [flat, setFlat] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const places = useMemo(
     () => cities.map((city) => ({ ...city, id: city.locationId, title: exhibitionTitle(city) })),
@@ -85,7 +89,7 @@ export function HomeExhibitionGlobe({
     >
       <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Where the work has shown</h2>
 
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(150px,180px)_1fr] lg:items-center">
+      <div className={cn("mt-8 grid grid-cols-1 gap-8", !flat && "lg:grid-cols-[minmax(150px,180px)_1fr] lg:items-center")}>
         <div className="order-2 lg:order-1">
           <ExhibitionCityIndex
             cities={cities}
@@ -95,18 +99,22 @@ export function HomeExhibitionGlobe({
           />
         </div>
 
-        <div className={`order-1 lg:order-2 ${GLOBE_HEIGHT}`}>
-          {inView ? (
-            <ExhibitionGlobe
-              cities={cities}
-              hoveredId={hoveredId}
-              onHover={setHoveredId}
-              onSelect={openPlace}
-            />
-          ) : (
-            <LoadingScreen className={GLOBE_HEIGHT} />
-          )}
-        </div>
+        {flat ? null : (
+          <div className={`order-1 lg:order-2 ${GLOBE_HEIGHT}`}>
+            {inView ? (
+              <WithoutCrash onFail={() => setFlat(true)}>
+                <ExhibitionGlobe
+                  cities={cities}
+                  hoveredId={hoveredId}
+                  onHover={setHoveredId}
+                  onSelect={openPlace}
+                />
+              </WithoutCrash>
+            ) : (
+              <LoadingScreen className={GLOBE_HEIGHT} />
+            )}
+          </div>
+        )}
       </div>
 
       {openCity ? (

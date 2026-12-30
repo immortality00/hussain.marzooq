@@ -7,6 +7,7 @@ import type { MediaItem } from "@/components/media/types";
 import { NoResults } from "@/components/shared/NoResults";
 import { useLatest } from "@/hooks/useLatest";
 import { rememberOrigin, uniformRadii, type ExpandOrigin } from "@/lib/client/expand-origin";
+import { createRenderer } from "@/lib/client/three-renderer";
 import { cloudinaryTextureUrl, maxTextures } from "./lib";
 import { frontPosition, photoIndex, slotPlace } from "@/lib/cylinder-slots";
 import { CYLINDER_HEIGHT } from "./viewer-heights";
@@ -95,12 +96,16 @@ function coverTexture(tex: THREE.Texture) {
 export default function PhotographyCylinder({
   items,
   onSelect,
+  onUnavailable,
 }: {
   items: MediaItem[];
   onSelect: (item: MediaItem) => void;
+  /** This browser has no 3D graphics. */
+  onUnavailable: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onSelectRef = useLatest(onSelect);
+  const onUnavailableRef = useLatest(onUnavailable);
 
   // Every photo is in the line; the ring keeps a fixed number of slots and swaps
   // photos at its hidden back as it turns (lib/cylinder-slots.ts).
@@ -113,7 +118,12 @@ export default function PhotographyCylinder({
     if (!canvas || slotCount === 0) return;
     let disposed = false;
 
-    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    const created = createRenderer({ canvas, alpha: true, antialias: true });
+    if (!created) {
+      onUnavailableRef.current();
+      return;
+    }
+    const renderer: THREE.WebGLRenderer = created;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 
     const scene = new THREE.Scene();

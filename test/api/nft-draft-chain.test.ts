@@ -14,7 +14,7 @@ const { chain, pinata, created, ledger } = vi.hoisted(() => ({
     indexed: [] as boolean[],
     indexedAsked: 0,
   },
-  pinata: { listed: [] as { id: string }[], deleted: [] as string[] },
+  pinata: { listed: [] as { id: string; keyvalues: Record<string, string> }[], deleted: [] as string[], labelled: [] as [string, Record<string, string>][] },
   created: [] as Record<string, unknown>[],
   ledger: [] as string[],
 }));
@@ -48,6 +48,9 @@ vi.mock("@/lib/server/pinata", () => ({
   listPinataFilesFor: async () => pinata.listed,
   deletePinataFile: async (id: string) => {
     pinata.deleted.push(id);
+  },
+  labelPinataFile: async (id: string, labels: Record<string, string>) => {
+    pinata.labelled.push([id, labels]);
   },
 }));
 vi.mock("@/lib/server/upload-ledger", () => ({
@@ -98,7 +101,7 @@ function seedDraft(over: Record<string, unknown> = {}) {
         state: "built",
         network: "shadownet",
         title: "Dune",
-        mint: { metadataUri: URI, edition: { type: "1/1" }, files: {}, floorMutez: 2_000_000 },
+        mint: { metadataUri: URI, edition: { type: "1/1" }, files: { artifact: { id: "original" }, display: { id: "display" }, thumbnail: { id: "thumb" } }, metadataId: "metadata", floorMutez: 2_000_000 },
         registration: REGISTRATION,
         media: { title: "Dune", asset: { publicId: "hm_visuals/media/nfts/dune" } },
         createdAt: new Date(),
@@ -131,7 +134,8 @@ beforeEach(() => {
   seedDraft();
   Object.assign(chain, { calls: [], head: 100, down: false });
   chain.bigmaps.clear();
-  pinata.listed = [{ id: "pin-1" }, { id: "pin-2" }];
+  pinata.listed = [{ id: "pin-1", keyvalues: {} }, { id: "pin-2", keyvalues: {} }, { id: "a-token-has-it", keyvalues: { minted: "yes" } }];
+  pinata.labelled = [];
   pinata.deleted = [];
   created.length = 0;
   ledger.length = 0;

@@ -8,6 +8,8 @@ import { publicNftToken, type PublicNftToken } from "@/lib/server/public-nft-tok
 import { TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { nftFieldsFromChain, storedChainState } from "@/lib/nft/token-state";
 import { workNameOf, workPath } from "@/lib/media-address";
+import { FOLDER_MIME } from "@/lib/nft/mint-fields";
+import { isFolderCid, playUrl } from "@/lib/nft/play-address";
 import type { Db, Document } from "mongodb";
 
 export type PublicNftItem = {
@@ -37,6 +39,8 @@ export type PublicNftItem = {
   token: PublicNftToken | null;
   /** The artwork's own address on the NFT page (DL1). */
   href: string;
+  /** An interactive artwork's own page, which plays over its cover (`mediaUrl`). */
+  play: string | null;
 };
 
 /**
@@ -51,6 +55,12 @@ function chainFieldsNow(doc: Document, now: Date) {
   if (onchain.contract !== TEZOS_CONTRACTS.collection) return null;
   const state = storedChainState(onchain.tokenId, chain.facts, chain.readAt);
   return state ? { chain: state, now, ...nftFieldsFromChain(state, now) } : null;
+}
+
+/** Minted here from a page and its cover; one minted elsewhere shows as the picture it was given. */
+function playOf(doc: Document): string | null {
+  const original = doc.mint?.files?.artifact;
+  return original?.mimeType === FOLDER_MIME && isFolderCid(original.cid) ? playUrl(original.cid) : null;
 }
 
 function normalizeStringArray(value: unknown): string[] {
@@ -96,6 +106,7 @@ export async function toPublicNftItems(db: Db, docs: Document[]): Promise<Public
       mediaType: d.type === "video" ? "video" : "image",
       token: publicNftToken(d, live),
       href: workPath("nft", workNameOf(d)),
+      play: playOf(d),
       nft:
         d.nft &&
         typeof d.nft === "object" &&

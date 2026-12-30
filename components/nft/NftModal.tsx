@@ -1,12 +1,14 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import SmartImage from "@/components/shared/SmartImage";
 import Link from "next/link";
 import { ModalPortal } from "@/components/shared/ModalPortal";
 import type { PublicNftItem } from "@/lib/server/public-nfts";
 import type { TagLinks } from "@/components/media/types";
 import { buildInquiryHref, displayStatus, editionLabel, inSecondary, nftAction } from "./lib";
+import { ExitFullScreen, FullScreenLink } from "./FullScreen";
+import { LiveArtwork } from "./LiveArtwork";
 import { NftDetails } from "./NftDetails";
 import { CollectFooter } from "./collect/CollectFooter";
 import { useCollect } from "./collect/CollectProvider";
@@ -14,8 +16,10 @@ import { useArtworkActivity, withListings } from "./collect/useArtworkActivity";
 import { NftStatusBadge } from "./NftStatusBadge";
 import { NftOwnedOnArtwork } from "./collect/NftOwnedOnArtwork";
 import { useArtworkCorner } from "./useArtworkCorner";
+import { useFullScreen } from "./useFullScreen";
 import { Button, buttonClasses } from "@/components/shared/Button";
 import { NFT_POPUP_IMAGE_SIZES } from "@/lib/client/preload-popup-image";
+import { cn } from "@/lib/utils";
 import { useCardExpand } from "@/components/shared/expand/useCardExpand";
 import { cardTriggerOf } from "@/lib/client/expand-origin";
 import { PopupStepButtons } from "@/components/shared/popup-sequence/PopupStepButtons";
@@ -77,9 +81,14 @@ export default function NftModal({
   const secondary = inSecondary(shownStatus, Boolean(shown.token?.resale));
   const { panelRef, requestClose, retarget } = useCardExpand<HTMLDivElement>(onClose);
   useCloseRequest(closeRequest, requestClose);
-  const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: item.id, nav, retarget });
   const frameRef = useRef<HTMLDivElement>(null);
-  useArtworkCorner(frameRef);
+  // An interactive artwork fills the screen where it plays, over the rest of the window.
+  const fullPath = item.play && item.href ? `${item.href}/play` : null;
+  const { full, enter, exit } = useFullScreen(fullPath, frameRef);
+  const { areaRef, surfaceRef, step } = usePopupStepper({ itemId: item.id, nav: full ? null : nav, retarget });
+  // The interactive artwork that plays now: it fills the frame, where its cover sat inside it.
+  const [playing, setPlaying] = useState<string | null>(null);
+  useArtworkCorner(frameRef, playing === item.id);
   const cart = useCollect()?.cart;
   // The cart opens over the page: the window closes into its card first.
   const viewCart = () => {
@@ -91,6 +100,7 @@ export default function NftModal({
     <ModalPortal
       onClose={requestClose}
       label={item.title || "NFT detail"}
+      closeOnEscape={!full}
       returnFocusTo={() => cardTriggerOf(item.id)}
       className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-black/70 p-4"
     >
@@ -127,14 +137,22 @@ export default function NftModal({
                 <div
                   ref={frameRef}
                   data-expand-target
-                  className="relative h-full w-full overflow-hidden rounded-[2rem] border bg-black"
+                  className={cn("overflow-hidden bg-black", full ? "fixed inset-0 z-50" : "relative h-full w-full rounded-[2rem] border")}
                 >
                   <NftMedia item={item} />
-                  {/* The status on the left, "You own" on the right; on an artwork too narrow for both, one under the other. */}
-                  <div className="pointer-events-none absolute top-[calc(var(--art-top,0px)_+_1rem)] right-[calc(var(--art-right,0px)_+_1rem)] left-[calc(var(--art-left,0px)_+_1rem)] flex flex-wrap items-start justify-between gap-2 *:shrink-0">
-                    <NftStatusBadge status={shownStatus} withSold secondary={secondary} />
-                    {item.token ? <NftOwnedOnArtwork item={item} long /> : null}
-                  </div>
+                  {item.play ? <LiveArtwork key={item.id} src={item.play} title={item.title} onShown={() => setPlaying(item.id)} /> : null}
+                  {full ? (
+                    <ExitFullScreen onExit={exit} />
+                  ) : (
+                    <>
+                      {/* The status on the left, "You own" on the right; on an artwork too narrow for both, one under the other. */}
+                      <div className="pointer-events-none absolute top-[calc(var(--art-top,0px)_+_1rem)] right-[calc(var(--art-right,0px)_+_1rem)] left-[calc(var(--art-left,0px)_+_1rem)] flex flex-wrap items-start justify-between gap-2 *:shrink-0">
+                        <NftStatusBadge status={shownStatus} withSold secondary={secondary} />
+                        {item.token ? <NftOwnedOnArtwork item={item} long /> : null}
+                      </div>
+                      {fullPath ? <FullScreenLink href={fullPath} onEnter={enter} /> : null}
+                    </>
+                  )}
                 </div>
               </div>
               {nav ? <PopupStepButtons nav={nav} onStep={step} /> : null}

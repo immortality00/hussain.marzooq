@@ -68,6 +68,19 @@ describe("public page revalidation", () => {
     expect(await pagesTaggedWith(tag)).toEqual([`/(site)${pattern}/page`]);
   });
 
+  it("an NFT change also reaches an interactive artwork's own page and its full-screen page", async () => {
+    const tags = tagsFrom(() => revalidatePublicTree("/nft"));
+    for (const [route, pathname] of [
+      ["/(play)/nft/[slug]/play/page", "/nft/sample/play"],
+      ["/play/[cid]/route", "/play/sample"],
+    ]) {
+      const { tags: carried } = await getImplicitTags(route, pathname, null);
+      expect(tags.some((tag) => carried.includes(tag)), route).toBe(true);
+      // Every admin save that shows or hides a work refreshes the whole site.
+      expect(carried, route).toContain("_N_T_/layout");
+    }
+  });
+
   it("a path without the route group reaches no page", async () => {
     expect(await pagesTaggedWith("_N_T_/people/layout")).toEqual([]);
   });

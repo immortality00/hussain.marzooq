@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PLAY_HOST } from "@/lib/nft/play-address";
 import { normalizeSiteUrl } from "@/lib/seo/site-url";
 
 const blocks = readFileSync("netlify.toml", "utf8").split("[[redirects]]").slice(1);
@@ -18,5 +19,23 @@ describe("old-domain redirects in netlify.toml", () => {
       expect(field(block, "status")).toBe("301");
       expect(field(block, "force")).toBe("true");
     }
+  });
+});
+
+// play.hussain.art serves an interactive artwork's page and nothing else: the page is code, and must never run on the
+// address people sign in to. The first rule that matches is the one Netlify follows.
+describe("play.hussain.art in netlify.toml", () => {
+  const rules = blocks.map((block) => ({ from: field(block, "from"), to: field(block, "to"), status: field(block, "status"), force: field(block, "force") }));
+  const at = (from: string) => rules.findIndex((rule) => rule.from === `"${from}"`);
+
+  it("gives the artwork's page there, and sends everything else home", () => {
+    expect(rules[at(`${PLAY_HOST}/play/*`)]).toMatchObject({ to: '"/play/:splat"', status: "200", force: "true" });
+    expect(rules[at(`${PLAY_HOST}/*`)]).toMatchObject({ to: `"${normalizeSiteUrl(undefined)}/:splat"`, status: "301", force: "true" });
+    expect(at(`${PLAY_HOST}/play/*`)).toBeLessThan(at(`${PLAY_HOST}/*`));
+  });
+
+  it("never gives it on hussain.art", () => {
+    const rule = rules[at(`${normalizeSiteUrl(undefined)}/play/*`)];
+    expect(rule).toMatchObject({ to: `"${PLAY_HOST}/play/:splat"`, status: "301", force: "true" });
   });
 });

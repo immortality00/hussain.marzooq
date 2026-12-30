@@ -26,7 +26,7 @@ afterEach(cleanup);
 
 const picture = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 const strictly = (element: ReactElement) => createElement(StrictMode, null, element);
-const field = (file: File) => strictly(createElement(NftFileField, { file, onFile: () => undefined }));
+const field = (file: File) => strictly(createElement(NftFileField, { file, page: null, onPick: () => undefined }));
 const shown = (selector: string) => document.querySelector<HTMLImageElement | HTMLVideoElement>(selector)!.src;
 
 describe("the original's preview", () => {

@@ -5,7 +5,7 @@
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
-function base32(bytes: Uint8Array): string {
+export function base32(bytes: Uint8Array): string {
   let out = "";
   let buffer = 0;
   let bits = 0;
@@ -21,10 +21,15 @@ function base32(bytes: Uint8Array): string {
   return out;
 }
 
-/** "b" + base32(version 1, raw codec 0x55, sha2-256 0x12, 32-byte length, digest). */
-export function rawCidFromDigest(digest: Uint8Array): string {
+/** Version 1, the codec, sha2-256 (0x12), its 32-byte length, the digest: an address in bytes, as a folder links to it. */
+export function cidBytes(codec: number, digest: Uint8Array): Uint8Array {
   if (digest.length !== 32) throw new Error("A sha2-256 digest is 32 bytes.");
-  return `b${base32(Uint8Array.from([0x01, 0x55, 0x12, 0x20, ...digest]))}`;
+  return Uint8Array.from([0x01, codec, 0x12, 0x20, ...digest]);
+}
+
+/** "b" + base32 of the address with the raw codec, 0x55. */
+export function rawCidFromDigest(digest: Uint8Array): string {
+  return `b${base32(cidBytes(0x55, digest))}`;
 }
 
 export async function rawCidOf(content: Uint8Array | string): Promise<string> {

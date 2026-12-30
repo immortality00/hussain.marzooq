@@ -33,6 +33,24 @@
   force = true
 
 [[redirects]]
+  from = "https://play.hussain.art/play/*"
+  to = "/play/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "https://play.hussain.art/*"
+  to = "https://hussain.art/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://hussain.art/play/*"
+  to = "https://play.hussain.art/play/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
   from = "/api/*"
   to = "/api/:splat"
   status = 200

@@ -114,11 +114,30 @@ export const DNS_RECORDS: DnsExpectation[] = [
 
 /**
  * The addresses visitors use, asked with HEAD (no body). hussain.art is checked on a file the CDN serves itself, so the
- * check never wakes the site's server; the other three are Netlify's own redirects.
+ * check never wakes the site's server; the others are Netlify's own redirects.
  */
-export const SITE_CHECKS: { url: string; status: number; location?: string; what: string }[] = [
+type SiteCheck = {
+  url: string;
+  status: number;
+  location?: string;
+  what: string;
+  /** What goes wrong without it and what is true again, where it isn't "visitors land on hussain.art". */
+  words?: { broken: string; solved: string };
+};
+
+export const SITE_CHECKS: SiteCheck[] = [
   { url: "https://hussain.art/brand/icon-192.png", status: 200, what: "hussain.art" },
   { url: "https://www.hussain.art/", status: 301, location: "https://hussain.art/", what: "www.hussain.art" },
+  {
+    url: "https://play.hussain.art/",
+    status: 301,
+    location: "https://hussain.art/",
+    what: "play.hussain.art",
+    words: {
+      broken: "Your interactive artworks play from this address. Until it works, visitors see their cover instead.",
+      solved: "Your interactive artworks play on your site.",
+    },
+  },
   { url: "https://hussain-marzooq.com/", status: 301, location: "https://hussain.art/", what: "hussain-marzooq.com" },
   { url: "https://www.hussain-marzooq.com/", status: 301, location: "https://hussain.art/", what: "www.hussain-marzooq.com" },
 ];

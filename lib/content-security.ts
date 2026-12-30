@@ -1,3 +1,4 @@
+import { playSource } from "./nft/play-address";
 import { BEACON_RELAY_NODES, TEZOS_CONTRACTS, WALLETCONNECT_CONNECT_HOSTS, WALLETCONNECT_FRAME_HOSTS } from "./nft/tezos-contracts";
 
 // The Content-Security-Policy: one for every page. A browser keeps the policy of the page a visit started on
@@ -21,10 +22,12 @@ export function contentSecurityPolicy({ isDev }: { isDev: boolean }) {
     "https://res.cloudinary.com",
     "https://uploads.pinata.cloud",
     "https://*.goatcounter.com",
+    playSource(),
     ...WALLET_HOSTS,
     ...(isDev ? ["ws:", "http://localhost:*"] : []),
-  ];
+  ].filter((source, i, all) => all.indexOf(source) === i);
   const frames = [
+    playSource(),
     "https://www.openstreetmap.org",
     "https://www.youtube-nocookie.com",
     "https://player.vimeo.com",

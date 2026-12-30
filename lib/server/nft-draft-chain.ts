@@ -3,6 +3,7 @@ import { textToHex } from "@/lib/nft/ipfs-cid";
 import { objktTokenUrl, TEZOS_CONTRACTS } from "@/lib/nft/tezos-contracts";
 import { findRegistration } from "./nft-chain";
 import { moveDraft, type NftDraftDoc, type OnchainRecord } from "./nft-drafts";
+import { markMinted } from "./nft-pinned";
 import { tzktStorage, type TzktTransaction } from "./tzkt";
 
 // The chain side of a draft: is its registration final, and does it hold exactly what the draft built?
@@ -69,7 +70,9 @@ export async function confirmDraft(db: Db, draft: NftDraftDoc, operationHash: st
     registeredAt: new Date().toISOString(),
   };
   const registered = await moveDraft(db, draft._id, ["built", "submitted"], { state: "registered", onchain });
-  return registered ? { state: "registered", draft: registered } : { state: "pending" };
+  if (!registered) return { state: "pending" };
+  await markMinted(draft.mint!);
+  return { state: "registered", draft: registered };
 }
 
 /** The `nft` fields a site-minted artwork starts with: not listed yet, every copy left. */

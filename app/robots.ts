@@ -14,6 +14,9 @@ const PREFETCH_DATA = ["/*?_rsc=", "/*&_rsc="];
 // The weather address of "The Dancer of Your Sky" (netlify/edge-functions/sky.ts): a question to be answered, not a page.
 const SKY = "/sky/";
 
+// An interactive artwork's bare page (play.hussain.art): its own page on the site is the one to find.
+const PLAY = "/play/";
+
 // Crawlers that collect pages to train AI models (Hussain, IDX1 2026-12-20 — his collector
 // licence already forbids AI training). Each vendor's search and answer crawlers are separate names and
 // stay under `*`, like Googlebot and Bingbot. Google-Extended stays open: it also serves Google's answers.
@@ -25,7 +28,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin/", "/g/", "/api/", SKY, ...FILTERED_PAGES, ...PREFETCH_DATA],
+        disallow: ["/admin/", "/g/", "/api/", SKY, PLAY, ...FILTERED_PAGES, ...PREFETCH_DATA],
       },
       { userAgent: AI_TRAINING_CRAWLERS, disallow: "/" },
     ],

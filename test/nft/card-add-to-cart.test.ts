@@ -39,6 +39,7 @@ function edition({ cap = 5, sold = 0, maxPerWallet = 2, paused = false }: { cap?
     mediaUrl: null,
     mediaType: "image",
     href: "/nft/dune",
+    play: null,
     nft: { ...nft, currency: "XTZ", editionType: cap === 1 ? "1/1" : "limited", marketplaceUrl: null },
     token: { collectHere: true, tokenId: 1, state, priceMutez: 3_000_000, facts } as unknown as PublicNftItem["token"],
   };

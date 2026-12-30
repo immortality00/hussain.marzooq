@@ -140,11 +140,11 @@ async function checkAddress(check: (typeof SITE_CHECKS)[number]): Promise<Findin
     key: `web:${check.what}`,
     title: check.location ? `${check.what} is broken` : `${check.what} is down`,
     text: check.location
-      ? "Visitors who use this address should land on hussain.art, and they don't. Look in Netlify → Domain management."
+      ? `${check.words?.broken ?? "Visitors who use this address should land on hussain.art, and they don't."} Look in Netlify → Domain management.`
       : "Visitors can't open your site. Look in Netlify for the reason.",
     detail: problem,
     solved: check.location
-      ? { title: `${check.what} works again`, text: "Visitors who use this address land on hussain.art." }
+      ? { title: `${check.what} works again`, text: check.words?.solved ?? "Visitors who use this address land on hussain.art." }
       : { title: `${check.what} is back`, text: "Visitors can open your site again." },
   };
 }

@@ -102,6 +102,29 @@ export async function pinText(input: { name: string; text: string; mimeType: str
   return fileOf(dataOf(await call(`${UPLOADS}/files`, { method: "POST", body: form })));
 }
 
+/**
+ * Pins a folder of small files in one request (an interactive artwork). The same files give the same folder: Pinata
+ * then answers with the record it already has.
+ */
+export async function pinFolder(input: { name: string; files: File[]; keyvalues: Record<string, string> }) {
+  const form = new FormData();
+  form.append("network", "public");
+  form.append("name", input.name);
+  form.append("cid_version", "v1");
+  form.append("keyvalues", JSON.stringify(input.keyvalues));
+  for (const file of input.files) form.append("file", file, `${input.name}/${file.name}`);
+  return fileOf(dataOf(await call(`${UPLOADS}/files`, { method: "POST", body: form })));
+}
+
+/** Adds to or changes a record's own labels; those not named stay. */
+export async function labelPinataFile(id: string, keyvalues: Record<string, string>) {
+  await call(`${API}/files/public/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ keyvalues }),
+  });
+}
+
 export async function getPinataFile(id: string) {
   return fileOf(dataOf(await call(`${API}/files/public/${encodeURIComponent(id)}`, { method: "GET" })));
 }

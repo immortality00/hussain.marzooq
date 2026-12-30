@@ -179,7 +179,7 @@ describe("the cart's artworks as the chain holds them now", () => {
     expect(body.missing).toEqual(ids(HIDDEN, unknown));
     expect(chain.reads).toBe(1);
     expect(storedChain(FOUR)).toMatchObject({ sold: 2 });
-    expect(revalidated).toEqual(["/(site)/nft:layout"]);
+    expect(revalidated).toEqual(["/(site)/nft:layout", "/(play)/nft:layout", "/play:layout"]);
   });
 
   test("with a wallet: what it has bought of each, by token id; a malformed wallet is refused", async () => {

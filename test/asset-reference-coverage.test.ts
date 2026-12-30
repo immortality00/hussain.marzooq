@@ -28,6 +28,8 @@ const COLLECTIONS_WITHOUT_ASSETS = [
   "admin_alerts",
   // What the chain last said: histories (addresses, amounts, hashes), the contracts' state and balances.
   "nft_chain",
+  // An interactive artwork's page as it is on IPFS: its own code, never a Cloudinary file.
+  "nft_pages",
 ];
 
 function sourceFiles(dir: string): string[] {

@@ -448,6 +448,12 @@ const routes: Route[] = [
     load: () => import("@/app/api/sign-cloudinary-params/route"),
   },
   {
+    name: "POST /api/admin/nft/folder",
+    method: "POST",
+    path: "/api/admin/nft/folder",
+    load: () => import("@/app/api/admin/nft/folder/route"),
+  },
+  {
     name: "POST /api/admin/nft/upload-link",
     method: "POST",
     path: "/api/admin/nft/upload-link",
