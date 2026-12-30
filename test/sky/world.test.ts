@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { placeCell, type Weather } from "@/lib/sky/message";
-import { distanceKm, isWorld, lightningAt, nearestReport, packWorld, withLightning, type Report } from "@/lib/sky/world";
+import { distanceKm, isWorld, lightningAt, nearestReport, packWorld, withEarlier, withLightning, type Report } from "@/lib/sky/world";
 
 const NOW = Date.parse("2026-12-29T18:00:00Z");
 const MIN = 60_000;
@@ -15,6 +15,26 @@ describe("the world's file", () => {
     expect(nearestReport(file, { lat: 51.5, lon: -0.1 }, 75, NOW)).toEqual({ kind: "rain", cloud: 1, wind: 9, windFrom: 225, flashes: 0 });
     expect(nearestReport(file, { lat: 23.6, lon: 58.4 }, 75, NOW)).toBeNull();
     expect(nearestReport(file, { lat: 23.6, lon: 58.4 }, 400, NOW)?.kind).toBe("haze");
+  });
+
+  // 2026-12-29: twice, round the half hour, a file came without any airport of the Emirates.
+  test("an airport the new file misses keeps its last report until it is two hours old", () => {
+    const last = packWorld({ at: NOW - 10 * MIN, pace: 30, lightning: [], lightningAt: 0, reports: [report(25.25, 55.36, { at: NOW - 40 * MIN, kind: "haze" }), report(51.47, -0.46, { at: NOW - 40 * MIN, kind: "rain" }), report(1, 1, { at: NOW - 121 * MIN })] });
+    const file = withEarlier(world([report(51.47, -0.46, { kind: "fog" })]), last);
+    expect(nearestReport(file, { lat: 25.2, lon: 55.3 }, 75, NOW)?.kind).toBe("haze");
+    expect(nearestReport(file, { lat: 25.2, lon: 55.3 }, 75, NOW + 81 * MIN)).toBeNull();
+    expect(nearestReport(file, { lat: 51.5, lon: -0.1 }, 75, NOW)?.kind).toBe("fog");
+    expect(file.reports).toHaveLength(2 * 8);
+    expect(file.at).toBe(NOW);
+    expect(isWorld(file)).toBe(true);
+    // Ten minutes later again: its age goes on counting.
+    expect(withEarlier({ ...world([]), at: NOW + 90 * MIN }, file).reports).toHaveLength(8);
+    expect(withEarlier(world([]), null).reports).toEqual([]);
+  });
+
+  test("an airport's newest report stays when the new file holds an older one", () => {
+    const last = world([report(25.25, 55.36, { at: NOW - 5 * MIN, kind: "haze" })]);
+    expect(nearestReport(withEarlier(world([report(25.25, 55.36, { at: NOW - 60 * MIN })]), last), { lat: 25.2, lon: 55.3 }, 75, NOW)?.kind).toBe("haze");
   });
 
   test("a report is used for two hours, counted from when it was made", () => {

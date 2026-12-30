@@ -1,14 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 import { answerSky, nextQuestion, placeOf } from "@/lib/sky/answer";
-import type { Weather } from "@/lib/sky/message";
+import type { Hour } from "@/lib/sky/forecast";
 import { packWorld, type World } from "@/lib/sky/world";
 import { ZONE_PLACES } from "@/lib/sky/zones";
 
 const NOW = Date.parse("2026-12-29T18:00:00Z");
 const DUBAI = { lat: 25.25, lon: 55.36, at: NOW - 60_000, kind: "haze" as const, cloud: 0.2, wind: 4, windFrom: 300, flashes: 0 };
 const world = (pace = 30, at = NOW): World => packWorld({ at, pace, reports: [{ ...DUBAI, at: at - 60_000 }], lightning: [], lightningAt: at });
-const snow: Weather = { kind: "snow", cloud: 1, wind: 2, windFrom: 0, flashes: 0 };
-const ask = (question: Partial<Parameters<typeof answerSky>[0]>, sources: { world?: World | null; forecast?: Weather | null } = {}) => {
+const snow: Hour = { at: NOW, above: 1, weather: { kind: "snow", cloud: 1, wind: 2, windFrom: 0, flashes: 0 } };
+const ask = (question: Partial<Parameters<typeof answerSky>[0]>, sources: { world?: World | null; forecast?: Hour | null } = {}) => {
   const forecast = vi.fn(async () => sources.forecast ?? null);
   const file = sources.world === undefined ? world() : sources.world;
   return answerSky({ geo: undefined, zone: null, offset: null, count: "1", ...question }, { world: async () => file, forecast }, NOW).then((answer) => ({ ...answer, forecast }));
@@ -35,11 +35,19 @@ describe("where the viewer is", () => {
 });
 
 describe("the answer", () => {
-  test("is the nearest airport's weather, with no question to anyone else", async () => {
-    const { sky, known, forecast } = await ask({ zone: "Asia/Dubai" });
-    expect(sky).toMatchObject({ lat: 25.3, lon: 55.3, kind: "haze", next: 15 });
-    expect(known).toBe(true);
-    expect(forecast).not.toHaveBeenCalled();
+  test("is the nearest airport's weather, also when no forecast can be had", async () => {
+    const { sky, known, from } = await ask({ zone: "Asia/Dubai" });
+    expect(sky).toMatchObject({ lat: 25.3, lon: 55.3, kind: "haze", cloud: 0.2, next: 15 });
+    expect([known, from]).toEqual([true, "airport"]);
+  });
+
+  // Dubai, 2026-12-30: every airport said CAVOK under a sky full of high clouds, and she showed a clear one.
+  test("the clouds an airport doesn't report come from the forecast; everything else stays the airport's", async () => {
+    const { sky, from } = await ask({ zone: "Asia/Dubai" }, { forecast: { ...snow, above: 0.7 } });
+    expect(sky).toMatchObject({ kind: "haze", cloud: 0.7, wind: 4, windFrom: 300 });
+    expect(from).toBe("airport");
+    // Low clouds the airport doesn't see are the forecast's mistake, and clouds the airport sees are there.
+    expect((await ask({ zone: "Asia/Dubai" }, { forecast: { ...snow, above: 0 } })).sky.cloud).toBe(0.2);
   });
 
   test("where no airport is near it is the forecast; without one, an airport farther away", async () => {

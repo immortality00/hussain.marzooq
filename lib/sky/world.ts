@@ -44,6 +44,24 @@ export function packWorld({ at, pace, reports, lightning, lightningAt }: Omit<Wo
   };
 }
 
+/** The new file with the reports only the last one holds, until they are two hours old: the airports' service now and
+ * then leaves out airports for a few minutes, a whole country's at once. */
+export function withEarlier(world: World, last: World | null): World {
+  if (!last) return world;
+  const later = Math.round((world.at - last.at) / 60_000);
+  const byAirport = new Map<string, number[]>();
+  for (const [reports, minutes] of [[last.reports, later], [world.reports, 0]] as const) {
+    for (let i = 0; i < reports.length; i += REPORT_SIZE) {
+      const report = reports.slice(i, i + REPORT_SIZE);
+      report[2]! += minutes;
+      const airport = `${report[0]},${report[1]}`;
+      const known = byAirport.get(airport);
+      if (report[2]! * 60_000 <= REPORT_LASTS_MS && !(known && known[2]! < report[2]!)) byAirport.set(airport, report);
+    }
+  }
+  return { ...world, reports: [...byAirport.values()].flat() };
+}
+
 const RAD = Math.PI / 180;
 
 /** Kilometres between two places, near enough for a few hundred of them, across the date line too. */

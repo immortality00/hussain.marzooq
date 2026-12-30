@@ -1,7 +1,7 @@
 import { getStore } from "@netlify/blobs";
 import { answerSky } from "../../lib/sky/answer.ts";
-import { FORECAST_LASTS_MS, forecastAddress, hourOf, readForecast, SKY_AGENT, type Forecast } from "../../lib/sky/forecast.ts";
-import { cellPlace, placeCell, skyPicture, type Place, type Weather } from "../../lib/sky/message.ts";
+import { forecastAddress, hourOf, isFresh, readForecast, SKY_AGENT, type Forecast, type Hour } from "../../lib/sky/forecast.ts";
+import { cellPlace, placeCell, skyPicture, type Place } from "../../lib/sky/message.ts";
 import { askMark, COUNTED_ONE_IN } from "../../lib/sky/pace.ts";
 import { isWorld, SKY_STORE, WORLD_KEY, type World } from "../../lib/sky/world.ts";
 
@@ -54,18 +54,19 @@ async function readWorld(now: number): Promise<World | null> {
 }
 
 /** MET Norway's forecast for the square a place is in, kept three hours for everyone there. */
-async function readPlace(place: Place, now: number, later: Later): Promise<Weather | null> {
+async function readPlace(place: Place, now: number, later: Later): Promise<Hour | null> {
   const cell = placeCell(place);
   const key = `places/${cell}.json`;
   try {
     const old = (await store().get(key, { type: "json" })) as Forecast | null;
-    if (old && now - old.askedAt <= FORECAST_LASTS_MS) return hourOf(old, now);
+    if (isFresh(old, now)) return hourOf(old, now);
     const response = await fetch(forecastAddress(cellPlace(cell)), {
       headers: { "user-agent": SKY_AGENT, accept: "application/json" },
       signal: AbortSignal.timeout(FORECAST_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`MET Norway answered ${response.status}`);
     const forecast: Forecast = { askedAt: now, hours: readForecast(await response.json(), now) };
+    if (!forecast.hours.length) throw new Error("MET Norway's answer holds no hours");
     later(() => store().setJSON(key, forecast));
     return hourOf(forecast, now);
   } catch (error) {

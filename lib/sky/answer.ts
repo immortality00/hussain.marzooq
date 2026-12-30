@@ -1,6 +1,7 @@
 // What one question gets: the viewer's place, its weather, and when to ask again. Pure but for the two reads it is
 // given, so the edge function (netlify/edge-functions/sky.ts) stays a few lines. Relative imports with extensions (Deno).
 
+import type { Hour } from "./forecast.ts";
 import type { Place, Sky, Weather } from "./message.ts";
 import { USUAL_PACE } from "./pace.ts";
 import { lightningAt, nearestReport, withLightning, type World } from "./world.ts";
@@ -18,7 +19,7 @@ export type Question = {
 
 export type SkySources = {
   world: () => Promise<World | null>;
-  forecast: (place: Place) => Promise<Weather | null>;
+  forecast: (place: Place) => Promise<Hour | null>;
 };
 
 export type SkyAnswer = {
@@ -57,12 +58,16 @@ export function nextQuestion(count: number, pace: number, known: boolean): numbe
 
 type Found = { weather: Weather | null; from: SkyAnswer["from"] };
 
+/** An airport reports only the clouds that matter to a plane: "CAVOK" is said under a sky full of high ones. What is above
+ * comes from the forecast; what it says of low clouds, rain and wind stays the airport's. */
+const withCloudsAbove = (weather: Weather, hour: Hour | null): Weather => (hour ? { ...weather, cloud: Math.max(weather.cloud, hour.above) } : weather);
+
 async function weatherAt(place: Place, world: World | null, sources: SkySources, now: number): Promise<Found> {
   const found = (weather: Weather, from: Found["from"]): Found => ({ weather: world ? withLightning(weather, lightningAt(world, place, now)) : weather, from });
-  const near = world && nearestReport(world, place, NEAR_KM, now);
-  if (near) return found(near, "airport");
   const forecast = await sources.forecast(place);
-  if (forecast) return found(forecast, "forecast");
+  const near = world && nearestReport(world, place, NEAR_KM, now);
+  if (near) return found(withCloudsAbove(near, forecast), "airport");
+  if (forecast) return found(forecast.weather, "forecast");
   const far = world && nearestReport(world, place, FAR_KM, now);
   return far ? found(far, "far airport") : { weather: null, from: "nothing" };
 }

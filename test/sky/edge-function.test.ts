@@ -22,8 +22,8 @@ const ask = async (query = "z=Asia%2FDubai&o=240&n=1", geo: object | undefined =
 };
 const saveWorld = (at = NOW.getTime(), more = {}) =>
   blobs.files.set("sky/world.json", JSON.stringify({ ...packWorld({ at, pace: 30, lightning: [], lightningAt: at, reports: [{ lat: 25.25, lon: 55.36, at: at - MIN, kind: "haze", cloud: 0.2, wind: 4, windFrom: 300, flashes: 0 }] }), ...more }));
-const forecast = (symbol: string) => ({
-  properties: { timeseries: [17, 18, 19, 20, 21, 22, 23].map((hour) => ({ time: `2026-12-29T${hour}:00:00Z`, data: { instant: { details: { cloud_area_fraction: 90, wind_speed: 7.6, wind_from_direction: 44 } }, next_1_hours: { summary: { symbol_code: hour === 19 ? "fog" : symbol } } } })) },
+const forecast = (symbol: string, layers = {}) => ({
+  properties: { timeseries: [17, 18, 19, 20, 21, 22, 23].map((hour) => ({ time: `2026-12-29T${hour}:00:00Z`, data: { instant: { details: { cloud_area_fraction: 90, wind_speed: 7.6, wind_from_direction: 44, ...layers } }, next_1_hours: { summary: { symbol_code: hour === 19 ? "fog" : symbol } } } })) },
 });
 
 // The function keeps the last file it read, so each test runs a fresh one.
@@ -61,8 +61,7 @@ describe("the sky picture", () => {
       "x-sky-from": "airport",
       "x-sky-file-minutes": "0",
     });
-    expect(fetch).not.toHaveBeenCalled();
-    expect([...blobs.files.keys()]).toEqual(["sky/world.json"]);
+    expect([...blobs.files.keys()]).toEqual(["sky/world.json", `sky/places/${placeCell({ lat: 25.2, lon: 55.3 })}.json`]);
   });
 
   test("reads the world's file once in four minutes, and keeps the last good one", async () => {
@@ -92,7 +91,6 @@ describe("the sky picture", () => {
     const missing = await ask();
     expect(missing.sky?.kind).toBe("haze");
     expect([missing.response.headers.get("x-sky-from"), missing.response.headers.get("x-sky-file-minutes")]).toEqual(["airport", "5"]);
-    expect(fetch).not.toHaveBeenCalled();
 
     vi.setSystemTime(NOW.getTime() + 40 * MIN);
     blobs.copies.set("sky/world.json", blobs.files.get("sky/world.json")!);
@@ -118,13 +116,45 @@ describe("the sky picture", () => {
   });
 });
 
+describe("clouds no airport reports", () => {
+  test("a sky full of high clouds over a clear report: covered, though not as a closed sky", async () => {
+    saveWorld();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(forecast("partlycloudy_night", { cloud_area_fraction_low: 0, cloud_area_fraction_medium: 0, cloud_area_fraction_high: 97 })));
+    const { response, sky } = await ask();
+    expect(sky).toMatchObject({ kind: "haze", cloud: 0.7, wind: 4 });
+    expect(response.headers.get("x-sky-from")).toBe("airport");
+  });
+
+  test("low clouds in the forecast never cover a sky the airport sees open; middle ones do", async () => {
+    saveWorld();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(forecast("cloudy", { cloud_area_fraction_low: 100, cloud_area_fraction_medium: 0, cloud_area_fraction_high: 0 })));
+    expect((await ask()).sky?.cloud).toBe(0.2);
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(forecast("cloudy", { cloud_area_fraction_low: 0, cloud_area_fraction_medium: 100, cloud_area_fraction_high: 0 })));
+    vi.setSystemTime(NOW.getTime() + 181 * MIN);
+    saveWorld(NOW.getTime() + 180 * MIN);
+    expect((await ask()).sky?.cloud).toBe(1);
+  });
+
+  test("a forecast kept before the heights were read is asked for again, and an empty one is never kept", async () => {
+    saveWorld();
+    const key = `sky/places/${placeCell({ lat: 25.2, lon: 55.3 })}.json`;
+    blobs.files.set(key, JSON.stringify({ askedAt: NOW.getTime() - MIN, hours: [{ at: NOW.getTime(), weather: { kind: "sky", cloud: 0 } }] }));
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ properties: { timeseries: [] } }));
+    expect((await ask()).sky?.cloud).toBe(0.2);
+    expect(blobs.files.get(key)).not.toContain('"hours":[]');
+    await ask();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(blobs.files.get(key)).toContain('"above"');
+  });
+});
+
 describe("where no airport is near", () => {
   test("MET Norway is asked about the half-degree square, once in three hours for everyone there", async () => {
     saveWorld();
     const { sky } = await ask("n=1", DESERT);
     expect(sky).toMatchObject({ lat: 21.5, lon: 54, kind: "drizzle", cloud: 0.9, wind: 8, windFrom: 45 });
     const [address, options] = vi.mocked(fetch).mock.calls[0]!;
-    expect(address).toBe("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=21.5&lon=54.0");
+    expect(address).toBe("https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=21.5&lon=54.0");
     expect(new Headers(options!.headers).get("user-agent")).toBe("hussain.art/sky (https://hussain.art/privacy)");
     expect(blobs.files.has(`sky/places/${placeCell({ lat: 21.5, lon: 54 })}.json`)).toBe(true);
 
@@ -176,7 +206,8 @@ describe("hostile questions", () => {
       expect(response.status, query.slice(0, 40)).toBe(200);
       expect(sky, query.slice(0, 40)).not.toBeNull();
     }
-    expect(fetch).not.toHaveBeenCalled();
+    // Only the one real time zone leads to a question elsewhere, about its own square: never a place the visitor names.
+    expect(vi.mocked(fetch).mock.calls.map(([address]) => address)).toEqual(["https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=25.0&lon=55.5"]);
   });
 
   test("is bounded a connection, and answers only its own address", () => {
