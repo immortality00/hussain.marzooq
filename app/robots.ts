@@ -15,9 +15,8 @@ const PREFETCH_DATA = ["/*?_rsc=", "/*&_rsc="];
 const SKY = "/sky/";
 
 // Crawlers that collect pages to train AI models (Hussain, IDX1 2026-12-20 — his collector
-// licence already forbids AI training). Each vendor's search and answer crawlers are separate
-// and stay under `*`: OAI-SearchBot, ChatGPT-User, Claude-SearchBot, Claude-User, PerplexityBot,
-// Googlebot, Bingbot, Applebot. Google-Extended stays open: it also grounds the Gemini app's answers.
+// licence already forbids AI training). Each vendor's search and answer crawlers are separate names and
+// stay under `*`, like Googlebot and Bingbot. Google-Extended stays open: it also serves Google's answers.
 const AI_TRAINING_CRAWLERS = ["GPTBot", "ClaudeBot", "Applebot-Extended", "CCBot", "Meta-ExternalAgent"];
 
 export default function robots(): MetadataRoute.Robots {

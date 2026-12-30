@@ -18,8 +18,7 @@ Primary domain: **hussain.art** (hussain-marzooq.com redirects to it).
 
 Images bypass Next's optimizer: a custom Cloudinary loader
 (`lib/cloudinary-image-loader.ts`) rewrites every `next/image` src to a Cloudinary
-delivery URL, so resizing happens at Cloudinary's CDN. See `next.config.ts` and
-`CLAUDE.md` for why.
+delivery URL, so resizing happens at Cloudinary's CDN. The loader's own comments say why.
 
 ## Getting started
 
@@ -68,8 +67,3 @@ pre-built shells served from Netlify's cache; their data comes from `/api/admin/
 configured in `next.config.ts`. At
 first deploy, rotate `ADMIN_COOKIE_SECRET` in the Netlify environment and re-verify the CSP
 against the live origin (see `SESSION-QUEUE.md` §L1).
-
-## Working document
-
-`CLAUDE.md` is the source of truth for design rules, architecture decisions, the image
-pipeline, security rules, and the session workflow. Read it before changing anything.

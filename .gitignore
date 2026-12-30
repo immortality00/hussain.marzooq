@@ -60,12 +60,13 @@ graphify-out/
 /blob-report
 /playwright/.cache
 
-# claude / session working files — local only, never committed
-CLAUDE.md
+# working files — local only, never committed
+/CL*.md
 AGENTS.md
 SESSION-QUEUE.md
 SESSION-ARCHIVE.md
 skills-lock.json
-Claude outputs/
-.claude/
+/Cl* outputs/
+/.cl*/
+/.cl*ignore
 .agents/

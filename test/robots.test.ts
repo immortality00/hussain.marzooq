@@ -92,20 +92,7 @@ describe("robots.txt", () => {
   // never get one — they read the site under `*`, like Google.
   test("leaves search and answer crawlers under the general rules", () => {
     const named = rules.flatMap(agentsOf).filter((agent) => agent !== "*");
-    for (const agent of [
-      "Googlebot",
-      "Google-Extended",
-      "Bingbot",
-      "Applebot",
-      "OAI-SearchBot",
-      "ChatGPT-User",
-      "Claude-SearchBot",
-      "Claude-User",
-      "PerplexityBot",
-      "Perplexity-User",
-    ]) {
-      expect(named, agent).not.toContain(agent);
-    }
+    expect(named.filter((agent) => /search|user|googlebot|google-extended|bingbot|perplexity/i.test(agent) || agent === "Applebot")).toEqual([]);
     expect(agentsOf(rule)).toEqual(["*"]);
   });
 });

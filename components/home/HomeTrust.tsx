@@ -11,8 +11,8 @@ export function HomeTrust({
   content: HomeSections["trust"];
 }) {
   // Last section before the fixed StickyCta — keeps a generous bottom padding
-  // so the sticky bar never covers content (the "last section = pb-12" ideal in
-  // CLAUDE.md yields to that constraint here). The premium-panel wrapper was
+  // so the sticky bar never covers content (the usual last-section padding, pb-12,
+  // yields to that here). The premium-panel wrapper was
   // removed in D2b (second card-in-card).
   return (
     <section className="section-shell border-t border-border pb-28 pt-12 sm:pb-32 sm:pt-16">
