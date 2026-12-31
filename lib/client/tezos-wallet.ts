@@ -78,6 +78,9 @@ function load(): Promise<Session> {
     const projectId = process.env.NEXT_PUBLIC_REOWN_PROJECT_ID;
     const wallet = new BeaconWallet({
       name: "Hussain.Art",
+      // Beside the name on every connection and approval (Kukai showed an empty picture without it). A wallet fetches it from
+      // the web by itself, so it is the live site's own file, on a test site too.
+      iconUrl: "https://hussain.art/brand/icon-192.png",
       appUrl: window.location.origin,
       network: { type: TEZOS_CONTRACTS.network as NonNullable<Options["network"]>["type"], rpcUrl: TEZOS_CONTRACTS.rpcUrls[0] },
       enableMetrics: false,

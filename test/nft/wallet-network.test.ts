@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { existsSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // A browser remembers a wallet connection with its network, and Beacon sends every request to that network. The day the
@@ -13,6 +14,7 @@ const wallet = vi.hoisted(() => ({
   active: undefined as { address: string; network?: { type: string } } | undefined,
   answers: undefined as { address: string; network?: { type: string } } | undefined,
   log: [] as string[],
+  options: undefined as { name?: string; iconUrl?: string; appUrl?: string } | undefined,
   listener: null as null | ((account: unknown) => void),
 }));
 
@@ -29,7 +31,8 @@ vi.mock("@taquito/taquito", () => ({
 vi.mock("@taquito/beacon-wallet", () => ({
   BeaconEvent: { ACTIVE_ACCOUNT_SET: "set", OPERATION_REQUEST_SENT: "sent" },
   BeaconWallet: class {
-    constructor() {
+    constructor(options: typeof wallet.options) {
+      wallet.options = options;
       wallet.log.push("new wallet");
     }
     client = {
@@ -55,6 +58,16 @@ beforeEach(() => {
   vi.resetModules();
   wallet.active = wallet.answers = undefined;
   wallet.log.length = 0;
+});
+
+test("a wallet is told the site's name, its logo and its address", async () => {
+  const { activeWalletAddress } = await load();
+  await activeWalletAddress();
+  expect(wallet.options).toMatchObject({ name: "Hussain.Art", appUrl: window.location.origin });
+  // Kukai takes https pictures only and fetches them itself: the live site's address, and a file that is really there.
+  const logo = new URL(wallet.options!.iconUrl!);
+  expect(logo.origin).toBe("https://hussain.art");
+  expect(existsSync(`public${logo.pathname}`)).toBe(true);
 });
 
 describe("a connection remembered from the other network", () => {
