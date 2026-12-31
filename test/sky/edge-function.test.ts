@@ -59,9 +59,26 @@ describe("the sky picture", () => {
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
       "x-sky-from": "airport",
+      "x-sky-look": "none",
       "x-sky-file-minutes": "0",
     });
     expect([...blobs.files.keys()]).toEqual(["sky/world.json", `sky/places/${placeCell({ lat: 25.2, lon: 55.3 })}.json`]);
+  });
+
+  test("follows what a person at the airport saw of the sky", async () => {
+    saveWorld(undefined, { looks: [2525, 5533, 60, 6] });
+    const { response, sky } = await ask();
+    expect(sky).toMatchObject({ kind: "haze", cloud: 0.6 });
+    expect(response.headers.get("x-sky-look")).toBe("6/8");
+  });
+
+  test("is the device's own city when it says its connection is somewhere else", async () => {
+    saveWorld();
+    const amsterdam = { latitude: 52.4, longitude: 4.9 };
+    expect((await ask("z=Asia%2FDubai&o=240&n=1", amsterdam)).sky).toMatchObject({ lat: 52.5, lon: 5 });
+    const { response, sky } = await ask("z=Asia%2FDubai&o=240&n=1&w=z", amsterdam);
+    expect(sky).toMatchObject({ lat: 25.5, lon: 55.5, kind: "haze" });
+    expect(response.headers.get("x-sky-from")).toBe("airport");
   });
 
   test("reads the world's file once in four minutes, and keeps the last good one", async () => {

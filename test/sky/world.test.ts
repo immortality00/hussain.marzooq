@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { placeCell, type Weather } from "@/lib/sky/message";
-import { distanceKm, isWorld, lightningAt, nearestReport, packWorld, withEarlier, withLightning, type Report } from "@/lib/sky/world";
+import { distanceKm, isWorld, lightningAt, nearestLook, nearestReport, packWorld, withEarlier, withLightning, type Look, type Report } from "@/lib/sky/world";
 
 const NOW = Date.parse("2026-12-29T18:00:00Z");
 const MIN = 60_000;
@@ -46,6 +46,38 @@ describe("the world's file", () => {
   test("a farther fresh report beats a nearer old one", () => {
     const file = world([report(25.25, 55.36, { at: NOW - 130 * MIN, kind: "dust" }), report(25.33, 55.52, { kind: "haze" })]);
     expect(nearestReport(file, { lat: 25.2, lon: 55.3 }, 75, NOW)?.kind).toBe("haze");
+  });
+
+  const looked = (looks: Look[], at = NOW) => packWorld({ at, pace: 30, reports: [], looks, looksReadTo: at, lightning: [], lightningAt: at });
+  const DUBAI = { lat: 25.2, lon: 55.3 };
+
+  test("the nearest person's look at the sky counts for four hours", () => {
+    const file = looked([{ lat: 25.25, lon: 55.33, at: NOW - 60 * MIN, eighths: 6 }, { lat: 25.33, lon: 55.52, at: NOW - 60 * MIN, eighths: 7 }, { lat: 51.48, lon: -0.45, at: NOW, eighths: 8 }]);
+    expect(nearestLook(file, DUBAI, 75, NOW)).toBe(0.75);
+    expect(nearestLook(file, { lat: 25.4, lon: 55.6 }, 75, NOW)).toBe(0.875);
+    expect(nearestLook(file, { lat: 23.6, lon: 58.4 }, 75, NOW)).toBeNull();
+    expect(nearestLook(file, DUBAI, 75, NOW + 179 * MIN)).toBe(0.75);
+    expect(nearestLook(file, DUBAI, 75, NOW + 181 * MIN)).toBeNull();
+  });
+
+  test("a look stays in the file until a newer one comes or it is four hours old", () => {
+    const first = looked([{ lat: 25.25, lon: 55.33, at: NOW - 60 * MIN, eighths: 6 }, { lat: 51.48, lon: -0.45, at: NOW - 60 * MIN, eighths: 8 }]);
+    const later = withEarlier(looked([{ lat: 25.25, lon: 55.33, at: NOW + 100 * MIN, eighths: 0 }], NOW + 120 * MIN), first);
+    expect(later.looks).toEqual([2525, 5533, 20, 0, 5148, -45, 180, 8]);
+    expect(later.looksReadTo).toBe(NOW + 120 * MIN);
+    expect(withEarlier(looked([], NOW + 190 * MIN), later).looks).toEqual([2525, 5533, 90, 0]);
+    // A run that couldn't read the stream goes on from where the last one stopped.
+    expect(withEarlier(world([]), first).looksReadTo).toBe(NOW);
+  });
+
+  test("a file written before people's looks were kept is still a good one", () => {
+    const old = world([report(25.25, 55.36)]);
+    delete old.looks;
+    delete old.looksReadTo;
+    expect(isWorld(old)).toBe(true);
+    expect(nearestLook(old, DUBAI, 75, NOW)).toBeNull();
+    expect(withEarlier(looked([]), old).looks).toEqual([]);
+    expect(isWorld({ ...old, looks: [1, 2, 3] })).toBe(false);
   });
 
   test("distances hold across the date line", () => {

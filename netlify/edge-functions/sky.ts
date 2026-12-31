@@ -5,7 +5,8 @@ import { cellPlace, placeCell, skyPicture, type Place } from "../../lib/sky/mess
 import { askMark, COUNTED_ONE_IN } from "../../lib/sky/pace.ts";
 import { isWorld, SKY_STORE, WORLD_KEY, type World } from "../../lib/sky/world.ts";
 
-// https://hussain.art/sky/now.svg — the sky over whoever is looking at "Celestial Dance", wherever she is shown.
+// https://hussain.art/sky/now.svg — the sky over whoever is looking at "Celestial Dance", or at a later artwork that asks
+// the same way, wherever it is shown.
 // The answer is an empty picture whose size is the message (lib/sky/message.ts); every minted copy asks for it, so this
 // address and its format stay as they are for good. Nothing about the visitor is kept: the place comes from the
 // connection, or from the time zone she sends, and goes no further than half a degree. Weather that can't be had is a
@@ -83,8 +84,8 @@ export default async function sky(request: Request, context: EdgeContext): Promi
     context.waitUntil?.(quiet);
   };
 
-  const { sky: answer, known, from } = await answerSky(
-    { geo: context.geo, zone: asked.get("z"), offset: asked.get("o"), count: asked.get("n") },
+  const { sky: answer, known, from, look } = await answerSky(
+    { geo: context.geo, zone: asked.get("z"), offset: asked.get("o"), count: asked.get("n"), whose: asked.get("w") },
     { world: () => readWorld(now), forecast: (place) => readPlace(place, now, later) },
     now
   );
@@ -100,8 +101,10 @@ export default async function sky(request: Request, context: EdgeContext): Promi
       "content-security-policy": "default-src 'none'",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",
-      // For whoever looks after her (the watch reads it): where this weather came from, and how old the world's file is.
+      // For whoever looks after her (the watch reads it): where this weather came from, what a person there saw of the sky,
+      // and how old the world's file is.
       "x-sky-from": from,
+      "x-sky-look": look === null ? "none" : `${Math.round(look * 8)}/8`,
       "x-sky-file-minutes": kept.world ? String(Math.round((now - kept.world.at) / 60_000)) : "none",
     },
   });

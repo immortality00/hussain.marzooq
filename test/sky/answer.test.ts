@@ -21,6 +21,13 @@ describe("where the viewer is", () => {
     expect(placeOf({ geo: {}, zone: "Asia/Dubai", offset: null }).sure).toBe(true);
   });
 
+  test("a device that isn't where its connection is gets the sky over its own city", () => {
+    const geo = { latitude: 52.4, longitude: 4.9 };
+    expect(placeOf({ geo, zone: "Asia/Dubai", offset: "240", whose: "z" })).toEqual({ lat: 25.3, lon: 55.3, sure: true });
+    for (const whose of [null, undefined, "", "Z", "zz", "geo"]) expect(placeOf({ geo, zone: "Asia/Dubai", offset: "240", whose })).toEqual({ lat: 52.4, lon: 4.9, sure: true });
+    for (const zone of [null, "Mars/Base", "__proto__"]) expect(placeOf({ geo, zone, offset: "240", whose: "z" })).toEqual({ lat: 52.4, lon: 4.9, sure: true });
+  });
+
   test("a place that can't be is none: missing, out of range, or the empty one off Africa", () => {
     for (const geo of [{ latitude: 0, longitude: 0 }, { latitude: 91, longitude: 0 }, { latitude: "x", longitude: 1 }, { latitude: null, longitude: null }, { latitude: NaN, longitude: 5 }, { latitude: 20 }]) {
       expect(placeOf({ geo, zone: "Europe/London", offset: "0" }), JSON.stringify(geo)).toEqual({ ...ZONE_PLACES.get("Europe/London"), sure: true });
@@ -48,6 +55,28 @@ describe("the answer", () => {
     expect(from).toBe("airport");
     // Low clouds the airport doesn't see are the forecast's mistake, and clouds the airport sees are there.
     expect((await ask({ zone: "Asia/Dubai" }, { forecast: { ...snow, above: 0 } })).sky.cloud).toBe(0.2);
+  });
+
+  // Dubai, 2026-12-31 at 22:00: "CAVOK" at the airport, 98 % of high clouds in the forecast, and the person at the same
+  // airport saw six eighths of the sky covered.
+  test("what a person near there saw of the sky counts most", async () => {
+    const seen = (eighths: number, minutesAgo = 60): World => packWorld({ at: NOW, pace: 30, reports: [{ ...DUBAI, kind: "sky", cloud: 0 }], looks: [{ lat: 25.25, lon: 55.33, at: NOW - minutesAgo * 60_000, eighths }], lightning: [], lightningAt: NOW });
+    const above = { ...snow, above: 0.6 };
+    const tonight = await ask({ zone: "Asia/Dubai" }, { world: seen(6), forecast: above });
+    expect(tonight.sky).toMatchObject({ kind: "sky", wind: 4, windFrom: 300 });
+    expect(tonight.sky.cloud).toBeCloseTo(0.705);
+    expect([tonight.from, tonight.look]).toEqual(["airport", 0.75]);
+    expect((await ask({ zone: "Asia/Dubai" }, { world: seen(0), forecast: above })).sky.cloud).toBeCloseTo(0.18);
+    const old = await ask({ zone: "Asia/Dubai" }, { world: seen(6, 241), forecast: above });
+    expect([old.sky.cloud, old.look]).toEqual([0.6, null]);
+    // It corrects a forecast's clouds in the same way where no airport is near.
+    const noAirport = { ...seen(8), reports: [] };
+    expect((await ask({ zone: "Asia/Dubai" }, { world: noAirport, forecast: { ...snow, weather: { ...snow.weather, kind: "sky", cloud: 0 } } })).sky.cloud).toBeCloseTo(0.7);
+  });
+
+  test("clouds the airport sees now are there, whatever a person saw hours ago", async () => {
+    const file = packWorld({ at: NOW, pace: 30, reports: [{ ...DUBAI, kind: "rain", cloud: 0.8 }], looks: [{ lat: 25.25, lon: 55.33, at: NOW - 170 * 60_000, eighths: 1 }], lightning: [], lightningAt: NOW });
+    expect((await ask({ zone: "Asia/Dubai" }, { world: file })).sky).toMatchObject({ kind: "rain", cloud: 0.8 });
   });
 
   test("where no airport is near it is the forecast; without one, an airport farther away", async () => {

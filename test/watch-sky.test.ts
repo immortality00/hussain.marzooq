@@ -9,10 +9,11 @@ import type { World } from "@/lib/sky/world";
 
 // The weather of "Celestial Dance", every 10 minutes: the world's file, the pace, and her address itself.
 
-const { reads } = vi.hoisted(() => ({ reads: { airports: vi.fn(), lightning: vi.fn() } }));
+const { reads } = vi.hoisted(() => ({ reads: { airports: vi.fn(), lightning: vi.fn(), observers: vi.fn() } }));
 vi.mock("@netlify/blobs", async () => (await import("@/test/support/memory-blobs")).memoryBlobs);
 vi.mock("@/lib/server/sky/airports", () => ({ readAirports: reads.airports }));
 vi.mock("@/lib/server/sky/lightning", () => ({ readLightning: reads.lightning }));
+vi.mock("@/lib/server/sky/observers", () => ({ readObservers: reads.observers }));
 
 import { checkSky } from "@/lib/server/watch/sky";
 
@@ -37,6 +38,7 @@ beforeEach(() => {
   resetMemoryDb();
   reads.airports.mockReset().mockResolvedValue([report]);
   reads.lightning.mockReset().mockResolvedValue([5]);
+  reads.observers.mockReset().mockResolvedValue({ looks: [{ lat: 25.25, lon: 55.33, at: NOW - 10 * MIN, eighths: 6 }], readTo: NOW - 5 * MIN });
   vi.stubGlobal("fetch", vi.fn(async () => picture()));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -65,6 +67,18 @@ describe("the world's weather", () => {
     reads.lightning.mockRejectedValue(new Error("no picture"));
     expect(await run(NOW + 10 * MIN)).toEqual([]);
     expect(world()).toMatchObject({ at: NOW + 10 * MIN, lightning: [], lightningAt: 0 });
+  });
+
+  test("what people saw stays for four hours, and only what came since is read", async () => {
+    await run();
+    expect(reads.observers).toHaveBeenLastCalledWith(0, NOW);
+    expect(world()).toMatchObject({ looks: [2525, 5533, 10, 6], looksReadTo: NOW - 5 * MIN });
+    reads.observers.mockRejectedValue(new Error("the weather stations' service answered 503"));
+    expect(await run(NOW + 10 * MIN)).toEqual([]);
+    expect(reads.observers).toHaveBeenLastCalledWith(NOW - 5 * MIN, NOW + 10 * MIN);
+    expect(world()).toMatchObject({ at: NOW + 10 * MIN, looks: [2525, 5533, 20, 6], looksReadTo: NOW - 5 * MIN });
+    await run(NOW + 231 * MIN);
+    expect(world()?.looks).toEqual([]);
   });
 
   test("when the airports don't answer the last reports stay, and an hour and a half later it says so", async () => {
