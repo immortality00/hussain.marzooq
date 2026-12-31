@@ -159,7 +159,7 @@ export function findingSeverity(key: string): AlertSeverity {
 }
 
 /** Where to look into a finding: the record as the world sees it, the wallet, the backup's page at Netlify, where a
- * new key is made and put in, or what the artwork's weather address wrote. */
+ * new key is made and put in, or what the artworks' weather address wrote. */
 export function findingLinks(key: string): AlertLink[] {
   const [kind, name = "", detail = ""] = key.split(":");
   if (kind === "dns") return [{ label: "Look the record up", href: `https://dns.google/query?name=${encodeURIComponent(name)}&type=${encodeURIComponent(detail)}` }];
@@ -176,7 +176,7 @@ export function findingLinks(key: string): AlertLink[] {
   }
   if (kind === "royalties") return [{ label: "Open the payout contract", href: adminNftHref("payout-contract") }];
   if (kind === "backup") return [{ label: "Open db-backup in Netlify", href: netlifyFunctionHref("db-backup") }];
-  if (kind === "sky") return [{ label: "Open her weather's log in Netlify", href: NETLIFY_EDGE_LOG }];
+  if (kind === "sky") return [{ label: "Open the weather's log in Netlify", href: NETLIFY_EDGE_LOG }];
   if (kind === "key") {
     return [
       { label: "Open Pinata's API keys", href: "https://app.pinata.cloud/developers/api-keys" },

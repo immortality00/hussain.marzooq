@@ -1,7 +1,7 @@
-// What hussain.art tells the artwork "Celestial Dance" about its viewer's sky: an empty picture whose width and
-// height are the message, because a marketplace lets an artwork load pictures and nothing else. The same numbers are
-// read inside her pinned file (decodeSky in her source), so once she is minted NOTHING here may change: not an order,
-// not a list, not the address. Another artwork with another message gets its own address.
+// What hussain.art tells an artwork about its viewer's sky: an empty picture whose width and height are the message,
+// because a marketplace lets an artwork load pictures and nothing else. The same numbers are read inside the artworks'
+// pinned files (decodeSky, the same code in "Happy New Year", minted on 2027-01-01, and "Celestial Dance"), so NOTHING
+// here may change: not an order, not a list, not the address. An artwork with another message gets its own address.
 // Used by the edge function: no imports, or relative ones with their extension (Deno).
 
 export const SKY_ADDRESS = "https://hussain.art/sky/now.svg";

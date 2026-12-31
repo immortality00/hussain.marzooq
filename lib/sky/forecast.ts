@@ -18,7 +18,7 @@ export type Forecast = { askedAt: number; hours: Hour[] };
 export const forecastAddress = ({ lat, lon }: Place) =>
   `https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat.toFixed(1)}&lon=${lon.toFixed(1)}`;
 
-/** One of MET Norway's symbols ("lightrainshowersandthunder_day") as one of her weathers. */
+/** One of MET Norway's symbols ("lightrainshowersandthunder_day") as one of the artworks' weathers. */
 export function kindOfSymbol(symbol: string): SkyKind {
   if (symbol.includes("thunder")) return "storm";
   if (symbol.includes("snow")) return symbol.startsWith("heavy") ? "blizzard" : "snow";

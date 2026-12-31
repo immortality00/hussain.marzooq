@@ -5,8 +5,8 @@ import { cellPlace, placeCell, skyPicture, type Place } from "../../lib/sky/mess
 import { askMark, COUNTED_ONE_IN } from "../../lib/sky/pace.ts";
 import { isWorld, SKY_STORE, WORLD_KEY, type World } from "../../lib/sky/world.ts";
 
-// https://hussain.art/sky/now.svg — the sky over whoever is looking at "Celestial Dance", or at a later artwork that asks
-// the same way, wherever it is shown.
+// https://hussain.art/sky/now.svg — the sky over whoever is looking at "Celestial Dance", "Happy New Year" or a later
+// artwork that asks the same way, wherever it is shown.
 // The answer is an empty picture whose size is the message (lib/sky/message.ts); every minted copy asks for it, so this
 // address and its format stay as they are for good. Nothing about the visitor is kept: the place comes from the
 // connection, or from the time zone she sends, and goes no further than half a degree. Weather that can't be had is a

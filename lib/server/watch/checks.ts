@@ -11,8 +11,9 @@ import { checkSky } from "./sky";
 import { SOURCE_SUBJECTS, watchStates, type CheckSource, type ChecksWatchDoc } from "./state";
 
 // The checks that run every 10 minutes (every fifth run of the watch): the domains, the wallets' balances, the daily
-// backup, the day the Pinata key ends, and the weather of "Celestial Dance". Each source keeps its findings (lib/watch-findings.ts), each finding its own alert on the Alerts screen; each area sends
-// at most one push and email a run, opening the alert it is about (the Alerts screen when several).
+// backup, the day the Pinata key ends, and the weather the artworks show. Each source keeps its findings
+// (lib/watch-findings.ts), each finding its own alert on the Alerts screen; each area sends at most one push and email a
+// run, opening the alert it is about (the Alerts screen when several).
 
 const CHECK_EVERY_MS = 9.5 * 60_000;
 

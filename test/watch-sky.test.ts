@@ -7,7 +7,7 @@ import { skyPicture } from "@/lib/sky/message";
 import { hourKey } from "@/lib/sky/pace";
 import type { World } from "@/lib/sky/world";
 
-// The weather of "Celestial Dance", every 10 minutes: the world's file, the pace, and her address itself.
+// The weather "Celestial Dance" and "Happy New Year" show, every 10 minutes: the world's file, the pace, and the address itself.
 
 const { reads } = vi.hoisted(() => ({ reads: { airports: vi.fn(), lightning: vi.fn(), observers: vi.fn() } }));
 vi.mock("@netlify/blobs", async () => (await import("@/test/support/memory-blobs")).memoryBlobs);
@@ -32,6 +32,12 @@ const record = () => memory.collections.watch_state?.find((doc) => doc._id === "
 const leaveMarks = (hour: string, count: number) => {
   for (let i = 0; i < count; i++) blobs.files.set(`sky/asks/${hour}/${i}`, "1");
 };
+/** The address answers, and says how old the file it found is. */
+const seen = (minutes: string) => {
+  const answer = picture();
+  answer.headers.set("x-sky-file-minutes", minutes);
+  vi.mocked(fetch).mockResolvedValue(answer);
+};
 
 beforeEach(() => {
   resetMemoryBlobs();
@@ -50,13 +56,19 @@ afterEach(() => {
 
 const LOST = {
   key: "sky:weather",
-  title: "“Celestial Dance” has lost her weather",
-  text: "Everyone sees her under a calm sky. Her hour, sun, moon and touch still work.",
-  solved: { title: "“Celestial Dance” has her weather again", text: "Everyone sees her under their own sky." },
+  title: "Two artworks have lost their weather",
+  text: "“Celestial Dance” and “Happy New Year” show a calm sky until it's back. Everything else in them still works.",
+  solved: { title: "Two artworks have their weather again", text: "“Celestial Dance” and “Happy New Year” show everyone their own sky." },
+};
+const FORECAST_ONLY = {
+  key: "sky:weather",
+  title: "The airports' weather reports are missing",
+  text: "Until they're back, “Celestial Dance” and “Happy New Year” show the weather forecast, so their sky can differ from the real one.",
+  solved: { title: "The airports' weather reports are back", text: "“Celestial Dance” and “Happy New Year” show everyone's real sky again." },
 };
 
 describe("the world's weather", () => {
-  test("is written for everyone, then asked for at her own address, as she asks", async () => {
+  test("is written for everyone, then asked for at the address, as the artworks ask", async () => {
     expect(await run()).toEqual([]);
     expect(world()).toMatchObject({ at: NOW, pace: 30, lightning: [5], lightningAt: NOW });
     expect(vi.mocked(fetch).mock.calls[0]![0]).toBe("https://hussain.art/sky/now.svg?z=Asia%2FDubai&o=240&n=9");
@@ -87,39 +99,34 @@ describe("the world's weather", () => {
     reads.lightning.mockResolvedValue([9]);
     expect(await run(NOW + 80 * MIN)).toEqual([]);
     expect(world()).toMatchObject({ at: NOW, lightning: [9], lightningAt: NOW + 80 * MIN });
-    expect(await run(NOW + 91 * MIN)).toEqual([{ ...LOST, detail: "The airports' weather service doesn't answer: the airports' weather service answered 503. The site keeps trying." }]);
+    expect(await run(NOW + 91 * MIN)).toEqual([{ ...FORECAST_ONLY, detail: "The airports' weather service doesn't answer: the airports' weather service answered 503. The site keeps trying." }]);
   });
 
-  test("a first run that reads nothing says so too", async () => {
+  test("a first run that reads nothing says so too, whatever the address finds", async () => {
     reads.airports.mockRejectedValue(new Error("offline"));
-    expect(await run()).toMatchObject([{ key: "sky:weather" }]);
+    seen("none");
+    expect(await run()).toEqual([{ ...FORECAST_ONLY, detail: "The airports' weather service doesn't answer: offline. The site keeps trying." }]);
     expect(world()).toBeNull();
   });
 });
 
-describe("her address", () => {
+describe("the address", () => {
   test.each([
     ["an error", () => new Response("busy", { status: 503 }), "answered 503."],
     ["a page", () => new Response("<html></html>", { headers: { "content-type": "text/html" } }), "didn't answer with a picture."],
-    ["another picture", () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/>', { headers: { "content-type": "image/svg+xml" } }), "answered with a picture she can't read."],
+    ["another picture", () => new Response('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="150"/>', { headers: { "content-type": "image/svg+xml" } }), "answered with a picture they can't read."],
     ["nothing", () => { throw new Error("timed out"); }, "didn't answer: timed out."],
   ])("%s there is an alert that says what came", async (_, answer, said) => {
     vi.mocked(fetch).mockImplementation(async () => answer());
     expect(await run()).toEqual([{ ...LOST, detail: `https://hussain.art/sky/now.svg ${said}` }]);
   });
 
-  const seen = (minutes: string) => {
-    const answer = picture();
-    answer.headers.set("x-sky-file-minutes", minutes);
-    vi.mocked(fetch).mockResolvedValue(answer);
-  };
-
   test.each([
     ["none", "it finds none"],
     ["95", "its copy is 95 minutes old"],
   ])("that doesn't see the airports' reports the site has is an alert (%s)", async (minutes, said) => {
     seen(minutes);
-    expect(await run()).toEqual([{ ...LOST, detail: `https://hussain.art/sky/now.svg doesn't see the airports' reports the site has (${said}).` }]);
+    expect(await run()).toEqual([{ ...FORECAST_ONLY, detail: `https://hussain.art/sky/now.svg doesn't see the airports' reports the site has (${said}).` }]);
   });
 
   test("a few minutes behind is fine", async () => {
@@ -127,9 +134,9 @@ describe("her address", () => {
     expect(await run()).toEqual([]);
   });
 
-  test("its alert needs a look and opens the log of what she was told", () => {
+  test("its alert needs a look and opens the log of what the address answered", () => {
     expect(findingSeverity("sky:weather")).toBe("warning");
-    expect(findingLinks("sky:weather")).toEqual([{ label: "Open her weather's log in Netlify", href: "https://app.netlify.com/projects/hussain-marzooq/edge-functions" }]);
+    expect(findingLinks("sky:weather")).toEqual([{ label: "Open the weather's log in Netlify", href: "https://app.netlify.com/projects/hussain-marzooq/edge-functions" }]);
   });
 });
 
@@ -166,9 +173,9 @@ describe("how often every copy asks", () => {
     for (let back = 1; back <= 6; back++) leaveMarks(hourKey(NOW - back * HOUR), 40);
     const pace = (every: string) => ({
       key: "sky:pace",
-      title: "“Celestial Dance” looks at the sky less often",
-      text: `So many copies are open that they would pass Netlify's free limit this month. Each one now looks at its sky every ${every}, not every 30 minutes. You don't have to do anything.`,
-      solved: { title: "“Celestial Dance” is back to her usual pace", text: "Each copy looks at its sky every 30 minutes again." },
+      title: "Two artworks look at the sky less often",
+      text: `So many copies of “Celestial Dance” and “Happy New Year” are open that they would pass Netlify's free limit this month. Each one now looks at its sky every ${every}, not every 30 minutes. You don't have to do anything.`,
+      solved: { title: "Two artworks are back to their usual pace", text: "Every open copy looks at its sky every 30 minutes again." },
     });
     expect(await run()).toEqual([pace("hour")]);
     expect(world()!.pace).toBe(60);

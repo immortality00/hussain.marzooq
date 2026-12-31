@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
 import { decodeSky, encodeSky, KINDS, PACES, readSkyPicture, SKY_ADDRESS, skyPicture, type Sky } from "@/lib/sky/message";
 
-// The message every minted copy of "Celestial Dance" reads. Her file can never change, so neither can this: the
-// pictures below were read by her own code when it was finished. If one of them fails, the site is wrong, not the test.
+// The message every minted copy of "Celestial Dance" and "Happy New Year" reads, with the same code. Their files can
+// never change, so neither can this: the pictures below were read by that code when it was finished. If one of them
+// fails, the site is wrong, not the test.
 
 const PINNED: [Sky, { width: number; height: number }][] = [
   [{ lat: 25.5, lon: 55.5, kind: "sky", cloud: 0, wind: 2, windFrom: 90, flashes: 0, next: 15 }, { width: 6387592, height: 1081925 }],
@@ -13,7 +14,7 @@ const PINNED: [Sky, { width: number; height: number }][] = [
 ];
 
 describe("the message", () => {
-  test("is what her file reads, for good", () => {
+  test("is what the artworks' files read, for good", () => {
     for (const [sky, size] of PINNED) {
       expect(encodeSky(sky)).toEqual(size);
       expect(decodeSky(size.width, size.height)).toEqual(sky);

@@ -1,4 +1,5 @@
 import { SITE_EMAIL } from "@/lib/site-emails";
+import { SKY_ARTWORKS } from "@/lib/sky/artworks";
 
 export type PrivacySectionContent = { heading: string; body: string[] };
 
@@ -51,11 +52,11 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
     ],
   },
   {
-    heading: "Celestial Dance",
+    heading: "Celestial Dance and Happy New Year",
     body: [
-      "This artwork shows each viewer their own sky. Wherever she is shown — here, on a marketplace, on a screen in a gallery — her page asks this site for the weather, every half hour or so while she is on screen, and sends the device's time zone. The site works out roughly where you are from your connection, to the nearest town, as every website can, and answers with the weather there. It keeps nothing about you and sets no cookie.",
+      "These two artworks show each viewer their own sky; in “Happy New Year” it stands over a landmark of their own country. Wherever one of them is shown — here, on a marketplace, on a screen in a gallery — it asks this site for the weather, every half hour or so while it is on screen, and sends the device's time zone. From your connection, as every website can, or from that time zone, the site works out roughly where you are, to the nearest town, and answers with the weather there. It keeps nothing about you and sets no cookie.",
       "The weather comes from the public reports of airports and weather stations and from a satellite that sees lightning, read for the whole world at once, so none of them is told where you are. For clouds too high for an airport's report, and wherever no airport is near, the site asks MET Norway for the forecast of a square about 50 km wide, and never says who it is for.",
-      "Your hour, the sun and the moon are worked out on your own device, and your touch never leaves it.",
+      "Your hour, the sun and the moon are worked out on your own device, and so are the landmark and the language of “Happy New Year”. Your touch never leaves it.",
       "Weather data: the US National Weather Service; MET Norway (CC BY 4.0); contains modified EUMETSAT Meteosat data (CC BY 4.0).",
     ],
   },
@@ -81,7 +82,7 @@ export const PROCESSORS: Processor[] = [
   },
   {
     name: "Netlify",
-    purpose: "Web hosting and delivery. Works out roughly where a viewer of “Celestial Dance” is, for her weather.",
+    purpose: `Web hosting and delivery. Works out roughly where the viewers of ${SKY_ARTWORKS} are, for their weather.`,
     data: "Standard server logs, including your IP address.",
   },
   {
@@ -152,7 +153,7 @@ export const PROCESSORS: Processor[] = [
   },
   {
     name: "MET Norway, EUMETSAT and the US National Weather Service",
-    purpose: "The weather in “Celestial Dance”.",
+    purpose: `The weather in ${SKY_ARTWORKS}.`,
     data: "Nothing about you: only the site's server asks them. MET Norway is asked about a square about 50 km wide.",
   },
 ];
