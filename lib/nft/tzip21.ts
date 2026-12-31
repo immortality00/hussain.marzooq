@@ -63,11 +63,13 @@ export function buildTzip21(input: {
     });
   }
 
-  // The statement leads the description, and the description leads the file: whoever reads the metadata — raw,
-  // on TzKT, or as a marketplace shows it — reads the statement first, then the artwork's own words.
+  // The description is what Hussain wrote for the artwork on the site, word for word, and nothing else: marketplaces and
+  // wallets show it as the artwork's own (2027-01-01: "what i write in the description in the website is what should be
+  // visible everywhere else"). His statement is for those who read the metadata itself: a line of its own, the file's first.
   const metadata: Tzip21 = {
-    description: artwork.description ? `${ARTIST_STATEMENT} ${artwork.description}` : ARTIST_STATEMENT,
+    artistStatement: ARTIST_STATEMENT,
     name: artwork.title,
+    ...(artwork.description ? { description: artwork.description } : {}),
     artifactUri: ipfsUri(files.artifact.cid),
     displayUri: ipfsUri(files.display.cid),
     thumbnailUri: ipfsUri(files.thumbnail.cid),
@@ -100,14 +102,17 @@ export function buildTzip21(input: {
 const isIpfsUri = (value: unknown) => typeof value === "string" && value.startsWith("ipfs://") && isCidV1(value.slice(7));
 const isText = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 
-/** Everything wrong with a metadata object, in words. Empty = it passes. Run before anything is pinned. */
-export function tzip21Problems(metadata: Tzip21, payout: string): string[] {
+/** Everything wrong with a metadata object, in words. Empty = it passes. Run before anything is pinned. `onSite`: the
+ * title and description the artwork will have on the site; the token has to say exactly the same, for good. */
+export function tzip21Problems(metadata: Tzip21, payout: string, onSite: { title: string; description: string }): string[] {
   const problems: string[] = [];
   const need = (ok: boolean, text: string) => {
     if (!ok) problems.push(text);
   };
 
   need(isText(metadata.name), "name is missing");
+  need(metadata.name === onSite.title, "the name isn't the artwork's title on the site");
+  need((metadata.description ?? "") === onSite.description, "the description isn't the one on the site");
   for (const key of ["artifactUri", "displayUri", "thumbnailUri", "rightsUri"]) {
     need(isIpfsUri(metadata[key]), `${key} is not an ipfs:// link to a CIDv1`);
   }

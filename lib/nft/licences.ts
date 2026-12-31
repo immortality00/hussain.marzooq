@@ -27,9 +27,10 @@ const PREAMBLE = [
 
 /**
  * Hussain's statement, word for word: it opens the licence, the contracts' description (the contracts repo,
- * tezos/deploy/metadata.py) and every token's metadata description (Hussain, NFT3c: "the statement comes first
- * before anything .. so for those who read metadata .. they see it directly"). One paragraph, no line break: a
- * metadata file is JSON, where a break reads as "\n" (Hussain at Gate 2: "this need fixing").
+ * tezos/deploy/metadata.py) and every token's metadata file, on a line of its own (`artistStatement`; Hussain, NFT3c:
+ * "the statement comes first before anything .. so for those who read metadata .. they see it directly"). Never in a
+ * token's description, which is his words about that artwork alone. One paragraph, no line break: a metadata file is
+ * JSON, where a break reads as "\n" (Hussain at Gate 2: "this need fixing").
  */
 export const ARTIST_STATEMENT = PREAMBLE.join(" ");
 

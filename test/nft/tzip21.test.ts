@@ -41,6 +41,9 @@ const build = (over: { artwork?: Partial<ArtworkDetails>; fields?: Partial<MintF
     now: new Date("2026-11-12T08:00:00.000Z"),
   });
 
+const check = (metadata: Record<string, unknown>, onSite = { title: artwork.title, description: artwork.description }) =>
+  tzip21Problems(metadata, TEZOS_CONTRACTS.payout, onSite);
+
 const attribute = (metadata: Record<string, unknown>, name: string) =>
   (metadata.attributes as { name: string; value: string }[]).find((entry) => entry.name === name)?.value;
 
@@ -49,7 +52,7 @@ describe("buildTzip21", () => {
     const metadata = build();
     expect(metadata).toMatchObject({
       name: "Dune",
-      description: `${ARTIST_STATEMENT} Sand at dusk.`,
+      description: "Sand at dusk.",
       artifactUri: `ipfs://${CID.artifact}`,
       displayUri: `ipfs://${CID.display}`,
       thumbnailUri: `ipfs://${CID.thumbnail}`,
@@ -71,7 +74,7 @@ describe("buildTzip21", () => {
       fileName: "dune.png",
       dimensions: { value: "4000x6000", unit: "px" },
     });
-    expect(tzip21Problems(metadata, TEZOS_CONTRACTS.payout)).toEqual([]);
+    expect(check(metadata)).toEqual([]);
   });
 
   test("the royalty always goes to the payout contract, never a wallet", () => {
@@ -101,27 +104,38 @@ describe("buildTzip21", () => {
     expect(attribute(build({ artwork: { edition: { type: "open", until: "2026-12-01T00:00:00" } } }), "Edition")).toBe("Open edition");
   });
 
-  test("empty details are left out; the statement stays", () => {
+  test("empty details are left out, the description too: the statement never stands in for it", () => {
     const metadata = build({ artwork: { description: "", year: null, location: "", event: "" } });
-    expect(metadata.description).toBe(ARTIST_STATEMENT);
+    expect(metadata).not.toHaveProperty("description");
+    expect(check(metadata, { title: "Dune", description: "" })).toEqual([]);
     expect((metadata.attributes as { name: string }[]).map((entry) => entry.name)).toEqual(["Edition", "Licence"]);
   });
 
-  test("the statement comes first: the description is the file's first field and opens with it", () => {
-    const metadata = build();
-    expect(Object.keys(metadata)[0]).toBe("description");
-    expect(JSON.stringify(metadata).startsWith(`{"description":${JSON.stringify(ARTIST_STATEMENT).slice(0, -1)}`)).toBe(true);
+  test("the description is what he wrote on the site, word for word, and nothing else", () => {
+    const words = "Just a small interactive NFT for New Year \n\nHappy New Year 2027";
+    const metadata = build({ artwork: { description: words } });
+    expect(metadata.description).toBe(words);
+    expect(check(metadata, { title: "Dune", description: words })).toEqual([]);
+  });
+
+  test("his statement is in the metadata on a line of its own, the file's first, and nowhere else", () => {
+    const text = JSON.stringify(build());
+    expect(text.startsWith(`{"artistStatement":${JSON.stringify(ARTIST_STATEMENT)},"name":"Dune",`)).toBe(true);
+    expect(text.split("Every work is a decision")).toHaveLength(2);
     expect(ARTIST_STATEMENT.startsWith("Every work is a decision — light, movement")).toBe(true);
     // One paragraph: nothing a JSON reader would see as "\n".
     expect(ARTIST_STATEMENT).toContain("carried by its collector. To collect the Artwork is to hold that record");
-    expect(String(metadata.description)).not.toMatch(/\n/);
-    expect(JSON.stringify(metadata)).not.toContain("\\n");
+    expect(ARTIST_STATEMENT).not.toMatch(/\n/);
   });
 });
 
 describe("tzip21Problems", () => {
   test.each([
     [{ name: "" }, "name is missing"],
+    [{ name: "Dune II" }, "the name isn't the artwork's title on the site"],
+    [{ description: `${ARTIST_STATEMENT} Sand at dusk.` }, "the description isn't the one on the site"],
+    [{ description: "Sand at dusk. " }, "the description isn't the one on the site"],
+    [{ description: undefined }, "the description isn't the one on the site"],
     [{ artifactUri: "https://example.com/a.png" }, "artifactUri is not an ipfs:// link to a CIDv1"],
     [{ rightsUri: undefined }, "rightsUri is not an ipfs:// link to a CIDv1"],
     [{ decimals: 6 }, "decimals must be 0"],
@@ -131,6 +145,6 @@ describe("tzip21Problems", () => {
     [{ royalties: { decimals: "4", shares: { [TEZOS_CONTRACTS.payout]: "2501" } } }, "the royalty share must be 0 to 25%"],
     [{ royalties: { decimals: 4, shares: { [TEZOS_CONTRACTS.payout]: "1000" } } }, 'royalties.decimals must be "4"'],
   ])("reports %j", (change, problem) => {
-    expect(tzip21Problems({ ...build(), ...change }, TEZOS_CONTRACTS.payout)).toContain(problem);
+    expect(check({ ...build(), ...change })).toContain(problem);
   });
 });

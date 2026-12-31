@@ -216,6 +216,19 @@ describe("POST /api/admin/nft/metadata", () => {
     expect((draft().media as Record<string, unknown>).title).toBe("Dune");
   });
 
+  test.each([
+    ["two paragraphs", "  Just a small interactive NFT for New Year \n\nHappy New Year 2027  ", "Just a small interactive NFT for New Year \n\nHappy New Year 2027"],
+    ["none", "", undefined],
+  ])("the token's description is the one the site will show, and nothing else (%s)", async (_name, typed, shown) => {
+    expect((await post(buildMetadata, body({ media: media({ description: typed }) }))).status).toBe(200);
+    const token = JSON.parse(pinata.pinned.find((pin) => pin.keyvalues.kind === "metadata")!.text);
+    expect(token.description).toBe(shown);
+    // The artwork is saved from the draft's media, and the admin shows the draft's mint as the token's own words.
+    expect((draft().media as Record<string, unknown>).description).toBe(shown ?? "");
+    expect((draft().mint as Record<string, unknown>).description).toBe(shown ?? "");
+    expect(token.artistStatement).toMatch(/^Every work is a decision — .+ the soul of the creator\.$/);
+  });
+
   test("free, commercial rights and people's names", async () => {
     const res = await post(buildMetadata, body({ choices: { royalty: "12.5", showPeople: true, free: true, commercial: true } }));
     const json = await res.json();

@@ -107,7 +107,7 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
     artworkUrl: `${PUBLIC_SITE}${workPath("nft", name)}`,
     now,
   });
-  const problems = tzip21Problems(metadata, TEZOS_CONTRACTS.payout);
+  const problems = tzip21Problems(metadata, TEZOS_CONTRACTS.payout, { title: media.title, description: media.description });
   if (problems.length) return refuse(500, `The metadata did not pass its check: ${problems.join("; ")}.`);
 
   const text = JSON.stringify(metadata, null, 2);
