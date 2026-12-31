@@ -11,7 +11,7 @@ const FILTERED_PAGES = ["/contact?", "/services?", "/blog?"];
 // requests on 2026-12-05 (IDX1). No page needs it to render; its own data is in its HTML.
 const PREFETCH_DATA = ["/*?_rsc=", "/*&_rsc="];
 
-// The weather address of "The Dancer of Your Sky" (netlify/edge-functions/sky.ts): a question to be answered, not a page.
+// The weather address of "Celestial Dance" (netlify/edge-functions/sky.ts): a question to be answered, not a page.
 const SKY = "/sky/";
 
 // An interactive artwork's bare page (play.hussain.art): its own page on the site is the one to find.

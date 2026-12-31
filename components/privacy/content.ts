@@ -51,7 +51,7 @@ export const PRIVACY_SECTIONS: PrivacySectionContent[] = [
     ],
   },
   {
-    heading: "The Dancer of Your Sky",
+    heading: "Celestial Dance",
     body: [
       "This artwork shows each viewer their own sky. Wherever she is shown — here, on a marketplace, on a screen in a gallery — her page asks this site for the weather, every half hour or so while she is on screen, and sends the device's time zone. The site works out roughly where you are from your connection, to the nearest town, as every website can, and answers with the weather there. It keeps nothing about you and sets no cookie.",
       "The weather comes from airports' public reports and from a satellite that sees lightning, read for the whole world at once, so neither is told where you are. For clouds too high for an airport's report, and wherever no airport is near, the site asks MET Norway for the forecast of a square about 50 km wide, and never says who it is for.",
@@ -81,7 +81,7 @@ export const PROCESSORS: Processor[] = [
   },
   {
     name: "Netlify",
-    purpose: "Web hosting and delivery. Works out roughly where a viewer of “The Dancer of Your Sky” is, for her weather.",
+    purpose: "Web hosting and delivery. Works out roughly where a viewer of “Celestial Dance” is, for her weather.",
     data: "Standard server logs, including your IP address.",
   },
   {
@@ -152,7 +152,7 @@ export const PROCESSORS: Processor[] = [
   },
   {
     name: "MET Norway, EUMETSAT and the US National Weather Service",
-    purpose: "The weather in “The Dancer of Your Sky”.",
+    purpose: "The weather in “Celestial Dance”.",
     data: "Nothing about you: only the site's server asks them. MET Norway is asked about a square about 50 km wide.",
   },
 ];

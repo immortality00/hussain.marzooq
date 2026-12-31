@@ -1,4 +1,4 @@
-// What hussain.art tells the artwork "The Dancer of Your Sky" about its viewer's sky: an empty picture whose width and
+// What hussain.art tells the artwork "Celestial Dance" about its viewer's sky: an empty picture whose width and
 // height are the message, because a marketplace lets an artwork load pictures and nothing else. The same numbers are
 // read inside her pinned file (decodeSky in her source), so once she is minted NOTHING here may change: not an order,
 // not a list, not the address. Another artwork with another message gets its own address.

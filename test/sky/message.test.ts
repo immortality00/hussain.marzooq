@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { decodeSky, encodeSky, KINDS, PACES, readSkyPicture, SKY_ADDRESS, skyPicture, type Sky } from "@/lib/sky/message";
 
-// The message every minted copy of "The Dancer of Your Sky" reads. Her file can never change, so neither can this: the
+// The message every minted copy of "Celestial Dance" reads. Her file can never change, so neither can this: the
 // pictures below were read by her own code when it was finished. If one of them fails, the site is wrong, not the test.
 
 const PINNED: [Sky, { width: number; height: number }][] = [

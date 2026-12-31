@@ -7,7 +7,7 @@ import { skyPicture } from "@/lib/sky/message";
 import { hourKey } from "@/lib/sky/pace";
 import type { World } from "@/lib/sky/world";
 
-// The weather of "The Dancer of Your Sky", every 10 minutes: the world's file, the pace, and her address itself.
+// The weather of "Celestial Dance", every 10 minutes: the world's file, the pace, and her address itself.
 
 const { reads } = vi.hoisted(() => ({ reads: { airports: vi.fn(), lightning: vi.fn() } }));
 vi.mock("@netlify/blobs", async () => (await import("@/test/support/memory-blobs")).memoryBlobs);
@@ -48,9 +48,9 @@ afterEach(() => {
 
 const LOST = {
   key: "sky:weather",
-  title: "“The Dancer of Your Sky” has lost her weather",
+  title: "“Celestial Dance” has lost her weather",
   text: "Everyone sees her under a calm sky. Her hour, sun, moon and touch still work.",
-  solved: { title: "“The Dancer of Your Sky” has her weather again", text: "Everyone sees her under their own sky." },
+  solved: { title: "“Celestial Dance” has her weather again", text: "Everyone sees her under their own sky." },
 };
 
 describe("the world's weather", () => {
@@ -152,9 +152,9 @@ describe("how often every copy asks", () => {
     for (let back = 1; back <= 6; back++) leaveMarks(hourKey(NOW - back * HOUR), 40);
     const pace = (every: string) => ({
       key: "sky:pace",
-      title: "“The Dancer of Your Sky” looks at the sky less often",
+      title: "“Celestial Dance” looks at the sky less often",
       text: `So many copies are open that they would pass Netlify's free limit this month. Each one now looks at its sky every ${every}, not every 30 minutes. You don't have to do anything.`,
-      solved: { title: "“The Dancer of Your Sky” is back to her usual pace", text: "Each copy looks at its sky every 30 minutes again." },
+      solved: { title: "“Celestial Dance” is back to her usual pace", text: "Each copy looks at its sky every 30 minutes again." },
     });
     expect(await run()).toEqual([pace("hour")]);
     expect(world()!.pace).toBe(60);

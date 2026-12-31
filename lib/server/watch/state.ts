@@ -88,7 +88,7 @@ export const SOURCE_SUBJECTS: Record<CheckSource, string> = {
   balances: "your wallets' balances",
   backup: "your daily backup",
   keys: "when your Pinata key ends",
-  sky: "the weather of “The Dancer of Your Sky”",
+  sky: "the weather of “Celestial Dance”",
 };
 
 /**

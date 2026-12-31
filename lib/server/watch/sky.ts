@@ -9,7 +9,7 @@ import { writeWorld } from "@/lib/server/sky/world";
 import type { Finding, SourceResult } from "@/lib/watch-findings";
 import { watchStates } from "./state";
 
-// Every 10 minutes, for the artwork "The Dancer of Your Sky": writes the world's weather for every copy of her, counts
+// Every 10 minutes, for the artwork "Celestial Dance": writes the world's weather for every copy of her, counts
 // how often they ask and slows them when there are too many, and asks her address itself. Each minted copy depends on
 // that address for good; without it she keeps her hour, sun, moon and touch under a calm sky.
 
@@ -21,7 +21,7 @@ const BEHIND_MINUTES = 40;
 const HOURS_KEPT = 35 * 24;
 const MOST_MARKS = 1_000;
 const DELETES_AT_ONCE = 10;
-const HER = "“The Dancer of Your Sky”";
+const HER = "“Celestial Dance”";
 
 type SkyWatchDoc = PaceState & { _id: "sky" };
 
