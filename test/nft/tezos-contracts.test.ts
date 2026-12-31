@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   BEACON_RELAY_NODES,
   chooseNetwork,
+  contractsOn,
   explorerUrl,
   isContractAddress,
   isWalletAddress,
@@ -50,6 +51,21 @@ describe("Tezos contract constants", () => {
     }
   });
 
+  test("hussain.art runs on the four mainnet contracts, under Hussain's own wallet", () => {
+    expect(chooseNetwork(undefined)).toBe("mainnet");
+    expect(contractsOn("mainnet")).toEqual({
+      ...SERVICES.mainnet,
+      network: "mainnet",
+      tag: "tezos-mainnet-v1",
+      payout: "KT1Myixw9cBoNaxZZAsaw6Q99jAkWjyXiVuo",
+      collection: "KT198XrVhAsJvdkDLLsCamEDFKZbh63VkTJ5",
+      sale: "KT1Ld3swq4RtoG71fFsRd5KstwaSHMc9dYJS",
+      offers: "KT1S6vHT4xSpWNQpNchCAcMr9QU4PkR7a6j4",
+      creator: "tz1StYS1q3S8kiArtEdx6TxKb446zabfkhz6",
+      since: "2026-12-31T12:00:00Z",
+    });
+  });
+
   test("a test setup can only ever ask for the test network, and a misspelt one stops the server", () => {
     expect(chooseNetwork(undefined, "mainnet")).toBe("mainnet");
     expect(chooseNetwork("", "mainnet")).toBe("mainnet");
@@ -66,11 +82,15 @@ describe("Tezos contract constants", () => {
     expect(BEACON_RELAY_NODES[7]).toBe("https://beacon-node-8.octez.io");
   });
 
-  test("each is a well-formed address of its kind, and all four contracts differ", () => {
-    const { payout, collection, sale, offers, creator, objktMarketplace, wrappedTez } = TEZOS_CONTRACTS;
-    for (const address of [payout, collection, sale, offers, objktMarketplace, wrappedTez]) expect(isContractAddress(address)).toBe(true);
-    expect(isWalletAddress(creator)).toBe(true);
-    expect(new Set([payout, collection, sale, offers]).size).toBe(4);
+  test("each is a well-formed address of its kind, and no contract is named twice, on either network or across them", () => {
+    const ours: string[] = [];
+    for (const network of ["mainnet", "shadownet"] as const) {
+      const { payout, collection, sale, offers, creator, objktMarketplace, wrappedTez } = contractsOn(network);
+      for (const address of [payout, collection, sale, offers, objktMarketplace, wrappedTez]) expect(isContractAddress(address)).toBe(true);
+      expect(isWalletAddress(creator)).toBe(true);
+      ours.push(payout, collection, sale, offers, creator);
+    }
+    expect(new Set(ours).size).toBe(10);
   });
 
   test("address checks refuse lookalikes", () => {

@@ -69,11 +69,20 @@ export const SERVICES: Record<TezosNetwork, NetworkServices> = {
 };
 
 const DEPLOYED: Record<TezosNetwork, Deployment | null> = {
-  // Added with the mainnet deployment (NFT3e), when LIVE_NETWORK below becomes "mainnet".
-  mainnet: null,
+  mainnet: {
+    tag: "tezos-mainnet-v1",
+    // All four deployed 2026-12-31 (NFT3e), each checked against its build before the next was signed.
+    payout: "KT1Myixw9cBoNaxZZAsaw6Q99jAkWjyXiVuo",
+    collection: "KT198XrVhAsJvdkDLLsCamEDFKZbh63VkTJ5",
+    sale: "KT1Ld3swq4RtoG71fFsRd5KstwaSHMc9dYJS",
+    offers: "KT1S6vHT4xSpWNQpNchCAcMr9QU4PkR7a6j4",
+    // immortality00.tez, Hussain's own wallet since 2023: objkt shows the works on his profile.
+    creator: "tz1StYS1q3S8kiArtEdx6TxKb446zabfkhz6",
+    since: "2026-12-31T12:00:00Z",
+  },
   shadownet: {
     tag: "tezos-shadownet-v6",
-    // All four deployed 2026-12-25 (NFT3e): the final code, which mainnet gets unchanged.
+    // All four deployed 2026-12-25 (NFT3e): the same code mainnet runs.
     payout: "KT1XoSkVVZVZFrrkCHNMDghGSeaRf6ar33Hn",
     collection: "KT1EHQxNvX3x6AZFswgsdKrBUdcQZFgTSdFs",
     sale: "KT1HjKRSG1RHakNzZctea8GCmB3m6LxHqKnX",
@@ -84,7 +93,7 @@ const DEPLOYED: Record<TezosNetwork, Deployment | null> = {
 };
 
 /** The network hussain.art itself runs on. */
-const LIVE_NETWORK = "shadownet" as TezosNetwork;
+const LIVE_NETWORK = "mainnet" as TezosNetwork;
 
 /**
  * The live network, unless a test setup asks for the test one (NEXT_PUBLIC_TEZOS_NETWORK=shadownet: dev:test, the
