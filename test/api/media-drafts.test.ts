@@ -47,7 +47,10 @@ import { DELETE as remove, PATCH as patchMedia } from "@/app/api/media/[id]/rout
 import { PATCH as patchPost } from "@/app/api/blog/[id]/route";
 import { POST as batchDraft } from "@/app/api/blog/drafts/route";
 import { POST as usages } from "@/app/api/media/usages/route";
+import { buildMediaDraft } from "@/lib/media-draft";
+import { draftFieldsFor } from "@/lib/server/draft-media";
 import { createMediaDraft } from "@/lib/server/media-drafts";
+import { memoryDb } from "@/test/support/memory-db";
 import { syncMediaDelivery } from "@/lib/server/media-delivery";
 
 const CLOUD = "https://res.cloudinary.com/demo/image/upload/v1";
@@ -173,6 +176,22 @@ describe("a new media item makes a waiting blog draft", () => {
     expect(post.content).not.toContain("Omar");
     expect(post.content).toContain("[More Fashion](/photography/fashion)");
     expect(post.tags).toEqual(["Fashion"]);
+  });
+
+  test("an artwork minted here says its edition alone: its price and status follow the chain, a post can't", async () => {
+    // The draft is written before the listing goes out: it said "Coming soon" of the first artwork on sale (2027-01-01).
+    const _id = new ObjectId();
+    const nft = { editionType: "open", editionsTotal: null, price: null, currency: "XTZ", status: "coming-soon" };
+    const doc = { _id, title: "Happy New Year", type: "image", categories: ["nft"], secureUrl: `${CLOUD}/hm_visuals/media/nfts/a.jpg`, tags: [], isPublic: true };
+    const content = async (over: Record<string, unknown>) => {
+      memory.collections.media = [{ ...doc, nft: { ...nft, ...over } }];
+      const [draft] = (await draftFieldsFor(memoryDb as never, [String(_id)]))!.items;
+      return buildMediaDraft([draft!]).content;
+    };
+    expect(await content({ onchain: { tokenId: 0 } })).toBe("Open edition\n\n[View the collection](/nft)");
+    expect(await content({ onchain: { tokenId: 0 }, status: "sold", price: 25 })).toBe("Open edition\n\n[View the collection](/nft)");
+    // One sold elsewhere keeps what he typed.
+    expect(await content({ status: "sold", price: 25 })).toBe("Open edition · 25 XTZ · Sold\n\n[View the collection](/nft)");
   });
 
   test("a private gallery member makes none", async () => {

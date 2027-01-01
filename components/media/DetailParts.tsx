@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePagePath } from "@/hooks/usePagePath";
-import type { Appearance, MediaPerson, TagLink } from "./types";
+import type { Appearance, MediaPerson, TagChipItem } from "./types";
 import { appearanceLines, formatDates } from "./utils";
 
 const CHIP = "rounded-full border bg-background/60 px-2 py-0.5 text-xs text-muted-foreground";
@@ -33,15 +33,21 @@ export function PeopleChips({ people }: { people: MediaPerson[] }) {
   );
 }
 
-/** Tags by name, each opening its page. */
-export function TagChips({ tags }: { tags: TagLink[] }) {
+/** Tags by name, each opening its page when it has one. */
+export function TagChips({ tags }: { tags: TagChipItem[] }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {tags.map((tag) => (
-        <Link key={tag.href} href={tag.href} className={LINK_CHIP}>
-          {tag.label}
-        </Link>
-      ))}
+      {tags.map((tag) =>
+        tag.href ? (
+          <Link key={tag.href} href={tag.href} className={LINK_CHIP}>
+            {tag.label}
+          </Link>
+        ) : (
+          <span key={tag.label} className={CHIP}>
+            {tag.label}
+          </span>
+        )
+      )}
     </div>
   );
 }

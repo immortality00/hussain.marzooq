@@ -124,6 +124,11 @@ beforeEach(() => {
       { _id: PUBLIC_PERSON, name: "Sara", isPublic: true },
       { _id: HIDDEN_PERSON, name: "Hidden Person", isPublic: false },
     ],
+    media_tags: [
+      { slug: "fashion", label: "Fashion", isActive: true },
+      { slug: "interactive-nft", label: "Interactive NFT", isActive: true },
+      { slug: "switched-off", label: "Switched Off", isActive: false },
+    ],
   });
   Object.assign(pinata, { ready: true, pinned: [], deleted: [], listed: [], labelled: [], links: [], fail: "", wrongCid: false });
   pinata.files.clear();
@@ -227,6 +232,25 @@ describe("POST /api/admin/nft/metadata", () => {
     expect((draft().media as Record<string, unknown>).description).toBe(shown ?? "");
     expect((draft().mint as Record<string, unknown>).description).toBe(shown ?? "");
     expect(token.artistStatement).toMatch(/^Every work is a decision — .+ the soul of the creator\.$/);
+  });
+
+  test("the token's tags are the names the site shows, never their web-address form", async () => {
+    const res = await post(buildMetadata, body({ media: media({ tags: ["interactive-nft", "switched-off", "fashion", "never-made"] }) }));
+    expect(res.status).toBe(200);
+    const token = JSON.parse(pinata.pinned.find((pin) => pin.keyvalues.kind === "metadata")!.text);
+    expect(token.tags).toEqual(["Interactive NFT", "Fashion"]);
+    expect((draft().mint as Record<string, unknown>).tags).toEqual(["Interactive NFT", "Fashion"]);
+    // The site itself keeps the web-address form, which its tag pages are found by.
+    expect((draft().media as Record<string, unknown>).tags).toEqual(["interactive-nft", "switched-off", "fashion", "never-made"]);
+  });
+
+  test("the original's own file name is nowhere in the token", async () => {
+    seedFile("artifact", { name: "Client-Sara-private-edit-3.png" });
+    seedFile("display", { name: "Client-Sara-private-edit-2.jpg" });
+    expect((await post(buildMetadata, body())).status).toBe(200);
+    const { text } = pinata.pinned.find((pin) => pin.keyvalues.kind === "metadata")!;
+    expect(text).not.toContain("Client");
+    expect(JSON.parse(text).formats.map((format: { fileName: string }) => format.fileName)).toEqual(["artifact.png", "display.jpg", "thumbnail.jpg"]);
   });
 
   test("free, commercial rights and people's names", async () => {

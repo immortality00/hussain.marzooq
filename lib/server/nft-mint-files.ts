@@ -5,6 +5,7 @@ import {
   FOLDER_MIME,
   MINT_FILE_KINDS,
   MINT_FILE_RULES,
+  mintFileName,
   type MintFile,
   type MintFileClaim,
   type MintFileKind,
@@ -17,7 +18,7 @@ import { getPinataFile, type PinataFile } from "./pinata";
 /** An interactive artwork's folder: one this site pinned itself, whose page it keeps. */
 async function folderFile(db: Db, file: PinataFile): Promise<MintFile | null> {
   const size = await keptFolderBytes(db, file.cid);
-  return size === null ? null : { id: file.id, cid: file.cid, mimeType: FOLDER_MIME, size, width: null, height: null, name: "artifact" };
+  return size === null ? null : { id: file.id, cid: file.cid, mimeType: FOLDER_MIME, size, width: null, height: null, name: mintFileName("artifact", FOLDER_MIME) };
 }
 
 function pictureFile(kind: MintFileKind, file: PinataFile, claim: MintFileClaim): MintFile | null {
@@ -31,7 +32,7 @@ function pictureFile(kind: MintFileKind, file: PinataFile, claim: MintFileClaim)
     size: exactFileSize(file.size, claim.size),
     width: claim.width,
     height: claim.height,
-    name: file.name.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 100) || `${kind}`,
+    name: mintFileName(kind, file.mimeType),
   };
 }
 

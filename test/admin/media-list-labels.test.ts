@@ -87,6 +87,17 @@ describe("useMediaListLabels", () => {
     expect(setBanner).toHaveBeenLastCalledWith({ type: "ok", text: "Tags saved." });
   });
 
+  test("a minted artwork's tags change on the site alone, and the message says so", async () => {
+    const { result, setBanner } = setup();
+    const back = saved({ tags: ["fashion", "studio"] });
+    const minted = { ...back.item, tags: ["fashion", "studio"], people: ["Sara"], nft: { onchain: { tokenId: 0 } }, mint: { showPeople: false } };
+    act(() => result.current.open(item, "tags"));
+    act(() => result.current.addTag("studio"));
+    send.mockReturnValueOnce(reply(200, { ok: true, listItem: back.listItem, item: minted }));
+    await act(() => result.current.save());
+    expect(setBanner).toHaveBeenLastCalledWith({ type: "ok", text: "Tags saved. Its token keeps the words it was minted with." });
+  });
+
   test("a people change sends only the ids", async () => {
     const { result } = setup();
     act(() => result.current.open(item, "people"));

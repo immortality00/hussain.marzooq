@@ -13,6 +13,9 @@ const { chain, pinata, created, ledger } = vi.hoisted(() => ({
     down: false,
     indexed: [] as boolean[],
     indexedAsked: 0,
+    // What a token's own file says, as TzKT gives it: null until it has read it.
+    words: null as { name: string; description: string; tags: string[] } | null | "fail",
+    wordsAsked: [] as number[],
   },
   pinata: { listed: [] as { id: string; keyvalues: Record<string, string> }[], deleted: [] as string[], labelled: [] as [string, Record<string, string>][] },
   created: [] as Record<string, unknown>[],
@@ -39,6 +42,11 @@ vi.mock("@/lib/server/tzkt", () => ({
   tzktTokenCounts: async (_contract: string, ids: string[]) => new Map(ids.map((id) => [id, { holders: 0, burned: 0 }])),
   tzktOffersFor: async () => new Map(),
   tzktOfferRoyalty: async () => null,
+  tzktTokenWords: async (_contract: string, tokenId: number) => {
+    chain.wordsAsked.push(tokenId);
+    if (chain.words === "fail") throw new Error("TzKT did not answer: timeout");
+    return chain.words;
+  },
   tzktOperationIndexed: async () => {
     chain.indexedAsked += 1;
     return chain.indexed.shift() ?? true;
@@ -289,6 +297,39 @@ describe("a minted artwork's token", () => {
     const doc = memory.collections.media![0] as { nft: Record<string, unknown>; updatedAt: Date };
     expect(doc.nft).toMatchObject({ status: "available", price: 3, editionsRemaining: 1, chain: { retired: false, closed: false, sold: 0 } });
     expect(doc.updatedAt).toEqual(new Date("2026-11-01"));
+  });
+
+  // The first mainnet token: its record held only what the site had typed, while the token says the statement too.
+  const SAID = { name: "Happy New Year", description: "Every work is a decision — … Just a small interactive NFT", tags: ["nft", "interactive-nft"] };
+  const seedRecord = (mint: Record<string, unknown>) => {
+    seedMinted();
+    chain.bigmaps.set("editions:7", { ...EDITION, sold: "0" });
+    chain.wordsAsked = [];
+    (memory.collections.media![0] as Record<string, unknown>).mint = { metadataUri: URI, name: "Happy New Year", description: "Just a small interactive NFT", ...mint };
+  };
+  const record = () => (memory.collections.media![0] as { mint: Record<string, unknown> }).mint;
+
+  test("a record that doesn't know the token's own words reads them from the chain, once", async () => {
+    seedRecord({});
+    chain.words = SAID;
+    const json = await (await call(refresh, MEDIA)).json();
+    expect(record()).toMatchObject({ ...SAID, metadataUri: URI });
+    expect(json.item.mint).toMatchObject(SAID);
+    expect((memory.collections.media![0] as { updatedAt: Date }).updatedAt).toEqual(new Date("2026-11-01"));
+    await call(refresh, MEDIA);
+    expect(chain.wordsAsked).toEqual([7]);
+  });
+
+  test("words TzKT can't give yet change nothing and never fail the refresh", async () => {
+    for (const words of [null, "fail"] as const) {
+      seedRecord({});
+      chain.words = words;
+      expect((await call(refresh, MEDIA)).status).toBe(200);
+      expect(record()).toEqual({ metadataUri: URI, name: "Happy New Year", description: "Just a small interactive NFT" });
+    }
+    seedRecord({ tags: [] });
+    await call(refresh, MEDIA);
+    expect(chain.wordsAsked).toEqual([]);
   });
 
   test("after an action, refresh waits for TzKT to show its operation, then keeps the chain facts", async () => {

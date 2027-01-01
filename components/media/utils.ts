@@ -1,4 +1,4 @@
-import type { Appearance, MediaItem, TagLink, TagLinks } from "./types";
+import type { Appearance, MediaItem, TagChipItem, TagLinks, TagPageDiscipline } from "./types";
 
 const MONTH_NAMES = [
   "January",
@@ -49,23 +49,19 @@ export function appearanceLines(a: Appearance): { heading: string; place: string
   return { heading, place: rest.join(" • ") };
 }
 
-export type TagDiscipline = keyof TagLinks;
 
 /** Which discipline's tag pages an item's tags open: a photo's are Photography's, a film's Videography's. */
-export function tagDisciplineOf(type: string): TagDiscipline {
+export function tagDisciplineOf(type: string): TagPageDiscipline {
   return type === "image" ? "photography" : "videography";
 }
 
-/** The item's tags that have a page, as their names and links. A tag with no public page isn't shown. */
-export function tagChipsOf(tags: string[], links: TagLinks | undefined, discipline: TagDiscipline): TagLink[] {
-  const pages = links?.[discipline];
-  if (!pages) return [];
-  const seen = new Set<string>();
-  return tags.flatMap((slug) => {
-    const page = pages[slug];
-    if (!page || seen.has(slug)) return [];
-    seen.add(slug);
-    return [page];
+/** The item's tags by name, each with its page when it has one. A tag switched off has no name here and isn't shown. */
+export function tagChipsOf(tags: string[], links: TagLinks | undefined, discipline: TagPageDiscipline): TagChipItem[] {
+  return [...new Set(tags)].flatMap((slug): TagChipItem[] => {
+    const page = links?.[discipline]?.[slug];
+    if (page) return [page];
+    const label = links?.names?.[slug];
+    return label ? [{ label, href: null }] : [];
   });
 }
 

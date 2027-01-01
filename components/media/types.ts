@@ -5,8 +5,15 @@ export type { Appearance, MediaPerson };
 
 export type TagLink = { label: string; href: string };
 
-/** The tag pages that exist, per discipline: a photo's tags open Photography's, a film's Videography's. */
-export type TagLinks = Partial<Record<"photography" | "videography", Record<string, TagLink>>>;
+/** The disciplines with tag pages. */
+export type TagPageDiscipline = "photography" | "videography";
+
+/** The tag pages that exist, per discipline: a photo's tags open Photography's, a film's Videography's. `names`: every
+ * active tag's name, where works without a tag page of their own are shown too. */
+export type TagLinks = Partial<Record<TagPageDiscipline, Record<string, TagLink>>> & { names?: Record<string, string> };
+
+/** A tag as a popup shows it: its name, opening its page when it has one. */
+export type TagChipItem = { label: string; href: string | null };
 
 export type MediaItem = {
   id: string;

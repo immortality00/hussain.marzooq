@@ -67,7 +67,7 @@ export default function NftCollection({
 
     return current.filter((item) => {
       const matchesQuery = q
-        ? `${item.title} ${item.description ?? ""} ${item.tags.join(" ")} ${item.people.map((person) => person.name).join(" ")}`
+        ? `${item.title} ${item.description ?? ""} ${item.tags.map((slug) => tagLinks?.names?.[slug] ?? slug).join(" ")} ${item.people.map((person) => person.name).join(" ")}`
             .toLowerCase()
             .includes(q)
         : true;
@@ -77,7 +77,7 @@ export default function NftCollection({
 
       return matchesQuery && matchesStatus;
     });
-  }, [current, query, statusFilter]);
+  }, [current, query, statusFilter, tagLinks]);
   const popup = usePopupSequence(filtered, { preload: preloadNftPopup, openAt: openWork, page });
 
   useModalNavbarLock(Boolean(popup.active));

@@ -7,7 +7,7 @@ import { offerRecordKey } from "@/lib/server/alerts/offers";
 import { savedAdminMedia } from "@/lib/server/admin-media";
 import { getDb } from "@/lib/server/db";
 import { OPERATION_HASH } from "@/lib/server/nft-draft-chain";
-import { keepTokenState, waitForIndexed } from "@/lib/server/nft-sync";
+import { keepTokenState, keepTokenWords, waitForIndexed } from "@/lib/server/nft-sync";
 import { scheduleContractCheck } from "@/lib/server/watch/soon";
 import { nftGate, refuse, routeId, upstreamError } from "../../../_lib/nft-route";
 import { findMintedItem } from "../../_lib/minted-item";
@@ -40,7 +40,7 @@ async function handlePost(req: Request, ctx: { params: Promise<{ id: string }> }
   let chain;
   try {
     if (hash && (await waitForIndexed(hash))) scheduleContractCheck(hash);
-    const kept = await keepTokenState(db, minted.doc, minted.tokenId);
+    const [kept] = await Promise.all([keepTokenState(db, minted.doc, minted.tokenId), keepTokenWords(db, minted.doc, minted.tokenId)]);
     chain = kept.chain;
     if (kept.changed) revalidateMediaSurfaces();
   } catch (error) {

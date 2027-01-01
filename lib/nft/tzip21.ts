@@ -13,6 +13,7 @@ export type ArtworkEdition =
 export type ArtworkDetails = {
   title: string;
   description: string;
+  /** By name, as he wrote them in Tags ("Fine Art"), never the web-address form ("fine-art"). */
   tags: string[];
   year: number | null;
   location: string;
@@ -31,6 +32,11 @@ const editionLabel = (edition: ArtworkEdition) =>
       : "Open edition";
 
 export { royaltyShare };
+
+// The rights line's year: the artwork's own, as Hussain typed it, else the year it is in Dubai as he mints. The first
+// mainnet token, minted on 1 January 2027 at 00:01, says 2026 for good: it was still 2026 in UTC.
+const DUBAI_YEAR = new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Dubai" });
+const rightsYear = (artwork: ArtworkDetails, now: Date) => artwork.year || Number(DUBAI_YEAR.format(now));
 
 /** A picture's or a film's size in pixels; an interactive artwork has none, as every one on objkt. */
 const dimensionsOf = ({ width, height }: MintFile) =>
@@ -91,7 +97,7 @@ export function buildTzip21(input: {
     tags: artwork.tags,
     language: "en",
     attributes,
-    rights: rightsStatement(input.now.getUTCFullYear()),
+    rights: rightsStatement(rightsYear(artwork, input.now)),
     rightsUri: input.licenceUri,
     royalties: { decimals: "4", shares: { [contracts.payout]: royaltyShare(fields.royaltyPercent) } },
   };
@@ -103,8 +109,12 @@ const isIpfsUri = (value: unknown) => typeof value === "string" && value.startsW
 const isText = (value: unknown) => typeof value === "string" && value.trim().length > 0;
 
 /** Everything wrong with a metadata object, in words. Empty = it passes. Run before anything is pinned. `onSite`: the
- * title and description the artwork will have on the site; the token has to say exactly the same, for good. */
-export function tzip21Problems(metadata: Tzip21, payout: string, onSite: { title: string; description: string }): string[] {
+ * title, description and tags the artwork will show on the site; the token has to say exactly the same, for good. */
+export function tzip21Problems(
+  metadata: Tzip21,
+  payout: string,
+  onSite: Pick<ArtworkDetails, "title" | "description" | "tags">
+): string[] {
   const problems: string[] = [];
   const need = (ok: boolean, text: string) => {
     if (!ok) problems.push(text);
@@ -126,6 +136,7 @@ export function tzip21Problems(metadata: Tzip21, payout: string, onSite: { title
     "creators must be wallet addresses"
   );
   need(Array.isArray(metadata.tags) && metadata.tags.every(isText), "tags must be text");
+  need(JSON.stringify(metadata.tags) === JSON.stringify(onSite.tags), "the tags aren't the ones on the site");
 
   const formats = Array.isArray(metadata.formats) ? (metadata.formats as Record<string, unknown>[]) : [];
   need(formats.length === 3, "formats must list the three files");

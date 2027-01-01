@@ -8,7 +8,7 @@ import { objktActiveListings } from "./objkt";
 import { correctListings } from "./nft-resale";
 import { isBuildPhase } from "./public-read";
 import { readTokenState, readTokenStates } from "./nft-chain";
-import { tzktOperationIndexed, tzktStorage } from "./tzkt";
+import { tzktOperationIndexed, tzktStorage, tzktTokenWords } from "./tzkt";
 import { revalidateNftHistory, revalidatePublicTree } from "@/app/api/_lib/revalidate";
 import { chainOffersOn, keepOfferAlerts } from "./alerts/offers";
 import { keepMarketOfferAlerts } from "./alerts/market-offers";
@@ -72,6 +72,24 @@ export async function keepTokenState(db: Db, doc: Document, tokenId: number) {
   const update = chainUpdate(chain, new Date());
   await db.collection("media").updateOne({ _id: doc._id }, { $set: update });
   return { chain, changed: chainChanged(doc.nft, update) };
+}
+
+/**
+ * The mint record holds what the token really says. One from before 2027-01-01 holds only what the site had typed, while
+ * the mint had put Hussain's statement in front of the description: read once from the chain, then right for good (a
+ * token's words never change). Never fails the read it goes with.
+ */
+export async function keepTokenWords(db: Db, doc: Document, tokenId: number): Promise<void> {
+  if (!doc.mint || Array.isArray(doc.mint.tags)) return;
+  try {
+    const words = await tzktTokenWords(TEZOS_CONTRACTS.collection, tokenId);
+    if (!words) return;
+    await db
+      .collection("media")
+      .updateOne({ _id: doc._id }, { $set: { "mint.name": words.name, "mint.description": words.description, "mint.tags": words.tags } });
+  } catch (error) {
+    console.error("[nft-sync] a token's words could not be read", error instanceof Error ? error.message : error);
+  }
 }
 
 /** TzKT indexes a block a few seconds after the node has it: wait until it shows this operation (at most ~20 s). */

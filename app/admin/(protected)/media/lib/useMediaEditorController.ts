@@ -19,6 +19,7 @@ import { removeFromPageSets, replaceInPageSets } from "./media-page-sets";
 import { editorValuesKey, editorValuesOf, itemValuesKey } from "./media-fingerprint";
 import type { MediaCategory, MediaItem } from "./types";
 import { findFirstAppearanceError } from "./utils";
+import { tokenKeepsNote } from "./mint/token-keeps";
 import { useMintSave } from "./mint/useMintSave";
 
 const allowedCategories: MediaCategory[] = [
@@ -58,12 +59,14 @@ export function useMediaEditorController({
   const confirmation = useConfirmDialog(() => setBanner(null));
   const [version, setVersion] = useState<string | null>(initialItem?.updatedAt ?? null);
   const [savedValues, setSavedValues] = useState(() => (initialItem ? itemValuesKey(initialItem) : null));
+  const [savedItem, setSavedItem] = useState(initialItem);
   const dirty =
     Boolean(editor.editingId) && savedValues !== null && editorValuesKey(editorValuesOf(editor)) !== savedValues;
 
   function load(item: MediaItem) {
     editor.loadIntoState(item);
     setSavedValues(itemValuesKey(item));
+    setSavedItem(item);
   }
 
   function keepSaved(saved: SavedMedia, created: boolean) {
@@ -223,7 +226,7 @@ export function useMediaEditorController({
         });
         load(saved.item as MediaItem);
       } else {
-        setBanner({ type: "ok", text: `Media updated${posterNote || "."}` });
+        setBanner({ type: "ok", text: `Media updated${posterNote || "."}${tokenKeepsNote(savedItem, saved.item as MediaItem)}` });
         load(saved.item as MediaItem);
       }
     } catch (e: unknown) {

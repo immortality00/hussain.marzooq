@@ -105,7 +105,18 @@ describe("the popup's details", () => {
     expect(screen.getByText("Year")).toBeTruthy();
   });
 
-  test("show tags by name, opening the page for the item's discipline; a tag with no page isn't shown", () => {
+  test("show a tag with no page of its own by name alone, once; one switched off isn't shown", () => {
+    // An artwork that is only an NFT: marketplaces show its tags, so its own page does too (2027-01-01).
+    const tagLinks: TagLinks = { ...TAG_LINKS, names: { fashion: "Fashion", "interactive-nft": "Interactive NFT" } };
+    render(createElement(MediaDetailsSections, { active: item({ tags: ["interactive-nft", "fashion", "switched-off", "interactive-nft"] }), tagLinks }));
+    expect(screen.getAllByText("Interactive NFT")).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "Interactive NFT" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Fashion" }).getAttribute("href")).toBe("/photography/fashion");
+    expect(screen.queryByText("switched-off")).toBeNull();
+    expect(screen.queryByText("interactive-nft")).toBeNull();
+  });
+
+  test("show tags by name, opening the page for the item's discipline; a tag with no page or name isn't shown", () => {
     render(createElement(MediaDetailsSections, { active: item({ tags: ["fashion", "switched-off"] }), tagLinks: TAG_LINKS }));
     expect(screen.getByRole("link", { name: "Fashion" }).getAttribute("href")).toBe("/photography/fashion");
     expect(screen.queryByText("switched-off")).toBeNull();

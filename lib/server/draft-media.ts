@@ -39,12 +39,15 @@ function appearancesOf(value: unknown): DraftAppearance[] {
 function nftOf(doc: Document): DraftNft | null {
   if (!strings(doc.categories).includes("nft") || !doc.nft || typeof doc.nft !== "object") return null;
   const nft = doc.nft as Document;
+  // Minted here: its price and status follow the chain, and a post can't. The draft is written before the listing even
+  // goes out, so it said "Coming soon" of an artwork on sale (2027-01-01).
+  const minted = typeof nft.onchain?.tokenId === "number";
   return {
     editionType: nft.editionType === "limited" || nft.editionType === "open" ? nft.editionType : "1/1",
     editionsTotal: typeof nft.editionsTotal === "number" ? nft.editionsTotal : null,
-    price: typeof nft.price === "number" ? nft.price : null,
+    price: !minted && typeof nft.price === "number" ? nft.price : null,
     currency: asString(nft.currency),
-    status: nft.status === "sold" || nft.status === "coming-soon" ? nft.status : "available",
+    status: !minted && (nft.status === "sold" || nft.status === "coming-soon") ? nft.status : "available",
   };
 }
 

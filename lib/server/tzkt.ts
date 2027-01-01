@@ -9,17 +9,29 @@ import { firstAnswer, noAnswerReason } from "@/lib/server/first-answer";
 
 const TIMEOUT_MS = 10_000;
 
+// TzKT's free limit is ten requests a second, and one opened artwork asks about that many at once: past it the answer is
+// 429, and a second later all is well again. So a refused read waits and asks again, inside the same limit, instead of
+// failing (2027-01-01: "The chain index isn't answering" in the admin while TzKT was fine).
+const BUSY_WAIT_MS = 1_100;
+const BUSY_TRIES = 3;
+
 /** A TzKT answer, with the chain level TzKT says it had indexed when it answered (its `tzkt-level` header). */
 export async function tzktRequest(path: string): Promise<{ body: unknown; level: number | null }> {
+  const giveUpAt = Date.now() + TIMEOUT_MS;
   let response: Response;
-  try {
-    response = await firstAnswer(
-      (signal) =>
-        fetch(`${TEZOS_CONTRACTS.tzktApi}${path}`, { headers: { Accept: "application/json" }, cache: "no-store", signal }),
-      TIMEOUT_MS,
-    );
-  } catch (error) {
-    throw new Error(`TzKT did not answer: ${noAnswerReason(error)}`);
+  for (let tries = 1; ; tries += 1) {
+    try {
+      response = await firstAnswer(
+        (signal) =>
+          fetch(`${TEZOS_CONTRACTS.tzktApi}${path}`, { headers: { Accept: "application/json" }, cache: "no-store", signal }),
+        Math.max(1_000, giveUpAt - Date.now()),
+      );
+    } catch (error) {
+      throw new Error(`TzKT did not answer: ${noAnswerReason(error)}`);
+    }
+    if (response.status !== 429 || tries === BUSY_TRIES) break;
+    // Spread out, so reads refused together don't all come back together.
+    await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS + Math.random() * 500));
   }
   const header = Number(response.headers.get("tzkt-level"));
   const level = Number.isSafeInteger(header) && header > 0 ? header : null;
@@ -252,6 +264,20 @@ export async function tzktTokenFacts(contract: string, tokenIds: string[]): Prom
     });
   }
   return out;
+}
+
+export type TokenWords = { name: string; description: string; tags: string[] };
+
+/** What a token says of itself, as marketplaces show it. Null until TzKT has read its file. */
+export async function tzktTokenWords(contract: string, tokenId: number): Promise<TokenWords | null> {
+  const body = await get(`/v1/tokens?contract=${enc(contract)}&tokenId=${tokenId}&select=metadata&limit=1`);
+  const said = Array.isArray(body) ? (body[0] as Record<string, unknown> | null | undefined) : null;
+  if (!said || typeof said !== "object" || typeof said.name !== "string") return null;
+  return {
+    name: said.name,
+    description: typeof said.description === "string" ? said.description : "",
+    tags: Array.isArray(said.tags) ? said.tags.filter((tag): tag is string => typeof tag === "string") : [],
+  };
 }
 
 /** What is known of any contract: TzKT's own label for it, else the name in its metadata; who made it, and when. */

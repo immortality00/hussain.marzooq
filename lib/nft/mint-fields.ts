@@ -46,6 +46,22 @@ export type MintFile = {
 
 export type MintFiles = Record<MintFileKind, MintFile>;
 
+const EXTENSIONS: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/tiff": "tiff",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+};
+
+/** What a token's metadata calls each of its files. Never the name the original has on Hussain's Mac: it would be public, for good. */
+export function mintFileName(kind: MintFileKind, mimeType: string): string {
+  const extension = EXTENSIONS[mimeType];
+  return extension ? `${kind}.${extension}` : kind;
+}
+
 /** The admin's choices for one artwork. */
 export type MintChoices = { royaltyPercent: number; showPeople: boolean; free: boolean; commercial: boolean };
 
@@ -65,9 +81,11 @@ export type MintRecord = MintFields & {
   chain: "tezos";
   network: string;
   edition: MintEdition;
-  /** The token's own name and description: final, whatever the site's title says later. */
+  /** The token's own words, as marketplaces show them: final, whatever the site says later. */
   name: string;
   description: string;
+  /** Missing on a record from before 2027-01-01, whose words aren't the token's until read from the chain (keepTokenWords). */
+  tags?: string[];
   files: MintFiles;
   metadataId: string;
   metadataUri: string;

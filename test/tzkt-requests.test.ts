@@ -8,6 +8,7 @@ import {
   tzktOfferToken,
   tzktRecipientsOf,
   tzktTokenCounts,
+  tzktTokenWords,
   tzktWalletBought,
 } from "@/lib/server/tzkt";
 
@@ -24,10 +25,55 @@ function answer(body: (url: string) => unknown) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   asked.length = 0;
 });
 
+describe("past TzKT's ten requests a second", () => {
+  const answers = (...statuses: number[]) =>
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      return new Response(JSON.stringify([]), { status: statuses.shift() ?? 200, headers: { "content-type": "application/json" } });
+    });
+
+  test("a refused read waits a second and asks again", async () => {
+    vi.useFakeTimers();
+    answers(429, 429, 200);
+    const read = tzktRecipientsOf("tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq").then((found) => found.size);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const before = asked.length;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await read).toBe(0);
+    expect(asked.length).toBeGreaterThan(before);
+  });
+
+  test("still refused after three tries, it says so; any other refusal isn't asked again", async () => {
+    vi.useFakeTimers();
+    answers(429, 429, 429);
+    const busy = expect(tzktTokenWords(TEZOS_CONTRACTS.collection, 0)).rejects.toThrow("TzKT answered 429.");
+    await vi.advanceTimersByTimeAsync(5_000);
+    await busy;
+    expect(asked).toHaveLength(3);
+    asked.length = 0;
+    answers(500);
+    await expect(tzktTokenWords(TEZOS_CONTRACTS.collection, 0)).rejects.toThrow("TzKT answered 500.");
+    expect(asked).toHaveLength(1);
+  });
+});
+
 describe("TzKT requests", () => {
+  test("a token's own words: its name, description and tags, exactly; null while TzKT hasn't read its file", async () => {
+    answer(() => [{ name: "Happy New Year", description: "One \n\nTwo", tags: ["Interactive NFT", 7], symbol: "HART" }]);
+    expect(await tzktTokenWords(TEZOS_CONTRACTS.collection, 0)).toEqual({ name: "Happy New Year", description: "One \n\nTwo", tags: ["Interactive NFT"] });
+    expect(asked[0]).toContain(`/v1/tokens?contract=${TEZOS_CONTRACTS.collection}&tokenId=0&select=metadata&limit=1`);
+    answer(() => [{ name: "Untold" }]);
+    expect(await tzktTokenWords(TEZOS_CONTRACTS.collection, 1)).toEqual({ name: "Untold", description: "", tags: [] });
+    for (const body of [[], [null], [{}], {}]) {
+      answer(() => body);
+      expect(await tzktTokenWords(TEZOS_CONTRACTS.collection, 2)).toBeNull();
+    }
+  });
+
   test("the offers holding tez on artworks (NFT3i): one artwork with value.token_id=, several with .in; unknown entries skipped", async () => {
     const value = (token: string) => ({ amount: "2000000", expiry: "2026-12-28T10:00:00Z", maker: "tz1cmeU9HvazbHGnYQeEAoEX6UWiNToRgLWq", token_id: token });
     answer(() => [{ key: "3", value: value("4") }, { key: "x", value: value("4") }, { key: "5", value: value("9") }]);

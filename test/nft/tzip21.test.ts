@@ -20,7 +20,7 @@ const files: MintFiles = {
 const artwork: ArtworkDetails = {
   title: "Dune",
   description: "Sand at dusk.",
-  tags: ["fashion", "desert"],
+  tags: ["Fashion", "Fine Art"],
   year: 2026,
   location: "Dubai, United Arab Emirates",
   event: "Light Study",
@@ -30,7 +30,7 @@ const artwork: ArtworkDetails = {
 
 const fields: MintFields = { floorMutez: 1_000_000, royaltyPercent: 10, commercialFloorMutez: null, showPeople: false, free: false };
 
-const build = (over: { artwork?: Partial<ArtworkDetails>; fields?: Partial<MintFields> } = {}) =>
+const build = (over: { artwork?: Partial<ArtworkDetails>; fields?: Partial<MintFields>; now?: string } = {}) =>
   buildTzip21({
     artwork: { ...artwork, ...over.artwork },
     fields: { ...fields, ...over.fields },
@@ -38,11 +38,11 @@ const build = (over: { artwork?: Partial<ArtworkDetails>; fields?: Partial<MintF
     licenceUri: `ipfs://${CID.licence}`,
     contracts: TEZOS_CONTRACTS,
     artworkUrl: "https://hussain.art/nft/blue-hour",
-    now: new Date("2026-11-12T08:00:00.000Z"),
+    now: new Date(over.now ?? "2026-11-12T08:00:00.000Z"),
   });
 
-const check = (metadata: Record<string, unknown>, onSite = { title: artwork.title, description: artwork.description }) =>
-  tzip21Problems(metadata, TEZOS_CONTRACTS.payout, onSite);
+const check = (metadata: Record<string, unknown>, onSite: Partial<ArtworkDetails> = {}) =>
+  tzip21Problems(metadata, TEZOS_CONTRACTS.payout, { ...artwork, ...onSite });
 
 const attribute = (metadata: Record<string, unknown>, name: string) =>
   (metadata.attributes as { name: string; value: string }[]).find((entry) => entry.name === name)?.value;
@@ -62,7 +62,7 @@ describe("buildTzip21", () => {
       shouldPreferSymbol: false,
       symbol: "HART",
       date: "2026-11-12T08:00:00.000Z",
-      tags: ["fashion", "desert"],
+      tags: ["Fashion", "Fine Art"],
       rights: `© 2026 Hussain Marzooq. ${LICENCE_NAME}. Text and data mining reserved.`,
       rightsUri: `ipfs://${CID.licence}`,
       royalties: { decimals: "4", shares: { [TEZOS_CONTRACTS.payout]: "1000" } },
@@ -107,7 +107,7 @@ describe("buildTzip21", () => {
   test("empty details are left out, the description too: the statement never stands in for it", () => {
     const metadata = build({ artwork: { description: "", year: null, location: "", event: "" } });
     expect(metadata).not.toHaveProperty("description");
-    expect(check(metadata, { title: "Dune", description: "" })).toEqual([]);
+    expect(check(metadata, { description: "" })).toEqual([]);
     expect((metadata.attributes as { name: string }[]).map((entry) => entry.name)).toEqual(["Edition", "Licence"]);
   });
 
@@ -115,7 +115,17 @@ describe("buildTzip21", () => {
     const words = "Just a small interactive NFT for New Year \n\nHappy New Year 2027";
     const metadata = build({ artwork: { description: words } });
     expect(metadata.description).toBe(words);
-    expect(check(metadata, { title: "Dune", description: words })).toEqual([]);
+    expect(check(metadata, { description: words })).toEqual([]);
+  });
+
+  test("the rights line's year is the one he typed for the artwork; without one, the year in Dubai as he mints", () => {
+    const year = (over: Parameters<typeof build>[0]) => String(build(over).rights).slice(0, 6);
+    // 1 January 2027, 00:01 in Dubai: 2026 still, in UTC (the first mainnet token says 2026).
+    const newYear = "2026-12-31T20:01:25.826Z";
+    expect(year({ artwork: { year: 2027 }, now: newYear })).toBe("© 2027");
+    expect(year({ artwork: { year: null }, now: newYear })).toBe("© 2027");
+    expect(year({ artwork: { year: null }, now: "2026-12-31T19:59:00.000Z" })).toBe("© 2026");
+    expect(year({ artwork: { year: 2023 }, now: newYear })).toBe("© 2023");
   });
 
   test("his statement is in the metadata on a line of its own, the file's first, and nowhere else", () => {
@@ -136,6 +146,8 @@ describe("tzip21Problems", () => {
     [{ description: `${ARTIST_STATEMENT} Sand at dusk.` }, "the description isn't the one on the site"],
     [{ description: "Sand at dusk. " }, "the description isn't the one on the site"],
     [{ description: undefined }, "the description isn't the one on the site"],
+    [{ tags: ["fashion", "fine-art"] }, "the tags aren't the ones on the site"],
+    [{ tags: ["Fashion"] }, "the tags aren't the ones on the site"],
     [{ artifactUri: "https://example.com/a.png" }, "artifactUri is not an ipfs:// link to a CIDv1"],
     [{ rightsUri: undefined }, "rightsUri is not an ipfs:// link to a CIDv1"],
     [{ decimals: 6 }, "decimals must be 0"],

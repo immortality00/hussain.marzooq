@@ -19,6 +19,7 @@ import { readCollectionSettings } from "./nft-collection";
 import { moveDraft, type NftDraftDoc } from "./nft-drafts";
 import { deletePinnedFor } from "./nft-pinned";
 import { deletePinataFile, pinText } from "./pinata";
+import { getTagNames } from "./public-media-tags";
 
 // A token's metadata is final, so it never carries the address of whichever server built it (a dev server's localhost).
 const PUBLIC_SITE = `https://${SITE_EMAIL_DOMAIN}`;
@@ -89,11 +90,13 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
   });
   if (licence.cid !== (await rawCidOf(LICENCE_TEXT))) return refuse(502, "Pinata stored the licence under an unexpected address.");
 
+  // What the artwork's own page shows of it: the token says the same, word for word.
+  const tagNames = await getTagNames();
+  const onSite = { title: media.title, description: media.description, tags: media.tags.flatMap((slug) => tagNames[slug] ?? []) };
+
   const metadata = buildTzip21({
     artwork: {
-      title: media.title,
-      description: media.description,
-      tags: media.tags,
+      ...onSite,
       year: media.year,
       location: media.mediaLocation.location ?? "",
       event: media.event,
@@ -107,7 +110,7 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
     artworkUrl: `${PUBLIC_SITE}${workPath("nft", name)}`,
     now,
   });
-  const problems = tzip21Problems(metadata, TEZOS_CONTRACTS.payout, { title: media.title, description: media.description });
+  const problems = tzip21Problems(metadata, TEZOS_CONTRACTS.payout, onSite);
   if (problems.length) return refuse(500, `The metadata did not pass its check: ${problems.join("; ")}.`);
 
   const text = JSON.stringify(metadata, null, 2);
@@ -123,8 +126,9 @@ export async function buildDraftMetadata(db: Db, draft: NftDraftDoc, body: Recor
     chain: "tezos",
     network: TEZOS_CONTRACTS.network,
     edition: edition.value,
-    name: media.title,
-    description: media.description,
+    name: onSite.title,
+    description: onSite.description,
+    tags: onSite.tags,
     files,
     metadataId: pinned.id,
     metadataUri,

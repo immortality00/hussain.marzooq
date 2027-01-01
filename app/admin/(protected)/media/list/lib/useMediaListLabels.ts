@@ -8,6 +8,8 @@ import { errorMessage } from "@/hooks/useAdminAction";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { saveGuarded } from "@/lib/record-changed";
 import type { SavedMedia } from "../../lib/media-store";
+import { tokenKeepsNote } from "../../lib/mint/token-keeps";
+import type { MediaItem as EditorItem } from "../../lib/types";
 import type { MediaItem } from "../components/MediaListItem";
 import { saveMediaLabels, type LabelChange } from "./save-media-labels";
 
@@ -69,10 +71,12 @@ export function useMediaListLabels({
       if (result) {
         replaceItem(result.saved);
         setDraft(null);
+        const saved = result.saved.item as EditorItem;
+        const note = tokenKeepsNote({ ...saved, tags: draft.original.tags, people: draft.original.people }, saved);
         setBanner(
           result.deliveryError
             ? { type: "err", text: `${what} saved. ${result.deliveryError}` }
-            : { type: "ok", text: `${what} saved.` }
+            : { type: "ok", text: `${what} saved.${note}` }
         );
       } else if (reloaded) {
         setDraft(null);

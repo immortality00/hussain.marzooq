@@ -3,17 +3,15 @@ import type { PublicMediaItem } from "@/lib/server/media-serializers";
 import {
   getDisciplineTags,
   getPublicMediaTag,
+  getTagNames,
   type PublicMediaTag,
 } from "@/lib/server/public-media-tags";
 import { getPageSeo, type PageSeo } from "@/lib/server/page-seo";
 import { getPageSections } from "@/lib/server/page-sections";
 import { getAllPageSettings } from "@/lib/server/page-settings";
 import { withAllChip, type TagChip } from "@/components/media/tag-chips";
-import type { TagLink, TagLinks } from "@/components/media/types";
+import type { TagLink, TagLinks, TagPageDiscipline } from "@/components/media/types";
 import { buildFallback } from "@/lib/server/public-read";
-
-/** The disciplines with tag pages. */
-type TagPageDiscipline = keyof TagLinks;
 
 type TagPageInput = {
   category: TagPageDiscipline;
@@ -77,15 +75,17 @@ const NO_NAV: TagNav = { chips: [], tagLinks: {} };
 /**
  * Both disciplines' tag pages, for a page that shows photos and films together (a person,
  * the globe, the NFTs). A discipline whose page is switched off has none: its tag pages
- * send visitors home.
+ * send visitors home. With every active tag's name, for a work whose tag has no page: an
+ * artwork that is only an NFT shows its tags too, as marketplaces do.
  */
 export async function getTagLinks(): Promise<TagLinks> {
   const active = new Set((await getAllPageSettings()).filter((page) => page.isActive).map((page) => page.slug));
-  const [photography, videography] = await Promise.all([
+  const [photography, videography, names] = await Promise.all([
     active.has("photography") ? getDisciplineTagNav({ category: "photography", mediaMode: "image" }) : NO_NAV,
     active.has("videography") ? getDisciplineTagNav({ category: "videography", mediaMode: "video" }) : NO_NAV,
+    getTagNames(),
   ]);
-  return { ...photography.tagLinks, ...videography.tagLinks };
+  return { ...photography.tagLinks, ...videography.tagLinks, names };
 }
 
 export async function getTagMeta({

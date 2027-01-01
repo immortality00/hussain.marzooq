@@ -44,6 +44,17 @@ export async function getPublicMediaTag(slug: string): Promise<PublicMediaTag | 
   }
 }
 
+/** Every active tag's name as Hussain wrote it, by its web-address form: what the site shows of a work's tags, and what a minted one's token says. */
+export async function getTagNames(): Promise<Record<string, string>> {
+  try {
+    const db = await getDb();
+    const docs = await db.collection("media_tags").find({ isActive: true }).project({ slug: 1, label: 1 }).toArray();
+    return Object.fromEntries(docs.map((doc) => serialize(doc)).filter((tag) => tag.slug && tag.label).map((tag) => [tag.slug, tag.label]));
+  } catch (error) {
+    return buildFallback(error, {});
+  }
+}
+
 // A tag earns a subpage/chip purely from the media: any active tag that at
 // least one public item in this discipline carries. The `disciplines` field on
 // media_tags is admin metadata only and does not gate the public page.

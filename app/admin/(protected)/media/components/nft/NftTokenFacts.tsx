@@ -16,7 +16,8 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-/** What the chain holds for a minted artwork, and what its token itself says (final, whatever the site says now). */
+/** What the chain holds for a minted artwork, and the words its token itself carries, as marketplaces show them (final,
+ * whatever the site says now). Those are shown only once they are known to be the token's own (`mint.tags`). */
 export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; mint: MintRecord | null; chain: TokenChainState | null }) {
   const edition = chain?.edition;
   const sale = chain?.sale;
@@ -60,8 +61,15 @@ export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; m
           }
         />
       ) : null}
-      {mint ? <WizardSummaryRow label="Token name" value={mint.name} /> : null}
-      {mint?.description ? <WizardSummaryRow label="Token description" value={mint.description} /> : null}
+      {mint?.tags ? (
+        <>
+          <WizardSummaryRow label="Token name" value={mint.name} />
+          {mint.description ? (
+            <WizardSummaryRow label="Token description" value={<span className="whitespace-pre-line">{mint.description}</span>} />
+          ) : null}
+          {mint.tags.length ? <WizardSummaryRow label="Token tags" value={mint.tags.join(", ")} /> : null}
+        </>
+      ) : null}
       <div className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-xs text-muted-foreground">
         <Link href={objktTokenUrl(onchain.tokenId)}>objkt</Link>
         <Link href={explorerUrl(onchain.contract)}>Contract</Link>
