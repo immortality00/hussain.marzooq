@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { TextSection } from "@/components/shared/TextSection";
 import { getPageSeo } from "@/lib/server/page-seo";
 import { buildPublicMetadata } from "@/lib/seo/page-metadata";
-import { PrivacySection } from "@/components/privacy/PrivacySection";
 import { PROCESSORS, PRIVACY_SECTIONS } from "@/components/privacy/content";
 
 export const revalidate = 86400;
@@ -26,7 +26,7 @@ export default async function PrivacyPage() {
 
       <div className="mt-8 space-y-10">
         {PRIVACY_SECTIONS.map((section) => (
-          <PrivacySection key={section.heading} heading={section.heading} body={section.body} />
+          <TextSection key={section.heading} heading={section.heading} body={section.body} />
         ))}
 
         <section className="border-t border-border pt-8">

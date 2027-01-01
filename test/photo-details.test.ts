@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { earlierAfter, namesHim, NO_PHOTO_DETAILS, photoAddresses, photoDetailsForSave, startingPhotoDetails, storedPhotoDetails, type PhotoDetails } from "@/lib/photo-details";
+import { earlierAfter, namesHim, NO_PHOTO_DETAILS, photoAddresses, photoDetailsForSave, startingPhotoDetails, storedPhotoDetails, wantedRightsLink, type PhotoDetails } from "@/lib/photo-details";
 import { DEFAULT_SEARCH_PROFILE } from "@/lib/seo/search-profile";
 
 const saved = (input: Record<string, unknown>) => {
@@ -58,17 +58,34 @@ describe("what each field said before", () => {
 
 test("before the first save the form starts from what the site already says, all but his phone number", () => {
   const profile = { ...DEFAULT_SEARCH_PROFILE, links: ["https://x.com/by_hussain_art", "https://www.instagram.com/by.Hussain.Art/"], email: "hello@hussain.art", phone: "+971 50 000 0000" };
-  expect(startingPhotoDetails(profile, "https://hussain.art")).toEqual({
+  expect(startingPhotoDetails(profile, { website: "https://hussain.art", usageTerms: "All rights reserved." })).toEqual({
     name: "Hussain Marzooq",
     jobTitle: "",
     copyright: "Hussain Marzooq",
-    usageTerms: "",
+    usageTerms: "All rights reserved.",
     website: "https://hussain.art",
     instagram: "by.Hussain.Art",
     email: "hello@hussain.art",
     phone: "",
     city: "Dubai",
     country: "United Arab Emirates",
+  });
+});
+
+describe("where a photo's rights are explained", () => {
+  const details = { ...NO_PHOTO_DETAILS, website: "https://hussain.art", updatedAt: "2027-01-01T00:00:00.000Z" };
+
+  test("the link in the usage terms, whatever stands after it; without one, his website", () => {
+    for (const usageTerms of ["See https://hussain.art/licence", "See https://hussain.art/licence.", "(https://hussain.art/licence) for more", "https://hussain.art/licence, or ask"]) {
+      expect(wantedRightsLink({ ...details, usageTerms }, "www.hussain-marzooq.com"), usageTerms).toEqual({ link: "https://hussain.art/licence", from: "usageTerms" });
+    }
+    expect(wantedRightsLink({ ...details, usageTerms: "Ask first." }, "")).toEqual({ link: "https://hussain.art", from: "website" });
+  });
+
+  test("with neither set it stays as the photo says it, unless that is a link he took away", () => {
+    const without = { ...details, website: "", earlier: { usageTerms: ["See https://hussain.art/licence"], website: ["https://hussain.art"] } };
+    expect(wantedRightsLink(without, "https://vogue.me/rights").link).toBe("https://vogue.me/rights");
+    expect(["https://hussain.art/licence", "https://hussain.art"].map((says) => wantedRightsLink(without, says).link)).toEqual(["", ""]);
   });
 });
 

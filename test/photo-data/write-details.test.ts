@@ -137,6 +137,18 @@ describe("what isn't set", () => {
     expect(written).toContain("jobTitle");
   });
 
+  test("usage terms with a link: the link is the photo's rights link too, in XMP and in Photoshop's own field", () => {
+    const usageTerms = "All rights reserved: https://hussain.art/licence";
+    const photo = [xmpBlock("", 'xmpRights:WebStatement="https://hussain.art"'), pressBlock([pressField(2, 80, utf8(HIS.name))], [[0x040b, utf8("www.hussain-marzooq.com")]])];
+    const { blocks, written, xmp } = update(photo, { ...HIS, usageTerms });
+    expect(xmp()).toMatchObject({ usageTerms, rightsLink: "https://hussain.art/licence", web: WEB });
+    expect(written).toContain("usageTerms");
+    expect(latin1(blocks.find(({ data }) => latin1(data).startsWith("Photoshop"))!.data)).toContain("https://hussain.art/licence");
+    // Taken away again, the website is the rights link once more.
+    const again = update(blocks, { ...HIS, earlier: { usageTerms: [usageTerms] } });
+    expect(again.xmp()).toMatchObject({ usageTerms: "", rightsLink: HIS.website });
+  });
+
   test("a website and an Instagram he took away leave the contact too", () => {
     const before = update([JFIF]).blocks;
     const without = { ...HIS, website: "", instagram: "", earlier: { website: [HIS.website], instagram: [HIS.instagram] } };

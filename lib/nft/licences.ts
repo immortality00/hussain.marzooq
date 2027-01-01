@@ -20,7 +20,7 @@ export const LICENCE_FILE_NAME = `hussain-art-collector-licence-v${LICENCE_VERSI
 // bridged and fractional tokens, the files and networks, keys and taxes, liability by what the Artist received,
 // notices, severability, no waiver.
 
-const PREAMBLE = [
+export const LICENCE_PREAMBLE = [
   "Every work is a decision — light, movement, a moment that does not return, composed and held. Minted here, it becomes a single record on the chain, registered by the artist and carried by its collector.",
   "To collect the Artwork is to hold that record, to witness the efforts, the struggles, the years of training and failing, the evolution and the soul of the creator.",
 ];
@@ -32,9 +32,10 @@ const PREAMBLE = [
  * token's description, which is his words about that artwork alone. One paragraph, no line break: a metadata file is
  * JSON, where a break reads as "\n" (Hussain at Gate 2: "this need fixing").
  */
-export const ARTIST_STATEMENT = PREAMBLE.join(" ");
+export const ARTIST_STATEMENT = LICENCE_PREAMBLE.join(" ");
 
-const CLAUSES: [string, string][] = [
+/** Each clause's title and its text; a line of its own starts with "- " where it is one of a list. */
+export const LICENCE_CLAUSES: readonly (readonly [title: string, text: string])[] = [
   [
     "Words used here",
     [
@@ -135,14 +136,24 @@ const CLAUSES: [string, string][] = [
 export const LICENCE_TEXT = [
   LICENCE_NAME,
   "",
-  ...PREAMBLE.flatMap((paragraph) => [paragraph, ""]),
-  ...CLAUSES.flatMap(([title, body], index) => [`${index + 1}. ${title}`, body, ""]),
+  ...LICENCE_PREAMBLE.flatMap((paragraph) => [paragraph, ""]),
+  ...LICENCE_CLAUSES.flatMap(([title, body], index) => [`${index + 1}. ${title}`, body, ""]),
 ].join("\n");
 
 /** Which clause a title is (the text cites clauses 5, 6 and 7 by number). */
-export const clauseNumberOf = (title: string) => CLAUSES.findIndex(([heading]) => heading === title) + 1;
+export const clauseNumberOf = (title: string) => LICENCE_CLAUSES.findIndex(([heading]) => heading === title) + 1;
 
 /** The short statement written into a token's `rights` field; the data-mining reservation travels with it, machine-readable. */
 export function rightsStatement(year: number) {
   return `© ${year} Hussain Marzooq. ${LICENCE_NAME}. Text and data mining reserved.`;
 }
+
+/** Where the licence is read (app/(site)/licence): on his own domain, since the link stays inside his photos' files, minted
+ * ones for good. Always hussain.art, never SITE_URL. A new version is added there; one a token carries never leaves. */
+export const LICENCE_PATH = "/licence";
+export const LICENCE_LINK = `https://hussain.art${LICENCE_PATH}`;
+
+/** The usage terms Media → Photo details starts from (Hussain, 2027-01-01: "so it will match the licence i use in nft .. or just
+ * add refer to the licence with a link to it"). The licence speaks to an NFT's owner alone; to anyone else a photo gives
+ * nothing. */
+export const PHOTO_USAGE_TERMS = `All rights reserved, text and data mining included. If this photo is an NFT, its owner may use it under the ${LICENCE_NAME}: ${LICENCE_LINK}`;

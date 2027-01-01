@@ -23,6 +23,7 @@ vi.mock("@/components/admin/action-feedback/AdminActionFeedback", () => ({
 }));
 
 import { PhotoDetailsForm } from "@/app/admin/(protected)/media/photo-details/PhotoDetailsForm";
+import { PHOTO_USAGE_TERMS } from "@/lib/nft/licences";
 import { NO_PHOTO_DETAILS } from "@/lib/photo-details";
 import { RecordChangedError } from "@/lib/record-changed";
 
@@ -43,6 +44,7 @@ afterEach(cleanup);
 test("before the first save it holds what the site already says, and says it isn't saved yet", async () => {
   render(createElement(PhotoDetailsForm));
   expect(["Name", "Copyright", "Website", "Instagram", "Email", "City"].map((label) => field(label).value)).toEqual(["Hussain Marzooq", "Hussain Marzooq", "https://hussain.art", "by.Hussain.Art", "hello@hussain.art", "Dubai"]);
+  expect(field("Usage terms").value).toBe(PHOTO_USAGE_TERMS);
   expect(screen.queryByText("Not saved yet")).not.toBeNull();
   await save();
   expect(sent).toEqual([{ values: expect.objectContaining({ website: "https://hussain.art", instagram: "by.Hussain.Art" }), expected: null }]);
@@ -54,7 +56,7 @@ test("before the first save it holds what the site already says, and says it isn
 test("a saved page shows what was saved, blanks included, and marks a wrong field as it is typed", () => {
   slices.photoDetails = { ...NO_PHOTO_DETAILS, name: "Hussain.Art", updatedAt: "2027-01-01T09:00:00.000Z" };
   render(createElement(PhotoDetailsForm));
-  expect([field("Name").value, field("Email").value]).toEqual(["Hussain.Art", ""]);
+  expect(["Name", "Usage terms", "Email"].map((label) => field(label).value)).toEqual(["Hussain.Art", "", ""]);
   expect(field("Email").getAttribute("aria-invalid")).toBeNull();
   type("Email", "nope");
   type("Website", "not a site");

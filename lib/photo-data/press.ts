@@ -99,8 +99,8 @@ export function pressTakes(data: Uint8Array, text: PressText): PressText {
   return { author: author!, authorTitle: authorTitle!, copyright: copyright! };
 }
 
-/** The block with these words ("" leaves a field out), and the website as Photoshop's copyright link when it had one. */
-export function withPressText(data: Uint8Array, text: PressText, website: string): Uint8Array | null {
+/** The block with these words ("" leaves a field out), and `link` as Photoshop's copyright link when it had one. */
+export function withPressText(data: Uint8Array, text: PressText, link: string): Uint8Array | null {
   const block = open(data);
   if (!block) return null;
   const others = othersIn(block.entries);
@@ -120,7 +120,7 @@ export function withPressText(data: Uint8Array, text: PressText, website: string
     ...resources.map(({ id, raw }) => {
       if (id === FIELDS) return resource(id, fields);
       if (id === COPYRIGHT_FLAG && text.copyright) return resource(id, Uint8Array.from([1]));
-      if (id === COPYRIGHT_LINK && website) return resource(id, utf8(website));
+      if (id === COPYRIGHT_LINK && link) return resource(id, utf8(link));
       return raw;
     })
   );

@@ -1,4 +1,4 @@
-import { namesHim, photoAddresses, PHOTO_DETAIL_FIELDS, wantedDetail, type PhotoDetailField, type PhotoDetails } from "@/lib/photo-details";
+import { namesHim, photoAddresses, PHOTO_DETAIL_FIELDS, wantedDetail, wantedRightsLink, type PhotoDetailField, type PhotoDetails } from "@/lib/photo-details";
 import { exifText, isExif, withExifText, type ExifText } from "./exif";
 import { APP1, APP11, APP13, MAX_BLOCK, openingBlocks, type Block } from "./jpeg";
 import { withPicturesMoved } from "./multi-picture";
@@ -39,7 +39,7 @@ const xmpWanted = (details: PhotoDetails, says: XmpText): XmpText => ({
   rights: wantedDetail(details, "copyright", says.rights),
   usageTerms: wantedDetail(details, "usageTerms", says.usageTerms),
   jobTitle: wantedDetail(details, "jobTitle", says.jobTitle),
-  rightsLink: wantedDetail(details, "website", says.rightsLink),
+  rightsLink: wantedRightsLink(details, says.rightsLink).link,
   email: wantedDetail(details, "email", says.email),
   phone: wantedDetail(details, "phone", says.phone),
   city: wantedDetail(details, "city", says.city),
@@ -47,7 +47,7 @@ const xmpWanted = (details: PhotoDetails, says: XmpText): XmpText => ({
   web: webWanted(details, says.web),
 });
 
-const FIELD_OF: Record<string, PhotoDetailField> = { artist: "name", author: "name", creators: "name", authorTitle: "jobTitle", rights: "copyright", rightsLink: "website" };
+const FIELD_OF: Record<string, PhotoDetailField> = { artist: "name", author: "name", creators: "name", authorTitle: "jobTitle", rights: "copyright" };
 
 type Said = { field: PhotoDetailField; says: string; wanted: string };
 
@@ -55,6 +55,7 @@ type Said = { field: PhotoDetailField; says: string; wanted: string };
 function saidOf(says: object, wanted: object, details: PhotoDetails): Said[] {
   const was = says as Record<string, unknown>;
   return Object.entries(wanted).flatMap(([key, value]): Said[] => {
+    if (key === "rightsLink") return [{ field: wantedRightsLink(details, "").from, says: String(was[key]), wanted: String(value) }];
     if (key !== "web") return [{ field: FIELD_OF[key] ?? (key as PhotoDetailField), says: String(was[key]), wanted: String(value) }];
     const web = String(was[key]);
     const one = (field: "website" | "instagram"): Said[] =>
@@ -95,7 +96,7 @@ function rewritten(blocks: readonly Block[], details: PhotoDetails): DetailsResu
 
   const exifData = differs(said.exif) ? withExifText(dataAt(exifAt), next.exif) : undefined;
   const xmpData = differs(said.xmp) ? withXmpText(dataAt(xmpAt), next.xmp) : undefined;
-  const pressData = differs(said.press) && next.press ? withPressText(blocks[pressAt]!.data, next.press, details.website) : undefined;
+  const pressData = differs(said.press) && next.press ? withPressText(blocks[pressAt]!.data, next.press, wantedRightsLink(details, "").link) : undefined;
   if (exifData === null || xmpData === null || pressData === null) return UNREADABLE;
   if (!exifData && !xmpData && !pressData) return { blocks: [...blocks], changed: false, written: [] };
   if ([exifData, xmpData, pressData].some((data) => data && data.length > MAX_BLOCK)) return { left: "its hidden data is full" };

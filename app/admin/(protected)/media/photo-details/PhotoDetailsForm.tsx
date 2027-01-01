@@ -21,6 +21,7 @@ import {
   type PhotoDetailValues,
 } from "@/lib/photo-details";
 import { formChanged } from "@/lib/form-changed";
+import { PHOTO_USAGE_TERMS } from "@/lib/nft/licences";
 import { saveGuarded } from "@/lib/record-changed";
 import { normalizeSearchProfile } from "@/lib/seo/search-profile";
 
@@ -36,7 +37,7 @@ export function PhotoDetailsForm() {
   const [stored, setStored] = useAdminSlice("photoDetails");
   const [pages] = useAdminSlice("pages");
   const [start, setStart] = useState(() =>
-    stored.updatedAt ? valuesOf(stored) : startingPhotoDetails(normalizeSearchProfile((pages.sections.about as { profile?: unknown } | undefined)?.profile), SITE)
+    stored.updatedAt ? valuesOf(stored) : startingPhotoDetails(normalizeSearchProfile((pages.sections.about as { profile?: unknown } | undefined)?.profile), { website: SITE, usageTerms: PHOTO_USAGE_TERMS })
   );
   const [form, setForm] = useState(start);
   const [base, setBase] = useState(stored.updatedAt);
@@ -92,6 +93,7 @@ export function PhotoDetailsForm() {
             <TextAreaField
               label={PHOTO_DETAIL_LABELS.usageTerms}
               value={form.usageTerms}
+              fit
               onChange={(usageTerms) => setForm((current) => ({ ...current, usageTerms }))}
             />
           </div>

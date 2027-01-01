@@ -32,11 +32,14 @@ export function TextAreaField({
   value,
   onChange,
   rows = 3,
+  fit = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   rows?: number;
+  /** As tall as its text, so none of it waits below the box's edge. */
+  fit?: boolean;
 }) {
   return (
     <div>
@@ -45,7 +48,7 @@ export function TextAreaField({
         rows={rows}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={adminInputClasses()}
+        className={adminInputClasses("md", fit ? "field-sizing-content min-h-20" : undefined)}
       />
     </div>
   );

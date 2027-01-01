@@ -3,6 +3,7 @@ import { absoluteUrl } from "@/lib/seo/site-url";
 import { getAllPageSettings } from "@/lib/server/page-settings";
 import { getPublishedPosts } from "@/lib/server/public-blog";
 import { getPublicPeople } from "@/lib/server/public-people";
+import { LICENCE_PATH } from "@/lib/nft/licences";
 import { hasPublicWork } from "@/lib/person-indexing";
 import { getPublicServicesData } from "@/lib/server/public-services";
 import { getDisciplineTags } from "@/lib/server/public-media-tags";
@@ -20,7 +21,7 @@ import {
 
 export const revalidate = 300;
 
-const ALWAYS_PUBLIC = ["/", "/about", "/services", "/people", "/testimonials", "/contact", "/privacy"];
+const ALWAYS_PUBLIC = ["/", "/about", "/services", "/people", "/testimonials", "/contact", "/privacy", LICENCE_PATH];
 
 function entry(
   path: string,

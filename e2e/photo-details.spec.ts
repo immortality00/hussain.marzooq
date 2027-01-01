@@ -27,6 +27,7 @@ test.describe("photo details", () => {
     await page.goto("/admin/media/list");
     await page.getByRole("link", { name: "Photo details" }).click();
     await expect(page).toHaveURL(/\/admin\/media\/photo-details$/);
+    await expect(fieldAfter(page, "Usage terms")).toHaveValue(/Hussain\.Art Collector Licence v[\d.]+: https:\/\/hussain\.art\/licence$/);
     await fieldAfter(page, "Instagram").fill("@by.Hussain.Art");
     await fieldAfter(page, "Email").fill("hello@hussain.art");
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -44,9 +45,9 @@ test.describe("photo details", () => {
     await page.getByRole("button", { name: /^Photography/ }).first().click();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.locator("input[type=file]").first().setInputFiles({ name: "muse.jpg", mimeType: "image/jpeg", buffer: old });
-    await expect(page.getByText("Updated in the photo: copyright, website, Instagram, email, city, country.")).toBeVisible();
+    await expect(page.getByText("Updated in the photo: copyright, usage terms, website, Instagram, email, city, country.")).toBeVisible();
     const sent = await page.evaluate(() => (window as unknown as { sent: string }).sent);
-    for (const said of ["https://hussain.art", "https://www.instagram.com/by.Hussain.Art/", "hello@hussain.art", "Abu Dhabi", "073121000601"]) expect(sent).toContain(said);
+    for (const said of ["https://hussain.art", "Hussain.Art Collector Licence", "https://hussain.art/licence", "https://www.instagram.com/by.Hussain.Art/", "hello@hussain.art", "Abu Dhabi", "073121000601"]) expect(sent).toContain(said);
     expect(sent).not.toContain("hussain-marzooq.com");
   });
 

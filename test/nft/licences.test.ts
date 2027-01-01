@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { clauseNumberOf, LICENCE_FILE_NAME, LICENCE_NAME, LICENCE_TEXT, LICENCE_VERSION, rightsStatement } from "@/lib/nft/licences";
+import LicencePage, { metadata } from "@/app/(site)/licence/page";
+import { clauseNumberOf, LICENCE_FILE_NAME, LICENCE_LINK, LICENCE_NAME, LICENCE_TEXT, LICENCE_VERSION, PHOTO_USAGE_TERMS, rightsStatement } from "@/lib/nft/licences";
+import { photoDetailsForSave } from "@/lib/photo-details";
 
 // A pinned licence is final for every token registered with it. If this hash changes, the text
 // changed: bump LICENCE_VERSION (a new version for new tokens) and update the hash with it.
@@ -53,5 +57,25 @@ describe("the collector licence", () => {
 
   test("the rights statement names the year and the licence, and carries the data-mining reservation", () => {
     expect(rightsStatement(2026)).toBe("© 2026 Hussain Marzooq. Hussain.Art Collector Licence v2.0. Text and data mining reserved.");
+  });
+});
+
+describe("where it is read, and what his photos say of it", () => {
+  const words = (text: string) => text.replaceAll("\u00a0", " ").split(/\s+/).filter(Boolean);
+  const html = () => renderToStaticMarkup(createElement(LicencePage));
+
+  test("hussain.art/licence holds the licence word for word", () => {
+    const shown = html().replace(/<[^>]+>/g, " ").replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+    expect(words(shown)).toEqual(words(LICENCE_TEXT.replace(/^- /gm, "")));
+    expect(html().match(/<h2/g)).toHaveLength(16);
+    expect([metadata.title, metadata.alternates?.canonical]).toEqual([LICENCE_NAME, "/licence"]);
+  });
+
+  test("the usage terms a photo starts from give nothing to anyone but an NFT's owner, and link to it", () => {
+    expect(PHOTO_USAGE_TERMS).toBe(
+      "All rights reserved, text and data mining included. If this photo is an NFT, its owner may use it under the Hussain.Art Collector Licence v2.0: https://hussain.art/licence"
+    );
+    expect(PHOTO_USAGE_TERMS.endsWith(LICENCE_LINK)).toBe(true);
+    expect(photoDetailsForSave({ name: "Hussain Marzooq", usageTerms: PHOTO_USAGE_TERMS })).toMatchObject({ ok: true, value: { usageTerms: PHOTO_USAGE_TERMS } });
   });
 });

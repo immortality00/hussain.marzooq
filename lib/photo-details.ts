@@ -89,18 +89,29 @@ export function storedPhotoDetails(doc: unknown, updatedAt: string | null): Phot
   return { ...each((field) => oneLine(source[field])), earlier, updatedAt };
 }
 
-/** The form before the first save: what the site already says about him. Not his phone number: in an NFT's file it would be
- * public for good, so it is his to add. */
-export function startingPhotoDetails(profile: SearchProfile, siteUrl: string): PhotoDetailValues {
+/** The form before the first save: what the site already says about him, and the usage terms and website it is given. Not his
+ * phone number: in an NFT's file it would be public for good, so it is his to add. */
+export function startingPhotoDetails(profile: SearchProfile, given: Pick<PhotoDetailValues, "website" | "usageTerms">): PhotoDetailValues {
   const instagram = profile.links.map((link) => profileLinkRow(link, false)).find(({ network }) => network === "instagram");
   const { name, jobTitle, email, city, country } = profile;
-  return { name, jobTitle, copyright: name, usageTerms: "", website: siteUrl, instagram: instagram?.value ?? "", email, phone: "", city, country };
+  return { name, jobTitle, copyright: name, ...given, instagram: instagram?.value ?? "", email, phone: "", city, country };
 }
 
 /** The addresses a photo gives for him: his website and his Instagram. */
 export function photoAddresses({ website, instagram }: Pick<PhotoDetailValues, "website" | "instagram">): string[] {
   const profile = profileLinkAddress({ network: "instagram", value: instagram });
   return [website, profile && "address" in profile ? profile.address : ""].filter(Boolean);
+}
+
+/** The link in the usage terms, without the full stop or bracket after it. */
+const linkIn = (usageTerms: string) => usageTerms.match(/https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]]/i)?.[0] ?? "";
+
+/** Where a photo's rights are explained, in the one field for it (Photoshop's "Copyright Info URL"): the link in its usage
+ * terms, else his website; nothing, when it still says one he has since taken away; otherwise what it says. */
+export function wantedRightsLink(details: PhotoDetails, says: string): { link: string; from: "usageTerms" | "website" } {
+  const inTerms = linkIn(details.usageTerms);
+  const before = [...(details.earlier.usageTerms ?? []).map(linkIn), ...(details.earlier.website ?? [])];
+  return { link: inTerms || details.website || (before.includes(says) ? "" : says), from: inTerms ? "usageTerms" : "website" };
 }
 
 const squeezed = (text: string) => text.normalize("NFD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
