@@ -1,3 +1,4 @@
+import { v2 as cloudinary } from "cloudinary";
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("@/lib/server/cloudinary", () => ({
@@ -9,6 +10,7 @@ const {
   fullyQualifiedPublicId,
   normalizeAssetResourceType,
   normalizeDeliveryType,
+  signedDeliveryUrl,
   withFreshVersion,
 } = await import("@/lib/server/cloudinary-private");
 
@@ -103,5 +105,16 @@ describe("withFreshVersion", () => {
     expect(withFreshVersion("https://res.cloudinary.com/demo/image/upload/a.png")).toBe(
       "https://res.cloudinary.com/demo/image/upload/a.png"
     );
+  });
+});
+
+describe("signedDeliveryUrl", () => {
+  test("a gallery's photo keeps its author and copyright line in every size; a film and an original are as they were", () => {
+    cloudinary.config({ cloud_name: "demo", api_key: "k", api_secret: "s" });
+    const address = (resourceType: "image" | "video", width: number | null) =>
+      signedDeliveryUrl({ publicId: "hm_visuals/media/photography/a", resourceType, deliveryType: "authenticated", width });
+    expect(address("image", 1200)).toMatch(/\/s--[^/]+--\/[^/]*fl_keep_attribution[^/]*w_1200/);
+    expect(address("image", null)).not.toContain("fl_");
+    expect(address("video", 1200)).not.toContain("fl_");
   });
 });

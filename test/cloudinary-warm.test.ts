@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import cloudinaryImageLoader from "@/lib/cloudinary-image-loader";
+import { TRANSITION_IMAGE_WIDTH } from "@/lib/image-sizes";
 import { warmableUrl, warmImageSizes, warmUrls, WARM_WIDTHS } from "@/lib/server/cloudinary-warm";
 
 const PHOTO = "https://res.cloudinary.com/demo/image/upload/v1/hm_visuals/media/photography/a.jpg";
@@ -35,9 +37,10 @@ describe("warmImageSizes", () => {
     }
   });
 
-  it("adds the Cylinder's two texture sizes for photos", () => {
+  it("adds the page transition's size and the Cylinder's two textures for photos", () => {
     const urls = warmUrls(PHOTO, true);
-    expect(urls).toHaveLength(WARM_WIDTHS.length + 2);
+    expect(urls).toHaveLength(WARM_WIDTHS.length + 3);
+    expect(urls).toContain(cloudinaryImageLoader({ src: PHOTO, width: TRANSITION_IMAGE_WIDTH }));
     expect(urls.some((u) => u.includes("/upload/w_600,c_limit,q_auto,f_auto/"))).toBe(true);
     expect(urls.some((u) => u.includes("/upload/w_420,c_limit,q_auto,f_auto/"))).toBe(true);
   });

@@ -1,3 +1,11 @@
+import {
+  CLOUDINARY_BLOG_FOLDER,
+  CLOUDINARY_LINK_LOGOS_FOLDER,
+  CLOUDINARY_MEDIA_FOLDER,
+  CLOUDINARY_MEDIA_POSTERS_FOLDER,
+  CLOUDINARY_SECTIONS_FOLDER,
+  CLOUDINARY_SERVICES_FOLDER,
+} from "@/lib/cloudinary-folders";
 import { heightCapForWidth } from "@/lib/cloudinary-limits";
 import {
   IMAGE_DEVICE_SIZES,
@@ -26,8 +34,24 @@ export const STRICT_IMAGE_FORMATS = [
   "svg",
 ];
 
-export function imageTransform(width: number): string {
-  return `w_${width},h_${heightCapForWidth(width)},c_limit,q_auto,f_auto`;
+/** Cloudinary drops what a photo says about itself when it makes a size of it. This keeps its author and its copyright
+ * line, and nothing else: not the camera, not the place. */
+export const KEEP_CREDIT = "keep_attribution";
+
+const HIS_FOLDERS = [CLOUDINARY_MEDIA_FOLDER, CLOUDINARY_SECTIONS_FOLDER, CLOUDINARY_SERVICES_FOLDER, CLOUDINARY_BLOG_FOLDER];
+/** Inside those folders, but not his: a video site's thumbnail, another site's logo. */
+const OTHERS_FOLDERS = [CLOUDINARY_MEDIA_POSTERS_FOLDER, CLOUDINARY_LINK_LOGOS_FOLDER];
+
+/** Whether an address is one of Hussain's own pictures. A photo sent with a review isn't: what it says about the visitor
+ * stays out of every size. */
+export function isHisPicture(url: string): boolean {
+  const within = (folder: string) => url.includes(`/${folder}/`);
+  return url.includes("/image/upload/") && HIS_FOLDERS.some(within) && !OTHERS_FOLDERS.some(within);
+}
+
+/** A picture at most `width` wide; with `credit`, its author and copyright line stay in it. */
+export function imageTransform(width: number, credit = false): string {
+  return `w_${width},h_${heightCapForWidth(width)},c_limit,q_auto,f_auto${credit ? `,fl_${KEEP_CREDIT}` : ""}`;
 }
 
 /** The still of an uploaded video's address through `transform`; "" for anything else. */
@@ -43,7 +67,8 @@ export function textureTransform(width: number): string {
 export function deliveredTransforms(): string[] {
   const imageWidths = [...IMAGE_DEVICE_SIZES, ...IMAGE_SIZES, TRANSITION_IMAGE_WIDTH];
   return [
-    ...imageWidths.map(imageTransform),
+    ...imageWidths.map((width) => imageTransform(width)),
+    ...imageWidths.map((width) => imageTransform(width, true)),
     ...[TEXTURE_WIDTH, TEXTURE_WIDTH_SMALL].map(textureTransform),
   ];
 }

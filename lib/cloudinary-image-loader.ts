@@ -9,11 +9,13 @@
  * Cloudinary is already a CDN with a transformation pipeline, so the browser can fetch a
  * correctly-sized, auto-format image directly. No origin round-trip, no re-encode, no timeout.
  *
+ * Every size of his own pictures keeps the author and the copyright line written in the file.
+ *
  * Non-Cloudinary sources pass through untouched, except the private-gallery asset proxy
  * (/api/media/asset/...), which is same-origin and takes its width from a `w` query param.
  */
 
-import { imageTransform } from "@/lib/cloudinary-delivery";
+import { imageTransform, isHisPicture } from "@/lib/cloudinary-delivery";
 import { isMediaAssetPath } from "@/lib/media-asset-path";
 
 type LoaderArgs = {
@@ -47,5 +49,5 @@ export default function cloudinaryImageLoader({ src, width }: LoaderArgs): strin
   if (!isCloudinaryUrl(src) || !src.includes(UPLOAD_SEGMENT)) return src;
   if (hasTransform(src)) return src;
 
-  return src.replace(UPLOAD_SEGMENT, `${UPLOAD_SEGMENT}${imageTransform(width)}/`);
+  return src.replace(UPLOAD_SEGMENT, `${UPLOAD_SEGMENT}${imageTransform(width, isHisPicture(src))}/`);
 }

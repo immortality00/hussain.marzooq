@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import cloudinaryImageLoader from "@/lib/cloudinary-image-loader";
 import {
   STRICT_IMAGE_FORMATS,
+  VIDEO_COVER_TRANSFORM,
   VIDEO_FRAME_TRANSFORM,
   deliveredTransforms,
   strictAllowList,
@@ -18,6 +19,7 @@ import { cloudinaryVideoFrameUrl } from "@/lib/seo/structured-data-content";
 import nextConfig from "@/next.config";
 
 const PHOTO = "https://res.cloudinary.com/demo/image/upload/v1790282804/hm_visuals/media/photography/a.jpg";
+const AVATAR = "https://res.cloudinary.com/demo/image/upload/v1790282804/hm_visuals/people/a.jpg";
 const VIDEO = "https://res.cloudinary.com/demo/video/upload/v1790282804/hm_visuals/media/videography/reel.mp4";
 
 function transformOf(url: string): string {
@@ -37,10 +39,12 @@ describe("Cloudinary strict allow list", () => {
 
   it("allows every size the image loader can request, with every image format", () => {
     const allowed = new Set(strictAllowList());
-    for (const width of [...IMAGE_DEVICE_SIZES, ...IMAGE_SIZES, TRANSITION_IMAGE_WIDTH]) {
-      const transform = transformOf(cloudinaryImageLoader({ src: PHOTO, width }));
-      expect(deliveredTransforms()).toContain(transform);
-      for (const format of STRICT_IMAGE_FORMATS) expect(allowed.has(`${transform}/${format}`)).toBe(true);
+    for (const src of [PHOTO, AVATAR]) {
+      for (const width of [...IMAGE_DEVICE_SIZES, ...IMAGE_SIZES, TRANSITION_IMAGE_WIDTH]) {
+        const transform = transformOf(cloudinaryImageLoader({ src, width }));
+        expect(deliveredTransforms()).toContain(transform);
+        for (const format of STRICT_IMAGE_FORMATS) expect(allowed.has(`${transform}/${format}`)).toBe(true);
+      }
     }
   });
 
@@ -59,5 +63,25 @@ describe("Cloudinary strict allow list", () => {
 
   it("lists every entry once", () => {
     expect(new Set(strictAllowList()).size).toBe(strictAllowList().length);
+  });
+});
+
+describe("the author and the copyright line in every size", () => {
+  const keeps = (path: string, kind = "image") =>
+    cloudinaryImageLoader({ src: `https://res.cloudinary.com/demo/${kind}/upload/v1/${path}`, width: 1200 }).includes(",fl_keep_attribution/");
+
+  it("stay in his own pictures: the library's, a page's, a service's, a post's", () => {
+    for (const folder of ["media/photography", "media/nfts", "media", "sections", "services", "blog"]) expect(keeps(`hm_visuals/${folder}/a.jpg`), folder).toBe(true);
+  });
+
+  it("never in a photo a visitor sent with a review", () => {
+    expect(keeps("hm_visuals/testimonials/0123/photos/a.jpg")).toBe(false);
+    expect(keeps("hm_visuals/testimonials/0123/pfp/a.jpg")).toBe(false);
+  });
+
+  it("aren't asked for where there are none: an avatar, a video site's thumbnail, another site's logo, a film", () => {
+    for (const path of ["people/a.jpg", "media/posters/a.jpg", "sections/logos/a.png"]) expect(keeps(`hm_visuals/${path}`), path).toBe(false);
+    expect(keeps("hm_visuals/media/videography/reel.mp4", "video")).toBe(false);
+    expect(VIDEO_COVER_TRANSFORM).not.toContain("keep_attribution");
   });
 });

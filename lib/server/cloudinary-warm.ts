@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import cloudinaryImageLoader from "@/lib/cloudinary-image-loader";
-import { IMAGE_DEVICE_SIZES, TEXTURE_WIDTH, TEXTURE_WIDTH_SMALL } from "@/lib/image-sizes";
+import { IMAGE_DEVICE_SIZES, TEXTURE_WIDTH, TEXTURE_WIDTH_SMALL, TRANSITION_IMAGE_WIDTH } from "@/lib/image-sizes";
 import { cloudinaryTextureUrl } from "@/components/photography/lib";
 import { settleLimited } from "@/lib/settle-limited";
 
@@ -10,11 +10,12 @@ import { settleLimited } from "@/lib/settle-limited";
  * Asking once in advance — a HEAD request, so nothing is downloaded — makes the
  * size ready for everyone after ("hit", first byte ≈ 0.55 s from Dubai).
  *
- * Every width next/image can pick for a photo is warmed. Cloudinary chooses the
+ * Every width next/image can pick for a photo on a page is warmed, from a card in a
+ * narrow window up. Cloudinary chooses the
  * format from the browser, so the request carries a Chrome and a Safari identity;
  * when both get the same format the second is an instant hit and costs nothing.
  */
-export const WARM_WIDTHS = IMAGE_DEVICE_SIZES;
+export const WARM_WIDTHS = [384, ...IMAGE_DEVICE_SIZES];
 
 const ACCEPT_CHROME = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
 const ACCEPT_SAFARI = "image/webp,image/avif,image/jxl,image/heic,image/heic-sequence,video/*;q=0.8,image/png,image/svg+xml,image/*;q=0.8,*/*;q=0.5";
@@ -54,11 +55,13 @@ export function warmableUrl(doc: WarmDoc): string | null {
 
 /**
  * The delivery addresses of every width, exactly as the site's loader builds them;
- * photos also get the Cylinder's two texture sizes (posters never appear there).
+ * photos also get the page transition's size and the Cylinder's two textures
+ * (posters never appear in either).
  */
-export function warmUrls(secureUrl: string, withTextures = false): string[] {
-  const sizes = WARM_WIDTHS.map((width) => cloudinaryImageLoader({ src: secureUrl, width }));
-  const textures = withTextures ? [TEXTURE_WIDTH, TEXTURE_WIDTH_SMALL].map((w) => cloudinaryTextureUrl(secureUrl, w)) : [];
+export function warmUrls(secureUrl: string, isPhoto = false): string[] {
+  const widths = isPhoto ? [...WARM_WIDTHS, TRANSITION_IMAGE_WIDTH] : WARM_WIDTHS;
+  const sizes = widths.map((width) => cloudinaryImageLoader({ src: secureUrl, width }));
+  const textures = isPhoto ? [TEXTURE_WIDTH, TEXTURE_WIDTH_SMALL].map((w) => cloudinaryTextureUrl(secureUrl, w)) : [];
   return [...new Set([...sizes, ...textures])];
 }
 
@@ -67,9 +70,9 @@ export type WarmResult = { requested: number; failed: string[] };
 export async function warmImageSizes(
   secureUrl: string,
   fetchImpl: typeof fetch = fetch,
-  withTextures = false,
+  isPhoto = false,
 ): Promise<WarmResult> {
-  const urls = warmUrls(secureUrl, withTextures);
+  const urls = warmUrls(secureUrl, isPhoto);
   const failed: string[] = [];
   for (const headers of BROWSERS) {
     const results = await settleLimited(urls, PARALLEL, async (url) => {

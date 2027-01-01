@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from "cloudinary";
+import { KEEP_CREDIT } from "@/lib/cloudinary-delivery";
 import { heightCapForWidth } from "@/lib/cloudinary-limits";
 import { ensureCloudinaryConfigured } from "@/lib/server/cloudinary";
 import { cloudinaryErrorMessage } from "@/lib/server/cloudinary-assets";
@@ -43,6 +44,7 @@ export function signedDeliveryUrl(params: {
           crop: "limit",
           quality: "auto",
           fetch_format: "auto",
+          flags: KEEP_CREDIT,
         }
       : {};
 
