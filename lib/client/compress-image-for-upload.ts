@@ -29,10 +29,12 @@ export function nextCompressionStep(step: CompressionStep): CompressionStep {
 // upload never fails — lowering JPEG quality first, then shrinking dimensions once
 // quality bottoms out. Anything already under the cap, or not decodable as an image
 // (HEIC, an already-failing file), passes through untouched and lets the real
-// Cloudinary error surface instead.
+// Cloudinary error surface instead. Drawn in the web's own colours unless asked for the
+// wider ones, which a browser that can't draw them ignores.
 export async function compressImageForUpload(
   file: File | Blob,
   maxBytes: number = MAX_UPLOAD_BYTES,
+  colorSpace: PredefinedColorSpace = "srgb",
 ): Promise<File | Blob> {
   if (file.size <= maxBytes || !file.type.startsWith("image/")) return file;
 
@@ -44,7 +46,7 @@ export async function compressImageForUpload(
   }
 
   const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { colorSpace });
   if (!ctx) return file;
 
   let step: CompressionStep = { quality: 0.9, width: bitmap.width, height: bitmap.height };

@@ -9,6 +9,7 @@ import { MediaPickerModal } from "./MediaPickerModal";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { CloudinaryUploadButton } from "@/components/shared/upload/CloudinaryUploadButton";
 import { useLatest } from "@/hooks/useLatest";
+import { usePhotoForSite } from "@/hooks/usePhotoForSite";
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 
 // Reusable admin image control: pick an existing library image OR upload a new
@@ -30,7 +31,10 @@ export function ImageField({
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // The file uploaded here: what was said of it stays for as long as the field holds it.
+  const [uploadedUrl, setUploadedUrl] = useState("");
   const image = value ?? EMPTY_SECTION_IMAGE;
+  const prepare = usePhotoForSite();
 
   const latestImage = useLatest(image);
 
@@ -68,8 +72,11 @@ export function ImageField({
             folder={folder}
             accept="image/*"
             label="Upload"
+            prepare={prepare}
+            filled={image.url === uploadedUrl}
             onUploaded={(u) => {
               setUploadError(null);
+              setUploadedUrl(u.secureUrl);
               change({ url: u.secureUrl, publicId: u.publicId });
             }}
             onError={setUploadError}

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { adminAlertHref, adminBlogPostHref, adminInquiryHref, adminReviewHref } from "@/lib/admin-links";
 import type { AdminSnapshot } from "@/lib/server/admin-snapshot";
-import { NAV_GROUPS } from "../nav-groups";
+import { SCREENS } from "../nav-groups";
 
 export type CommandResult = { key: string; group: string; label: string; detail: string | null; href: string; icon: LucideIcon };
 
@@ -42,11 +42,14 @@ function pick<T>(items: readonly T[], query: string, texts: (item: T) => (string
 export function searchAdmin(text: string, data: AdminSnapshot | null): CommandResult[] {
   const typed = text.trim();
   const query = plain(typed);
-  const screens = NAV_GROUPS.flatMap((group) =>
-    group.items
-      .filter((item) => !query || matches(query, item.label, group.label))
-      .map((item) => ({ key: item.href, group: "Screens", label: item.label, detail: group.label, href: item.href, icon: item.icon })),
-  );
+  const screens = SCREENS.filter((screen) => !query || matches(query, screen.label, screen.group)).map(({ href, label, group, icon }) => ({
+    key: href,
+    group: "Screens",
+    label,
+    detail: group,
+    href,
+    icon,
+  }));
   if (!query || !data) return screens;
 
   const media = pick(data.media.items, query, (item) => [item.title, item.event, item.location, ...item.people], (item) => ({

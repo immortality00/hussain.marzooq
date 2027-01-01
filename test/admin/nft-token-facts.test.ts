@@ -7,8 +7,9 @@ import type { NftOnchain } from "@/app/admin/(protected)/media/lib/types";
 import type { MintRecord } from "@/lib/nft/mint-fields";
 
 const onchain = { tokenId: 0, network: "mainnet", contract: "KT1", operationHash: "oo1", metadataUri: "ipfs://bafkreix" } as NftOnchain;
+const artifact = (mimeType: string) => ({ artifact: { cid: "bafybeiabc", mimeType } }) as unknown as MintRecord["files"];
 const show = (mint: Partial<MintRecord>) =>
-  render(createElement(NftTokenFacts, { onchain, chain: null, mint: { name: "Happy New Year", description: "Typed on the site", ...mint } as MintRecord }));
+  render(createElement(NftTokenFacts, { onchain, chain: null, mint: { name: "Happy New Year", description: "Typed on the site", files: artifact("image/jpeg"), ...mint } as MintRecord }));
 
 afterEach(cleanup);
 
@@ -31,5 +32,17 @@ describe("a minted artwork's own words in the admin", () => {
     expect(screen.getByText("Token name")).toBeTruthy();
     expect(screen.queryByText("Token description")).toBeNull();
     expect(screen.queryByText("Token tags")).toBeNull();
+  });
+});
+
+describe("the very file that was minted", () => {
+  test("opens from the panel, for his own copy", () => {
+    show({});
+    expect(screen.getByText("Original").getAttribute("href")).toBe("https://gateway.pinata.cloud/ipfs/bafybeiabc");
+  });
+
+  test("but not for an interactive artwork, whose page the gateway doesn't show", () => {
+    show({ files: artifact("application/x-directory") });
+    expect(screen.queryByText("Original")).toBeNull();
   });
 });

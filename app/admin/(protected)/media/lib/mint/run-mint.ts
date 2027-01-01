@@ -1,7 +1,9 @@
+import { leftAsItIs } from "@/components/shared/upload/upload-notes";
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 import { uploadFileToCloudinary } from "@/lib/client/cloudinary-direct-upload";
 import { buildMintMetadata, discardMintDraft, finishMintDraft, newMintDraft, pinArtworkFolder } from "@/lib/client/nft-admin-api";
 import { makeRenditions } from "@/lib/client/nft-renditions";
+import { siteCopyOf, withPhotoDetails } from "@/lib/client/photo-upload";
 import { uploadToPinata } from "@/lib/client/pinata-upload";
 import { royaltiesAlong } from "@/lib/client/royalties-along";
 import { nextTokenId, sendCalls } from "@/lib/client/tezos-wallet";
@@ -11,6 +13,7 @@ import { chainFailure } from "@/lib/nft/contract-errors";
 import { isRegistrableUri } from "@/lib/nft/ipfs-cid";
 import { royaltyPercentOf } from "@/lib/nft/mint-fields";
 import { royaltyBps } from "@/lib/nft/offers";
+import type { PhotoDetails } from "@/lib/photo-details";
 import type { MintEdition } from "@/lib/nft/mint-fields";
 import type { SavedMedia } from "../media-store";
 import { BEFORE_WALLET, MINT_STEP_NAME, type MintStep } from "./mint-steps";
@@ -21,6 +24,8 @@ export type MintRequest = {
   file: File;
   /** An interactive artwork's page. */
   page: File | null;
+  /** What a photo says about him: brought up to date in the original before it goes up, since it stays for good. */
+  details: PhotoDetails;
   /** The item's own fields (title, tags, people, place…), without the file. */
   media: Record<string, unknown>;
   edition: MintEdition;
@@ -35,7 +40,7 @@ export type MintDetail =
   | { kind: "along"; text: string };
 
 export type MintOutcome =
-  | { ok: true; saved: SavedMedia; tokenId: number; along: string | null }
+  | { ok: true; saved: SavedMedia; tokenId: number; along: string | null; left: string | null }
   | { ok: false; error: string; registeredDraftId: string | null };
 
 // `whole`: the message is complete and nothing is undone (the registration may be, or is, on the chain).
@@ -68,18 +73,20 @@ export async function runMint(
 
   try {
     go("files");
-    const renditions = await makeRenditions(request.file);
+    // An interactive artwork's cover is part of its folder, and goes up as it was made.
+    const original = request.page ? { file: request.file, left: null } : await withPhotoDetails(request.file, request.details);
+    const renditions = await makeRenditions(original.file);
     draftId = await newMintDraft();
 
     go("ipfs");
     const artifact = request.page
       ? { id: await pinArtworkFolder({ draftId, page: request.page, cover: request.file }), folder: true }
-      : { ...(await uploadOriginal(draftId, request.file, onDetail)), ...renditions.original, size: request.file.size };
+      : { ...(await uploadOriginal(draftId, original.file, onDetail)), ...renditions.original, size: original.file.size };
     const display = await uploadToPinata({ draftId, kind: "display", file: renditions.display.blob, fileName: "display.jpg" });
     const thumbnail = await uploadToPinata({ draftId, kind: "thumbnail", file: renditions.thumbnail.blob, fileName: "thumbnail.jpg" });
 
     go("site");
-    const site = await uploadFileToCloudinary(request.file, getCloudinaryMediaFolderForCategory("nft"));
+    const site = await uploadFileToCloudinary(await siteCopyOf(original.file), getCloudinaryMediaFolderForCategory("nft"));
     sitePublicId = site.publicId;
 
     go("metadata");
@@ -139,7 +146,7 @@ export async function runMint(
     const saved = await finishMintDraft(draftId).catch((error: unknown) => {
       throw new Stop(`Minted, but not saved — ${reason(error).replace(/\.$/, "")}. Save again to finish.`, false, true);
     });
-    return { ok: true, saved, tokenId: Number(check.tokenId), along: sent.extra?.done ?? null };
+    return { ok: true, saved, tokenId: Number(check.tokenId), along: sent.extra?.done ?? null, left: original.left && leftAsItIs([request.file.name], original.left) };
   } catch (error) {
     const stop = error instanceof Stop ? error : new Stop(reason(error), true);
     if (stop.whole) return { ok: false, error: stop.message, registeredDraftId: step === "saving" ? draftId : null };

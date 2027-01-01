@@ -9,7 +9,7 @@ import { MEDIA_LIST_PATH } from "../lib/media-list-address";
 
 export default function AdminMediaBatchPage() {
   return (
-    <AdminScreen reads={["people", "mediaTags"]}>
+    <AdminScreen reads={["people", "mediaTags", "photoDetails"]}>
       <MediaOptionsProvider>
         <main>
           <AdminPageHeader

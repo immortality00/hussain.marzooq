@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from "vitest";
 
 const { did, note } = vi.hoisted(() => {
@@ -21,8 +22,8 @@ vi.mock("@/lib/client/nft-admin-api", () => ({
   finishMintDraft: note("save", { item: {}, listItem: {} }),
 }));
 vi.mock("@/lib/client/pinata-upload", () => ({
-  uploadToPinata: async (input: { kind: string }) => {
-    did.steps.push(["pinata", input.kind]);
+  uploadToPinata: async (input: { kind: string; file: Blob }) => {
+    did.steps.push(["pinata", input.kind], [`pinned ${input.kind}`, input.file]);
     return { id: `${input.kind}-1` };
   },
 }));
@@ -39,12 +40,15 @@ vi.mock("@/lib/client/tezos-wallet", () => ({
 vi.mock("@/app/admin/(protected)/media/lib/mint/wait-for-chain", () => ({ waitForRegistration: async () => ({ state: "registered", tokenId: "7" }) }));
 
 import { runMint } from "@/app/admin/(protected)/media/lib/mint/run-mint";
+import { NO_PHOTO_DETAILS, type PhotoDetails } from "@/lib/photo-details";
+import { cameraBlock, headOf, JFIF, latin1, photoFile, PICTURE } from "@/test/support/photos";
 
 const page = new File(["<!doctype html>"], "index.html", { type: "text/html" });
 const cover = new File(["cover"], "cover.jpg", { type: "image/jpeg" });
-const mint = () =>
+const HIS: PhotoDetails = { ...NO_PHOTO_DETAILS, name: "Hussain Marzooq", website: "https://hussain.art", updatedAt: "2027-01-01T00:00:00.000Z" };
+const mint = (file: File = cover, folder: File | null = page) =>
   runMint(
-    { file: cover, page, media: { title: "Dancer" }, edition: { type: "limited", total: 3 }, choices: { royalty: "10", showPeople: false, free: false, commercial: false } },
+    { file, page: folder, details: HIS, media: { title: "Dancer" }, edition: { type: "limited", total: 3 }, choices: { royalty: "10", showPeople: false, free: false, commercial: false } },
     () => undefined
   );
 const steps = (name: string) => did.steps.filter(([step]) => step === name).map(([, input]) => input);
@@ -70,4 +74,29 @@ test("cancelled in the wallet: nothing is saved and what went up is given back",
   expect(outcome).toMatchObject({ ok: false, registeredDraftId: null });
   expect(steps("discard")).toEqual([["draft-1", true]]);
   expect(steps("save")).toEqual([]);
+});
+
+test("a photo's original goes up saying his details as they are now; everything else is made from that same file", async () => {
+  const sent = photoFile([JFIF, cameraBlock({ main: { 0x013b: { text: "Hussain Marzooq" }, 0x8298: { text: "www.hussain-marzooq.com Hussain Marzooq" } }, camera: { 0xa431: { text: "073121000601" } } })]);
+  const outcome = await runMint(
+    { file: sent, page: null, details: { ...HIS, copyright: "Hussain Marzooq" }, media: { title: "Muse" }, edition: { type: "1/1" }, choices: { royalty: "10", showPeople: false, free: false, commercial: false } },
+    () => undefined
+  );
+  expect(outcome).toMatchObject({ ok: true, left: null });
+  const [original] = steps("pinned artifact") as File[];
+  const bytes = new Uint8Array(await original!.arrayBuffer());
+  expect([...bytes.subarray(headOf(bytes).scanAt)]).toEqual([...PICTURE]);
+  expect(latin1(bytes)).toContain("https://hussain.art");
+  expect(latin1(bytes)).toContain("073121000601");
+  expect(latin1(bytes)).not.toContain("hussain-marzooq.com");
+  expect(steps("pictures")).toEqual([original]);
+  expect(steps("site copy")).toEqual([[original, expect.any(String)]]);
+  const [metadata] = steps("metadata") as { files: { artifact: unknown } }[];
+  expect(metadata!.files.artifact).toEqual({ id: "artifact-1", width: 2400, height: 2400, size: original!.size });
+});
+
+test("an original that names someone else is minted as it is, and the mint says so", async () => {
+  const guest = photoFile([cameraBlock({ main: { 0x013b: { text: "Ali Hassan" } } })], "guest.jpg");
+  expect(await mint(guest, null)).toMatchObject({ ok: true, left: "“guest.jpg” left as it is: it names “Ali Hassan”." });
+  expect(steps("pinned artifact")).toEqual([guest]);
 });

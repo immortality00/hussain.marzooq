@@ -1,7 +1,7 @@
 "use client";
 
 import { WizardSummaryRow } from "@/components/admin/wizard/WizardSummaryRow";
-import { mutezToTez, type MintRecord } from "@/lib/nft/mint-fields";
+import { FOLDER_MIME, ipfsUri, mutezToTez, type MintRecord } from "@/lib/nft/mint-fields";
 import { explorerUrl, objktTokenUrl } from "@/lib/nft/tezos-contracts";
 import { remainingCopies, TOKEN_STATUS_LABEL, tokenStatus, type TokenChainState } from "@/lib/nft/token-state";
 import type { NftOnchain } from "../../lib/types";
@@ -75,6 +75,8 @@ export function NftTokenFacts({ onchain, mint, chain }: { onchain: NftOnchain; m
         <Link href={explorerUrl(onchain.contract)}>Contract</Link>
         <Link href={explorerUrl(onchain.operationHash)}>Mint</Link>
         <Link href={gateway(onchain.metadataUri)}>Metadata</Link>
+        {/* The very file that was minted: a photo's own details may have been updated on the way up. */}
+        {mint && mint.files.artifact.mimeType !== FOLDER_MIME ? <Link href={gateway(ipfsUri(mint.files.artifact.cid))}>Original</Link> : null}
       </div>
     </dl>
   );

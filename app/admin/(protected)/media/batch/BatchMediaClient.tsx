@@ -8,6 +8,7 @@ import { WizardTabs } from "@/components/admin/wizard/WizardTabs";
 import { LocationSearch } from "@/components/testimonials/review-form/LocationSearch";
 import { useAdminAction } from "@/hooks/useAdminAction";
 import { useAdminSlice } from "@/hooks/useAdminData";
+import { usePhotoForSite } from "@/hooks/usePhotoForSite";
 import { getCloudinaryMediaFolderForCategory } from "@/lib/cloudinary-folders";
 import MediaAppearancesSection from "../components/MediaAppearancesSection";
 import MediaPeoplePicker from "../components/MediaPeoplePicker";
@@ -34,6 +35,7 @@ export default function BatchMediaClient() {
   const s = useBatchMediaState();
   const { feedback, notify, setFeedback } = useAdminAction();
   const [, setMedia] = useAdminSlice("media");
+  const prepare = usePhotoForSite();
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
   const [uploadRun, setUploadRun] = useState<UploadRun | null>(null);
@@ -198,6 +200,7 @@ export default function BatchMediaClient() {
               <CloudinaryMultiUploadButton
                 folder={uploadFolder}
                 disabled={!s.primaryCategory}
+                prepare={prepare}
                 onUploaded={(files) => {
                   setFeedback(null);
                   s.addFiles(files);

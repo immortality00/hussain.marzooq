@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AdminActionFeedbackState } from "@/components/admin/action-feedback/AdminActionFeedback";
 import type { AskConfirm } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { useAdminSlice } from "@/hooks/useAdminData";
 import { finishMintDraft } from "@/lib/client/nft-admin-api";
 import { commercialPriceCall, setSaleCall, type ContractCall } from "@/lib/nft/contract-calls";
 import { FREE_MUTEZ, mutezToTez } from "@/lib/nft/mint-fields";
@@ -42,6 +43,7 @@ export type MintProgress = {
 export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity, onMinted }: Deps) {
   const { mint } = editor;
   const [progress, setProgress] = useState<MintProgress | null>(null);
+  const [details] = useAdminSlice("photoDetails");
   const toStep = (step: MintStep) => setProgress((current) => current && { ...current, step, detail: null });
   const toDetail = (detail: MintDetail) => setProgress((current) => current && { ...current, detail });
 
@@ -143,7 +145,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
       seed: newProgressSeed(),
     });
     const outcome = await runMint(
-      { file: plan.file, page: mint.page, media, edition: plan.edition, choices: { royalty: mint.royalty, showPeople: mint.showPeople, free: mint.free, commercial: mint.commercial } },
+      { file: plan.file, page: mint.page, details, media, edition: plan.edition, choices: { royalty: mint.royalty, showPeople: mint.showPeople, free: mint.free, commercial: mint.commercial } },
       toStep,
       toDetail
     );
@@ -153,7 +155,7 @@ export function useMintSave({ editor, setBanner, keepSaved, ask, confirmIdentity
       return setBanner({ type: "err", text: outcome.error });
     }
     keepSaved(outcome.saved, true);
-    await listMinted(outcome.saved, outcome.tokenId, plan, outcome.along);
+    await listMinted(outcome.saved, outcome.tokenId, plan, [outcome.left, outcome.along].filter(Boolean).join(" ") || null);
     setProgress(null);
     onMinted();
   }

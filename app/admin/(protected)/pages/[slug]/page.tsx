@@ -14,7 +14,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!PAGE_ROWS.some((row) => row.key === slug)) notFound();
 
   return (
-    <AdminScreen reads={["pages"]}>
+    <AdminScreen reads={["pages", "photoDetails"]}>
       <PageEditorClient key={slug} slug={slug} />
     </AdminScreen>
   );

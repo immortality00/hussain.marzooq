@@ -16,6 +16,7 @@ import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { MediaUsageDialog } from "@/components/admin/media-usage/MediaUsageDialog";
 import { RecordChangedDialog } from "@/components/admin/record-changed/RecordChangedDialog";
 import { ConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
+import { PHOTO_DETAILS_PATH } from "@/components/admin/nav-groups";
 import { filtersFromAddress, MEDIA_LIST, MEDIA_LIST_PARAMS } from "../lib/media-list-address";
 import { filtersKey } from "../lib/media-pages";
 import { rememberShownView } from "../lib/media-page-sets";
@@ -81,6 +82,9 @@ export default function MediaListClient() {
             </AdminLink>
             <AdminLink href="/admin/media/batch" className={adminButtonClasses("default", "md")}>
               Batch upload
+            </AdminLink>
+            <AdminLink href={PHOTO_DETAILS_PATH} className={adminButtonClasses("default", "md")}>
+              Photo details
             </AdminLink>
             <button
               type="button"

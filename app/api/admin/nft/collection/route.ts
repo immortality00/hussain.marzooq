@@ -12,8 +12,6 @@ import { nftGate, refuse } from "../_lib/nft-route";
 
 export const dynamic = "force-dynamic";
 
-const versionDoc = (updatedAt: string | null) => ({ updatedAt: updatedAt ? new Date(updatedAt) : null });
-
 /** The collection's prices and default royalty, once Face ID / Touch ID (or the password) confirms it's you. Asks first
  * when another device changed them since. */
 async function handlePatch(req: Request) {
@@ -27,7 +25,7 @@ async function handlePatch(req: Request) {
 
   const db = await getDb();
   const current = await readCollectionSettings(db);
-  if (changedSinceOpened(req, versionDoc(current.updatedAt))) return recordChangedResponse(current);
+  if (changedSinceOpened(req, current)) return recordChangedResponse(current);
   const refusal = await identityRefusal(req, body.identity);
   if (refusal) return refusal;
 

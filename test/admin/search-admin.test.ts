@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { PER_GROUP, searchAdmin } from "@/components/admin/command/search-admin";
-import { NAV_GROUPS } from "@/components/admin/nav-groups";
+import { NAV_GROUPS, PHOTO_DETAILS_PATH, SCREENS } from "@/components/admin/nav-groups";
 import type { AdminSnapshot } from "@/lib/server/admin-snapshot";
 
 const media = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
@@ -34,7 +34,8 @@ const groups = (results: ReturnType<typeof searchAdmin>) => [...new Set(results.
 describe("admin search", () => {
   test("with nothing typed, it lists every screen and nothing else", () => {
     const results = searchAdmin("  ", data());
-    expect(results.map((result) => result.href)).toEqual(NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href)));
+    expect(results.map((result) => result.href)).toEqual(SCREENS.map((screen) => screen.href));
+    expect(results.map((result) => result.href)).toEqual(expect.arrayContaining([...NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href)), PHOTO_DETAILS_PATH]));
     expect(groups(results)).toEqual(["Screens"]);
   });
 

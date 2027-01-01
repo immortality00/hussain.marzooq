@@ -1,8 +1,10 @@
 import { EXPECTED_VERSION_HEADER, RECORD_CHANGED } from "@/lib/record-changed";
 import { asIsoDate, noStoreJson } from "./common";
 
+/** When a record was last saved: a date as the database holds it, or the text a record already read back carries. */
 function versionOf(doc: object | null | undefined): string | null {
-  return asIsoDate((doc as { updatedAt?: unknown } | null | undefined)?.updatedAt);
+  const savedAt = (doc as { updatedAt?: unknown } | null | undefined)?.updatedAt;
+  return typeof savedAt === "string" ? savedAt : asIsoDate(savedAt);
 }
 
 export function changedSinceOpened(req: Request, doc: object | null | undefined) {

@@ -15,6 +15,7 @@ import { getVapidPublicKey, listPushDevices } from "./push";
 import { getRemovalRequestHistory, getRemovalRequestQueue } from "./removal-requests";
 import { loadAdminSecurity } from "./admin-security-state";
 import { loadAdminNft } from "./nft-admin";
+import { readPhotoDetails } from "./photo-details";
 import { loadAdminAlerts } from "./alerts/read";
 import { loadAdminBlog } from "@/app/admin/(protected)/blog/lib/server";
 import { hiddenPageCount } from "@/app/admin/(protected)/pages/lib/rows";
@@ -38,6 +39,7 @@ export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number })
     removalHistory,
     security,
     nft,
+    photoDetails,
     alerts,
   ] = await Promise.all([
     getAdminDashboardStats(),
@@ -56,6 +58,7 @@ export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number })
     getRemovalRequestHistory(),
     loadAdminSecurity(),
     loadAdminNft(db),
+    readPhotoDetails(db),
     loadAdminAlerts(db),
   ]);
 
@@ -77,6 +80,7 @@ export async function buildAdminSnapshot({ mediaCount }: { mediaCount: number })
     removal: { items: removalItems, history: removalHistory },
     security,
     nft,
+    photoDetails,
     alerts,
   };
 }

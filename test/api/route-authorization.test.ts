@@ -493,6 +493,12 @@ const routes: Route[] = [
     load: () => import("@/app/api/admin/nft/drafts/[id]/discard/route"),
   },
   {
+    name: "PATCH /api/admin/photo-details",
+    method: "PATCH",
+    path: "/api/admin/photo-details",
+    load: () => import("@/app/api/admin/photo-details/route"),
+  },
+  {
     name: "PATCH /api/admin/nft/collection",
     method: "PATCH",
     path: "/api/admin/nft/collection",

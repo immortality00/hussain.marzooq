@@ -140,6 +140,7 @@ async function main() {
     "admin_alerts",
     "watch_state",
     "nft_drafts",
+    "photo_details",
   ];
 
   for (const name of collections) {

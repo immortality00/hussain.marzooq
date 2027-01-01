@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/admin/choice-dialog/ConfirmDialog";
 import { useConfirmDiscard } from "@/components/admin/choice-dialog/useDiscardChanges";
 import { CloudinaryUploadButton } from "@/components/shared/upload/CloudinaryUploadButton";
 import { useLatest } from "@/hooks/useLatest";
+import { usePhotoForSite } from "@/hooks/usePhotoForSite";
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 import type { Service, ServiceCategory } from "../lib/types";
 import { draftChanged, serviceDraftOf, type ServiceDraft } from "../lib/service-draft";
@@ -40,6 +41,7 @@ export default function ServiceForm({
   const [draft, setDraft] = useState<ServiceDraft>(start);
   const [saving, setSaving] = useState(false);
   const latestImageUrl = useLatest(draft.imageUrl);
+  const prepare = usePhotoForSite();
   const discard = useConfirmDiscard(draftChanged(start, draft));
 
   function set<K extends keyof ServiceDraft>(key: K, value: ServiceDraft[K]) {
@@ -138,12 +140,14 @@ export default function ServiceForm({
 
           <div className="col-span-2 space-y-2 text-sm">
             <div className="text-muted-foreground">Service Image</div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <CloudinaryUploadButton
                 folder={CLOUDINARY_SERVICES_FOLDER}
                 accept="image/*"
                 label="Upload Image"
                 disabled={locked}
+                prepare={prepare}
+                filled={Boolean(draft.imageUrl)}
                 onUploaded={(u) => {
                   discardCurrentImage();
                   set("imageUrl", u.secureUrl);

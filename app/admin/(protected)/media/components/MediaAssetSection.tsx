@@ -6,6 +6,7 @@ import type { Uploaded } from "../lib/types";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { CloudinaryUploadButton } from "@/components/shared/upload/CloudinaryUploadButton";
 import { useLatest } from "@/hooks/useLatest";
+import { usePhotoForSite } from "@/hooks/usePhotoForSite";
 import { cleanupUploadedAsset } from "@/lib/client/cleanup-uploaded-asset";
 import { adminInputClasses } from "@/components/admin/admin-input";
 
@@ -32,6 +33,7 @@ export default function MediaAssetSection({
 }) {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const latestUploaded = useLatest(uploaded);
+  const prepare = usePhotoForSite();
 
   function discardCurrent() {
     const current = latestUploaded.current;
@@ -77,6 +79,8 @@ export default function MediaAssetSection({
             <CloudinaryUploadButton
               folder={uploadFolder}
               disabled={!canUpload}
+              prepare={prepare}
+              filled={Boolean(uploaded)}
               onUploaded={handleUploaded}
               onError={setUploadError}
             />

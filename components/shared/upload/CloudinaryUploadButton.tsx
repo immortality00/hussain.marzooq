@@ -3,6 +3,9 @@
 import { useRef, useState } from "react";
 import { adminButtonClasses } from "@/components/admin/AdminButton";
 import { uploadFileToCloudinary, type CloudinaryUploaded } from "@/lib/client/cloudinary-direct-upload";
+import type { PreparedFile } from "@/lib/client/photo-upload";
+import { leftAsItIs } from "./upload-notes";
+import { UploadNote } from "./UploadNote";
 
 export type { CloudinaryUploaded };
 
@@ -11,6 +14,8 @@ export function CloudinaryUploadButton({
   accept = "image/*,video/*",
   label = "Choose file",
   disabled = false,
+  prepare,
+  filled = true,
   onUploaded,
   onError,
 }: {
@@ -18,17 +23,25 @@ export function CloudinaryUploadButton({
   accept?: string;
   label?: string;
   disabled?: boolean;
+  /** What is done to the file before it goes up (the admin's photo details), said under the button afterwards. */
+  prepare?: (file: File) => Promise<PreparedFile>;
+  /** Off once the uploaded file is cleared: what was said of it goes with it. */
+  filled?: boolean;
   onUploaded: (uploaded: CloudinaryUploaded) => void;
   onError?: (message: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   async function handleFile(file: File) {
     setBusy(true);
+    setNote(null);
     try {
-      const uploaded = await uploadFileToCloudinary(file, folder);
+      const ready = await prepare?.(file);
+      const uploaded = await uploadFileToCloudinary(ready?.file ?? file, folder);
       onUploaded(uploaded);
+      setNote(ready?.left ? leftAsItIs([file.name], ready.left) : (ready?.done ?? null));
     } catch (error) {
       onError?.(error instanceof Error ? error.message : "Upload failed.");
     } finally {
@@ -57,6 +70,7 @@ export function CloudinaryUploadButton({
       >
         {busy ? "Uploading…" : label}
       </button>
+      <UploadNote lines={filled && note ? [note] : []} />
     </>
   );
 }

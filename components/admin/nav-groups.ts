@@ -2,6 +2,7 @@ import {
   Bell,
   Briefcase,
   ChartLine,
+  Copyright,
   FileText,
   FolderTree,
   GalleryHorizontalEnd,
@@ -67,6 +68,14 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [{ href: "/admin/private-galleries", label: "Galleries", icon: GalleryHorizontalEnd }],
   },
 ];
+
+export const PHOTO_DETAILS_PATH = "/admin/media/photo-details";
+
+/** Every screen the admin search lists: the menu's, and the one opened from a button on its own screen. */
+export const SCREENS = NAV_GROUPS.flatMap((group) => [
+  ...group.items.map((item) => ({ ...item, group: group.label })),
+  ...(group.label === "Content" ? [{ href: PHOTO_DETAILS_PATH, label: "Photo details", icon: Copyright, group: group.label }] : []),
+]);
 
 /** The menu item a path belongs to: its own screen, or a screen under it (the media editor under Media). */
 export function isNavItemActive(pathname: string, href: string) {
